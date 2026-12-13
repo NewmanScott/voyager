@@ -138,4 +138,4 @@ Cancelling (`DELETE`) ends a Trace without a further event and frees its concurr
 ## 8. Open questions
 
 - **OQ-1:** Globalping's `http` measurement probably doesn't follow redirects. The MVP shows the redirect status and `Location` without following it (to be confirmed in the spike).
-- **OQ-2:** The default Probe location when the Viewer's country is unknown, or has no Probe, is configured as `DEFAULT_PROBE_LOCATION`. The suggested value is `"Virginia, US"`, matching the API region.
+- **OQ-2:** The default Probe location when the Viewer's country is unknown, or has no Probe, is configured as `DEFAULT_PROBE_LOCATION`. The value is `"Virginia+US"`, matching the API region (confirmed in the spike; `"Virginia, US"` matches no Probe).

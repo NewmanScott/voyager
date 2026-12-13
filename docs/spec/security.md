@@ -85,7 +85,7 @@ In the default Globalping configuration, the API makes no HTTP request to Target
 | Open SSE connections per IP | 3 | 429 |
 | Traces in memory | 500 (oldest finished evicted first) | — |
 
-- The client IP comes from `X-Forwarded-For` with `TRUST_PROXY_HOPS = 1` (Render's proxy). The spike checks the header format.
+- The client IP comes from `X-Forwarded-For` with `TRUST_PROXY_HOPS = 3`: Render's in-container proxy (the socket peer), Render's internal proxy and the Cloudflare edge. A client-supplied `X-Forwarded-For` is prepended, so counting from the right can't be spoofed ([spike 0001](../spikes/0001-render-network-feasibility.md)). If the resolved client IP falls in a blocked range, the proxy chain has changed: log a warning.
 - Counters live in memory, which is correct only while there is a single instance ([ADR-0004](../adr/0004-sse-over-ephemeral-in-memory-traces.md)).
 
 ## 8. Information exposure
