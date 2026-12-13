@@ -48,6 +48,7 @@ services:
         - packages/contracts/**
         - package.json
         - package-lock.json
+        - tsconfig.base.json
         - .node-version
       ignoredPaths:
         - "**/*.spec.ts"

@@ -1,19 +1,12 @@
 import { InjectionToken } from '@angular/core';
+import { parseHttpUrl } from '@voyager/contracts';
 import { z } from 'zod';
 
 const httpUrl = z
   .string()
-  .refine(
-    (value) => {
-      try {
-        const { protocol } = new URL(value);
-        return protocol === 'https:' || protocol === 'http:';
-      } catch {
-        return false;
-      }
-    },
-    { error: 'must be an absolute http(s) URL' },
-  )
+  .refine((value) => parseHttpUrl(value) !== undefined, {
+    error: 'must be an absolute http(s) URL',
+  })
   .transform((value) => value.replace(/\/+$/, ''));
 
 /** The contents of `config.json`, written at build time and loaded before the app starts. */

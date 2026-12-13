@@ -42,6 +42,16 @@ describe('App warm-up (FR-4)', () => {
     expect(screen.getByText(/abc1234/)).toBeTruthy();
   });
 
+  it('enables Submit when the health response carries a field it does not know', async () => {
+    const { http, detectChanges } = await renderApp();
+
+    http.expectOne(HEALTH_URL).flush({ status: 'ok', version: 'abc1234', uptime: 42 });
+    detectChanges();
+
+    const submit = await screen.findByRole('button', { name: 'Trace route' });
+    expect(submit).toHaveProperty('disabled', false);
+  });
+
   it('keeps waking and retries while the API is still starting', async () => {
     const { http, detectChanges } = await renderApp();
 
