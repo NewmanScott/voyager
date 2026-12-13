@@ -1,0 +1,141 @@
+# Product requirements
+
+Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md). Decisions are recorded in [`docs/adr/`](../adr/).
+
+## 1. Purpose
+
+Voyager is a portfolio project. A Viewer submits a public website URL, and Voyager measures the network Route from an Origin to that site. It shows the Route on an interactive 3D globe, together with DNS, latency, network ownership and HTTP information.
+
+The goal is a polished, technically honest experience that shows frontend architecture, backend engineering, networking knowledge, third-party integration, security awareness, testing and cloud deployment.
+
+## 2. Principles
+
+1. **Never fabricate.** Hops, locations and timings are shown only when measured or looked up. Missing data is shown as missing, with a reason.
+2. **Name the vantage point.** Every Trace states its Origin. Viewer Location is never presented as, or connected to, the Origin.
+3. **Replay, not capture.** The animation is a Replay of measured data and is labelled that way.
+4. **Fail softly.** A Trace becomes `failed` only when there is nothing honest to show. Everything else is a Warning.
+
+## 3. Users
+
+- **Primary:** recruiters and engineers looking at the portfolio. They spend a few minutes, usually on desktop, and are often curious how the internet works.
+- **Secondary:** the author, demonstrating the project in interviews.
+
+## 4. Scope
+
+### In scope (MVP)
+
+- Submitting a single URL, checking it, and measuring it as one Trace.
+- DNS resolution (IPv4 traced; A, AAAA and CNAME shown).
+- Route discovery through the configured Trace Source (Globalping `mtr` by default).
+- Enrichment: city, country, ASN and network owner for each Responding Hop, plus the latency vs location check.
+- An HTTP Check from the same Origin.
+- An interactive globe with Placed Hops, arcs, Replay and popups for Hops.
+- A hop list covering every Hop.
+- Opt-in Viewer Location.
+- Live progress over SSE, a cold-start warm-up, Warnings and failures.
+- Deployment to Render's free tier with CI/CD.
+
+### Out of scope (MVP)
+
+- IPv6 tracing.
+- The return route.
+- Letting the Viewer choose the Probe location, or comparing several Origins (first follow-up).
+- Accounts, history, saved preferences, any database.
+- Light theme, and a fully designed mobile layout.
+- TCP or ICMP traceroute modes.
+
+## 5. Functional requirements
+
+### 5.1 URL entry
+
+- **FR-1:** The Viewer can enter a URL and submit it. A bare hostname gets `https://` added.
+- **FR-2:** Invalid URLs are rejected in the browser with a specific message. The server always checks again ([security.md](./security.md) §3).
+- **FR-3:** Submitting while a Trace is running cancels that Trace and starts the new one. Only one Trace is shown at a time.
+- **FR-4:** Submit is disabled, with the label "Waking measurement server…", until `GET /health` succeeds after the page loads.
+
+### 5.2 Progress
+
+- **FR-5:** The UI shows the current Phase: `resolving` → `tracing` → `enriching` → `ready`, or `failed`. The client has its own `idle` state before any submission.
+- **FR-6:** During `tracing`, each Hop appears in the hop list as soon as it's discovered, and as a faint marker once it is Placed.
+- **FR-7:** Phase changes are announced to assistive technology.
+- **FR-8:** A `failed` Trace shows a short explanation of its failure code and an action ("Try another URL", "Try again in N s").
+- **FR-9:** A `ready` Trace shows its Warnings as small notices that don't block anything.
+
+### 5.3 Trace summary panel
+
+- **FR-10:** The panel shows:
+  - Target URL and hostname;
+  - Destination IP, its ASN and network owner, and its approximate location;
+  - all resolved A/AAAA/CNAME records with TTLs, labelled "Resolved by Voyager API (us-east)", with the traced IP marked;
+  - the Origin (Probe city, country, ASN and network, or "Voyager API server");
+  - the Hop count (total, responding, silent, internal);
+  - total RTT, which is the average RTT at the last Responding Hop, labelled "to destination" only if the Destination was reached;
+  - HTTP Check status code, total time and the timing breakdown where available.
+
+### 5.4 Hop list
+
+- **FR-11:** Every Hop is listed in TTL order, with its kind (Responding, Silent or Internal).
+- **FR-12:** Each row shows the hop number, IP or "Internal hop" or "No response", hostname, ASN, city/country, average RTT and loss %.
+- **FR-13:** Unplaced Hops carry a marker with the reason: no location, country only, or implausible location.
+- **FR-14:** Hovering a row highlights its globe marker. Clicking or pressing Enter focuses the globe on the Hop and opens its popup. The list is fully usable by keyboard.
+
+### 5.5 Globe
+
+- **FR-15:** The globe shows:
+  - the Origin and the Destination, with distinct marker shapes;
+  - Placed Hops as markers, coloured by cumulative RTT on a single-hue scale;
+  - arcs connecting consecutive Placed markers, dashed where Unplaced Hops sit between them, with a label such as "2 hops not shown";
+  - Viewer Location as a distinct marker, with no connecting line, and the tooltip "You (not the trace origin)".
+- **FR-16:** The Viewer can rotate (drag) and zoom (wheel, pinch, + and − buttons).
+- **FR-17:** Clicking a marker opens a popup attached to it with the fields from FR-12, RTT min/avg/max and the placement reason. Only one popup is open at a time, and Escape or clicking outside closes it.
+- **FR-18:** Hop locations are always labelled "approximate".
+
+### 5.6 Replay
+
+- **FR-19:** When the Trace reaches `ready`, Replay starts: packet markers travel the Route from the Origin to the Destination.
+- **FR-20:** Each segment's duration is proportional to `max(ΔRTT, floor)`. Negative ΔRTT is clamped to the floor.
+- **FR-21:** Arcs stay drawn after packets pass. Replay loops, with a short pause at the Destination.
+- **FR-22:** Controls: play/pause, restart, and a speed setting from 0.25× to 4×, default 1×.
+- **FR-23:** If reduced motion is preferred, Replay starts paused.
+
+### 5.7 Viewer Location
+
+- **FR-24:** No location prompt appears when the page loads. A "Show my location" control asks for browser geolocation.
+- **FR-25:** If the browser denies or can't provide a location, Voyager uses `GET /viewer-location` (country or city from the Viewer's IP). If that also fails, it shows "Location unavailable" and everything else carries on.
+- **FR-26:** Coordinates are rounded to about 0.1° (roughly 10 km) before they are drawn. They are never sent to the API and never stored.
+
+### 5.8 Fallbacks and information
+
+- **FR-27:** Without WebGL, the globe is replaced by the hop list and a static 2D route summary, and Replay controls are hidden.
+- **FR-28:** On narrow screens the globe stays full-screen and the panels become a bottom sheet.
+- **FR-29:** An "About & privacy" panel explains:
+  - the route is measured from a Probe, not from the Viewer's device;
+  - the animation is a Replay;
+  - locations are approximate;
+  - Globalping measurement results are public;
+  - attribution for GeoLite2.
+
+## 6. Phase model
+
+| Phase | Entered when | Leaves to |
+|---|---|---|
+| `resolving` | `POST /traces` is accepted | `tracing`, `failed` |
+| `tracing` | A Destination IP has been chosen; the route measurement and HTTP Check start | `enriching`, `failed` |
+| `enriching` | The route measurement finishes | `ready` |
+| `ready` | Enrichment and the HTTP Check have both settled | (end) |
+| `failed` | A failure condition is met ([api.md](./api.md) §5) | (end) |
+
+Cancelling (`DELETE`) ends a Trace without a further event and frees its concurrency slot.
+
+## 7. Non-functional requirements
+
+- **NFR-1 Responsiveness:** the first SSE `phase` event arrives within 2 s of a warm API. A typical Trace reaches `ready` in 10–40 s, and never takes longer than 60 s.
+- **NFR-2 Cold start:** a cold start of about 1 minute is acceptable and is always communicated (FR-4).
+- **NFR-3 Cost:** the project runs entirely on free tiers (Render, Globalping with token, GeoLite2, GitHub Actions).
+- **NFR-4 Accessibility:** WCAG 2.2 AA for everything outside the globe. The hop list provides the same information as the globe.
+- **NFR-5 Browsers:** the latest two versions of Chrome, Firefox, Safari and Edge.
+
+## 8. Open questions
+
+- **OQ-1:** Globalping's `http` measurement probably doesn't follow redirects. The MVP shows the redirect status and `Location` without following it (to be confirmed in the spike).
+- **OQ-2:** The default Probe location when the Viewer's country is unknown, or has no Probe, is configured as `DEFAULT_PROBE_LOCATION`. The suggested value is `"Virginia, US"`, matching the API region.
