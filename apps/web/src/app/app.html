@@ -1,0 +1,22 @@
+<header class="masthead">
+  <h1>Voyager</h1>
+  <p>See the network route to a website, replayed on a globe.</p>
+</header>
+
+<main>
+  <form class="url-form" (submit)="onSubmit($event)">
+    <label for="target-url">Website URL</label>
+    <input id="target-url" name="url" type="url" inputmode="url" placeholder="https://example.com" />
+    <button type="submit" [disabled]="!ready()">
+      {{ ready() ? 'Trace route' : 'Waking measurement server…' }}
+    </button>
+  </form>
+
+  <p class="server-status" role="status" aria-live="polite">
+    @if (version(); as version) {
+      Measurement server ready (version {{ version }})
+    } @else {
+      The measurement server sleeps when idle and can take about a minute to wake.
+    }
+  </p>
+</main>

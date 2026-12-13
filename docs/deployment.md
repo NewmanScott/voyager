@@ -1,0 +1,66 @@
+# Deployment
+
+Both services are defined in [`render.yaml`](../render.yaml) (a Render Blueprint) and deploy from `main`, in Virginia, on the free plan ([architecture.md §5](./spec/architecture.md#5-deployment-topology)).
+
+| Service | Render type | Built from | Health check |
+|---|---|---|---|
+| `voyager-api` | Web service, Docker | `apps/api/Dockerfile`, context = repo root | `/api/v1/health` |
+| `voyager-web` | Static site | `npm ci && npm run build -w apps/web`, publishes `apps/web/dist/web/browser` | — |
+
+## Deploy only after CI passes
+
+Each service has `autoDeployTrigger: checksPass` in `render.yaml`. Render's Blueprint spec describes `checksPass` as "Trigger a deploy only if the linked branch's CI checks pass"; it replaces the deprecated `autoDeploy` field. The checks are the GitHub Actions jobs in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), which run on every pull request and on every push to `main`.
+
+`buildFilter` limits each service to the paths it is built from, so a docs-only change deploys nothing.
+
+## One-time setup (manual)
+
+These steps need a person with access to the Render and GitHub accounts.
+
+1. **Merge to `main`.** Render deploys from `main`, so `render.yaml` and the workflow must be on `main` first.
+2. **Create the Blueprint.** In the Render dashboard: **New > Blueprint**, connect the `NewmanScott/voyager` repository, branch `main`. Render reads `render.yaml` and lists `voyager-api` and `voyager-web`.
+3. **Fill in the prompted values.** Render prompts for each `sync: false` variable only during this first creation. Service URLs are `https://<service name>.onrender.com` unless the name is taken, in which case Render adds a suffix: check the URL Render shows for each service and use the exact values.
+   - `voyager-api` → `CORS_ALLOWED_ORIGINS` = the web origin, e.g. `https://voyager-web.onrender.com` (no trailing slash, no path).
+   - `voyager-web` → `API_BASE_URL` = the API origin, e.g. `https://voyager-api.onrender.com`.
+4. **Apply.** Render builds both services. If the URLs Render assigned differ from what you entered, correct the variables under each service's **Environment** tab and redeploy (for `voyager-web`, a new build is needed because `API_BASE_URL` is written into `config.json` at build time).
+5. **Require CI in GitHub (recommended).** Under **Settings > Branches**, protect `main` and require the CI checks `Lint, type-check, test, build, audit` and `API Docker image builds and answers /health` before merging.
+6. **Check it is live.**
+   - `curl https://<api host>/api/v1/health` returns `{"status":"ok","version":"<git sha>"}`.
+   - Open the web URL: the button reads "Waking measurement server…" while the API wakes (up to about a minute after 15 minutes idle), then "Trace route", with the API version shown below it.
+
+## Environment variables
+
+Nothing environment-specific is in the code: the API checks its environment with Zod at startup and exits with a list of bad variables, and the web build fails if `API_BASE_URL` is missing or invalid.
+
+### `voyager-api` (runtime)
+
+| Variable | Set by | Value | Notes |
+|---|---|---|---|
+| `NODE_ENV` | `render.yaml` | `production` | `development` \| `test` \| `production` |
+| `PORT` | Render | `10000` | Default `3000` locally |
+| `CORS_ALLOWED_ORIGINS` | You (prompted) | `https://voyager-web.onrender.com` | **Required.** Comma-separated exact origins |
+| `TRUST_PROXY_HOPS` | `render.yaml` | `3` | Render sidecar, Render internal, Cloudflare edge ([spike 0001](./spikes/0001-render-network-feasibility.md)). Also the default |
+| `LOG_LEVEL` | `render.yaml` | `info` | pino level |
+| `RENDER_GIT_COMMIT` | Render | commit SHA | Reported as `version` by `/health` |
+| `GIT_SHA` | optional | commit SHA | Overrides `RENDER_GIT_COMMIT`; falls back to `dev` |
+
+Later milestones add `TRACE_SOURCE`, `GLOBALPING_API_URL`, `GLOBALPING_TOKEN` (secret), `DEFAULT_PROBE_LOCATION` (`Virginia+US`), the GeoLite2 paths, timeouts, rate limits and the `MAXMIND_LICENSE_KEY` build secret, as listed in [architecture.md §5](./spec/architecture.md#environment-variables). None is needed yet.
+
+### `voyager-web` (build time)
+
+| Variable | Set by | Value | Notes |
+|---|---|---|---|
+| `API_BASE_URL` | You (prompted) | `https://voyager-api.onrender.com` | **Required.** Written to `config.json`, which the app loads at startup |
+| Node version | `.node-version` | `22` | Read by Render's native Node runtime |
+
+### Secrets
+
+None yet. The Globalping token, the MaxMind license key and the Render deploy hook (for `refresh-geolite.yml`) arrive with later milestones and are kept only in Render and GitHub secrets ([security.md §8](./spec/security.md#8-information-exposure)).
+
+## Local development
+
+```sh
+cp .env.example .env   # one file for both apps
+npm install
+npm run dev            # contracts (watch), API on :3000, web on :4200
+```

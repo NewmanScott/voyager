@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/out-tsc
+**/.angular
+**/coverage
+.git
+.github
+.env
+.env.*
+docs
+apps/web/src
+apps/web/public
+**/*.test.ts
