@@ -181,6 +181,7 @@ src/app/
 | `RATE_LIMIT_GLOBAL_HOUR` | `200` | |
 | `LOG_LEVEL` | `info` | |
 | `GIT_SHA` | `3f2c9e1` | Optional. Version reported by `/health`; defaults to Render's `RENDER_GIT_COMMIT`, else `dev` |
+| `RENDER_GIT_COMMIT` | `3f2c9e1…` | Set by Render, not by us. The deployed commit SHA; the fallback for `GIT_SHA` |
 | `MAXMIND_LICENSE_KEY` | *(secret, build only)* | |
 
 **`voyager-web`:** `API_BASE_URL` (build time, written to `config.json`).
