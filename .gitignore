@@ -9,3 +9,6 @@ Thumbs.db
 *.log
 .vscode/
 .idea/
+out-tsc/
+coverage/
+.angular/
