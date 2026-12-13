@@ -24,7 +24,8 @@ const EnvSchema = z.object({
         .filter((origin) => origin.length > 0),
     )
     .pipe(z.array(exactOrigin).min(1)),
-  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+  // Spike 0001: Render sidecar, Render internal, Cloudflare edge. Harmless locally (no X-Forwarded-For).
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(3),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   GIT_SHA: z.string().min(1).optional(),
   RENDER_GIT_COMMIT: z.string().min(1).optional(),

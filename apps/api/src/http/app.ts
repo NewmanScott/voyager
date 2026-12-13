@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import type { HealthResponse } from '@voyager/contracts';
@@ -8,9 +8,23 @@ import { registerProblemHandlers } from './problem.js';
 
 export const API_PREFIX = '/api/v1';
 
-export async function buildApp(config: Config): Promise<FastifyInstance> {
+export interface BuildOptions {
+  /** Where pino writes its JSON lines. Defaults to stdout. */
+  logStream?: { write(line: string): void };
+}
+
+/** Request log fields. The Viewer IP is left out on purpose (security.md §9). */
+function serializeRequest(request: FastifyRequest) {
+  return { method: request.method, url: request.url };
+}
+
+export async function buildApp(config: Config, options: BuildOptions = {}): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: { level: config.logLevel },
+    logger: {
+      level: config.logLevel,
+      serializers: { req: serializeRequest },
+      ...(options.logStream ? { stream: options.logStream } : {}),
+    },
     // Count hops from the socket peer: Render's sidecar, Render internal, Cloudflare edge (spike 0001).
     trustProxy: (_address: string, hop: number) => hop < config.trustProxyHops,
     genReqId: () => randomUUID(),

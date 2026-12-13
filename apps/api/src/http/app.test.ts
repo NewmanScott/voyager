@@ -178,3 +178,24 @@ describe('client IP behind proxies', () => {
     expect(res.json()).toEqual({ ip: '127.0.0.1' });
   });
 });
+
+describe('request logging', () => {
+  it('logs pino JSON with the request ID but never the Viewer IP', async () => {
+    const lines: string[] = [];
+    app = await buildApp(
+      { ...config, logLevel: 'info' },
+      { logStream: { write: (line: string) => void lines.push(line) } },
+    );
+    await app.inject({
+      method: 'GET',
+      url: '/api/v1/health',
+      remoteAddress: '127.0.0.1',
+      headers: { 'x-forwarded-for': '203.0.113.7, 172.70.1.1, 10.0.0.5' },
+    });
+
+    expect(lines.length).toBeGreaterThan(0);
+    const entries = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(entries.every((entry) => typeof entry['reqId'] === 'string')).toBe(true);
+    expect(lines.join('\n')).not.toContain('203.0.113.7');
+  });
+});

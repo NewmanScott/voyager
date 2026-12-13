@@ -27,7 +27,7 @@ describe('loadConfig', () => {
     expect(config).toMatchObject({
       nodeEnv: 'development',
       port: 3000,
-      trustProxyHops: 0,
+      trustProxyHops: 3,
       logLevel: 'info',
       version: 'dev',
     });

@@ -39,7 +39,7 @@ Nothing environment-specific is in the code: the API checks its environment with
 | `NODE_ENV` | `render.yaml` | `production` | `development` \| `test` \| `production` |
 | `PORT` | Render | `10000` | Default `3000` locally |
 | `CORS_ALLOWED_ORIGINS` | You (prompted) | `https://voyager-web.onrender.com` | **Required.** Comma-separated exact origins |
-| `TRUST_PROXY_HOPS` | `render.yaml` | `3` | Render sidecar, Render internal, Cloudflare edge ([spike 0001](./spikes/0001-render-network-feasibility.md)). `0` locally |
+| `TRUST_PROXY_HOPS` | `render.yaml` | `3` | Render sidecar, Render internal, Cloudflare edge ([spike 0001](./spikes/0001-render-network-feasibility.md)). Also the default |
 | `LOG_LEVEL` | `render.yaml` | `info` | pino level |
 | `RENDER_GIT_COMMIT` | Render | commit SHA | Reported as `version` by `/health` |
 | `GIT_SHA` | optional | commit SHA | Overrides `RENDER_GIT_COMMIT`; falls back to `dev` |
