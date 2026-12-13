@@ -1,16 +1,11 @@
+import { parseHttpUrl } from '@voyager/contracts';
 import { z } from 'zod';
 
-const exactOrigin = z.string().refine(
-  (value) => {
-    try {
-      const url = new URL(value);
-      return (url.protocol === 'https:' || url.protocol === 'http:') && url.origin === value;
-    } catch {
-      return false;
-    }
-  },
-  { error: 'must be an exact origin such as https://voyager-web.onrender.com' },
-);
+const exactOrigin = z
+  .string()
+  .refine((value) => parseHttpUrl(value)?.origin === value, {
+    error: 'must be an exact origin such as https://voyager-web.onrender.com',
+  });
 
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -31,15 +26,17 @@ const EnvSchema = z.object({
   RENDER_GIT_COMMIT: z.string().min(1).optional(),
 });
 
-export interface Config {
-  nodeEnv: 'development' | 'test' | 'production';
-  port: number;
-  corsAllowedOrigins: string[];
-  trustProxyHops: number;
-  logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
+const ConfigSchema = EnvSchema.transform((env) => ({
+  nodeEnv: env.NODE_ENV,
+  port: env.PORT,
+  corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
+  trustProxyHops: env.TRUST_PROXY_HOPS,
+  logLevel: env.LOG_LEVEL,
   /** The deployed git SHA, reported by `/health`. */
-  version: string;
-}
+  version: env.GIT_SHA ?? env.RENDER_GIT_COMMIT ?? 'dev',
+}));
+
+export type Config = z.output<typeof ConfigSchema>;
 
 export class ConfigError extends Error {
   override readonly name = 'ConfigError';
@@ -47,20 +44,12 @@ export class ConfigError extends Error {
 
 /** Checks the environment with Zod. Throws a `ConfigError` naming every bad variable. */
 export function loadConfig(env: Record<string, string | undefined>): Config {
-  const result = EnvSchema.safeParse(env);
+  const result = ConfigSchema.safeParse(env);
   if (!result.success) {
     const problems = result.error.issues.map(
       (issue) => `  ${issue.path.join('.') || '(env)'}: ${issue.message}`,
     );
     throw new ConfigError(`Invalid environment:\n${problems.join('\n')}`);
   }
-  const e = result.data;
-  return {
-    nodeEnv: e.NODE_ENV,
-    port: e.PORT,
-    corsAllowedOrigins: e.CORS_ALLOWED_ORIGINS,
-    trustProxyHops: e.TRUST_PROXY_HOPS,
-    logLevel: e.LOG_LEVEL,
-    version: e.GIT_SHA ?? e.RENDER_GIT_COMMIT ?? 'dev',
-  };
+  return result.data;
 }
