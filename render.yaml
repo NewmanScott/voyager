@@ -1,0 +1,17 @@
+# SPIKE (M0, issue #3): throwaway Blueprint, lives only on the spike/m0-render branch.
+# The real render.yaml arrives with #15 (walking skeleton).
+services:
+  - type: web
+    name: voyager-m0-spike
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: spike/m0-render
+    rootDir: spikes/m0-render
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: MAXMIND_ACCOUNT_ID
+        sync: false
+      - key: MAXMIND_LICENSE_KEY
+        sync: false

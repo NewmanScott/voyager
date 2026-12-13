@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- SPIKE (M0, issue #3): throwaway SSE checker. -->
+<html>
+<head><meta charset="utf-8"><title>M0 SSE check</title>
+<style>body{font:14px system-ui;margin:2rem}pre{background:#f4f4f4;padding:1rem}.pass{color:green}.fail{color:#b00}</style></head>
+<body>
+<h1>M0 check 3: SSE through Render's proxy</h1>
+<p>Takes about 75 seconds. Keep this tab in front.</p>
+<p id="verdict">Running…</p>
+<pre id="log"></pre>
+<script>
+const log = (s) => (document.getElementById('log').textContent += s + '\n');
+const verdict = document.getElementById('verdict');
+const t0 = performance.now();
+const ticks = [];
+const es = new EventSource('/sse');
+es.addEventListener('tick', (e) => {
+  const d = JSON.parse(e.data);
+  const clientMs = Math.round(performance.now() - t0);
+  ticks.push(clientMs);
+  log(`tick ${d.i}: server ${d.serverMs} ms, client ${clientMs} ms`);
+});
+es.addEventListener('done', (e) => {
+  const d = JSON.parse(e.data);
+  const clientMs = Math.round(performance.now() - t0);
+  es.close();
+  const gaps = ticks.slice(1).map((t, i) => t - ticks[i]);
+  const minGap = Math.min(...gaps);
+  const unbuffered = ticks.length === 10 && minGap > 500;
+  const survived = clientMs > 60000;
+  log(`done: server ${d.serverMs} ms, client ${clientMs} ms`);
+  log(`tick gaps (ms): ${gaps.join(', ')}`);
+  verdict.innerHTML =
+    `<span class="${unbuffered ? 'pass' : 'fail'}">Unbuffered: ${unbuffered ? 'PASS' : 'FAIL'} (min gap ${minGap} ms)</span><br>` +
+    `<span class="${survived ? 'pass' : 'fail'}">Open ≥ 60 s with heartbeats: ${survived ? 'PASS' : 'FAIL'} (${clientMs} ms)</span>`;
+});
+es.onerror = () => {
+  const clientMs = Math.round(performance.now() - t0);
+  log(`error / disconnect at client ${clientMs} ms (readyState ${es.readyState})`);
+  if (clientMs < 60000) { es.close(); verdict.innerHTML = `<span class="fail">Stream dropped at ${clientMs} ms: FAIL</span>`; }
+};
+</script>
+</body>
+</html>

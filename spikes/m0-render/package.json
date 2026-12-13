@@ -1,0 +1,14 @@
+{
+  "name": "voyager-m0-spike",
+  "private": true,
+  "description": "SPIKE (M0, issue #3): throwaway network-feasibility checks on Render",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "globalping": "node globalping-check.mjs"
+  },
+  "dependencies": {
+    "fastify": "^5.0.0",
+    "maxmind": "^4.3.0"
+  }
+}
