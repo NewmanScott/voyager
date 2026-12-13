@@ -22,12 +22,13 @@ afterEach(async () => {
 });
 
 describe('GET /api/v1/health', () => {
-  it('returns only the status and the git SHA', async () => {
+  it('returns only the status and the git SHA, nothing else', async () => {
     app = await buildApp(config);
     const res = await app.inject({ method: 'GET', url: '/api/v1/health' });
 
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toMatch(/^application\/json/);
+    expect(Object.keys(res.json<object>()).sort()).toEqual(['status', 'version']);
     expect(res.json()).toEqual({ status: 'ok', version: '0123abcd' });
     expect(HealthResponse.safeParse(res.json()).success).toBe(true);
   });
