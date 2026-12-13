@@ -136,6 +136,76 @@ describe('errors as problem+json', () => {
     expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
     expect(res.json()).toMatchObject({ status: 400, code: 'BAD_REQUEST' });
     expect(res.body).not.toContain('stack');
+    expect(res.body).not.toMatch(/JSON at position|Unexpected token|FST_/);
+  });
+
+  it('reports a body over the size limit as a 413 PAYLOAD_TOO_LARGE problem', async () => {
+    app = await buildApp(config);
+    app.post('/api/v1/echo', { bodyLimit: 10 }, async (req) => req.body);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/echo',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({ padding: 'x'.repeat(100) }),
+    });
+
+    expect(res.statusCode).toBe(413);
+    expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(res.json()).toMatchObject({
+      type: 'https://voyager/errors/payload-too-large',
+      status: 413,
+      code: 'PAYLOAD_TOO_LARGE',
+    });
+    expect(res.body).not.toMatch(/FST_/);
+  });
+
+  it('reports an unsupported content type as a 415 UNSUPPORTED_MEDIA_TYPE problem', async () => {
+    app = await buildApp(config);
+    app.post('/api/v1/echo', async (req) => req.body);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/echo',
+      headers: { 'content-type': 'application/x-secret-format' },
+      payload: '<x/>',
+    });
+
+    expect(res.statusCode).toBe(415);
+    expect(res.json()).toMatchObject({
+      type: 'https://voyager/errors/unsupported-media-type',
+      status: 415,
+      code: 'UNSUPPORTED_MEDIA_TYPE',
+    });
+    expect(res.body).not.toContain('x-secret-format');
+  });
+
+  it('reports a framework 404 error as a NOT_FOUND problem', async () => {
+    app = await buildApp(config);
+    app.get('/api/v1/gone', async () => {
+      throw Object.assign(new Error('row 42 missing in table secrets'), { statusCode: 404 });
+    });
+    const res = await app.inject({ method: 'GET', url: '/api/v1/gone' });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    expect(res.body).not.toContain('secrets');
+  });
+
+  it('keeps the status of any other client error and reports it as CLIENT_ERROR', async () => {
+    app = await buildApp(config);
+    app.get('/api/v1/teapot', async () => {
+      throw Object.assign(new Error('internal teapot state'), { statusCode: 418 });
+    });
+    const res = await app.inject({ method: 'GET', url: '/api/v1/teapot' });
+
+    expect(res.statusCode).toBe(418);
+    expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(res.json()).toMatchObject({
+      type: 'https://voyager/errors/client-error',
+      title: 'Client error',
+      status: 418,
+      code: 'CLIENT_ERROR',
+    });
+    expect(res.body).not.toContain('teapot state');
   });
 
   it('keeps CORS and security headers on error responses', async () => {

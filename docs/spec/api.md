@@ -202,6 +202,11 @@ interface Warning { code: WarningCode; message: string; at: string }
 | `CONCURRENT_TRACE` | 429 | A Trace is already running for this IP; cancel it first |
 | `CAPACITY_EXCEEDED` | 429 | App-wide hourly cap reached |
 | `TRACE_NOT_FOUND` | 404 | Unknown or expired Trace |
+| `BAD_REQUEST` | 400 | Malformed request (e.g. a body that isn't valid JSON) that no specific code describes |
+| `NOT_FOUND` | 404 | Unknown route |
+| `PAYLOAD_TOO_LARGE` | 413 | Request body over the size limit |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | Request content type the API doesn't accept |
+| `CLIENT_ERROR` | the error's 4xx status | Any other client error the framework rejects; the status is kept |
 | `INTERNAL` | 500 | Unexpected error; no details exposed |
 
 ### Reported as a `failed` event

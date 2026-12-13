@@ -2,10 +2,18 @@ import { z } from 'zod';
 
 /**
  * Problem codes reported as HTTP errors (api.md §5).
- * Later milestones add the Trace-specific codes; `NOT_FOUND` and `BAD_REQUEST`
- * cover unknown routes and malformed requests that no specific code describes.
+ * Later milestones add the Trace-specific codes. The generic codes cover what the
+ * framework rejects before any route runs: malformed requests, unknown routes,
+ * oversized bodies, unsupported content types, and any other client error.
  */
-export const ProblemCode = z.enum(['BAD_REQUEST', 'NOT_FOUND', 'INTERNAL']);
+export const ProblemCode = z.enum([
+  'BAD_REQUEST',
+  'NOT_FOUND',
+  'PAYLOAD_TOO_LARGE',
+  'UNSUPPORTED_MEDIA_TYPE',
+  'CLIENT_ERROR',
+  'INTERNAL',
+]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 
 /** An RFC 9457 problem body, served as `application/problem+json`. */
