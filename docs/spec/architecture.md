@@ -84,7 +84,7 @@ interface TraceRun {
   - Creates two measurements on the same Probe: `mtr` against `destinationIp`, then `http` against `destinationIp` with `request.host = hostname`. The second uses Globalping's `locations: <first measurement id>` to reuse the same Probe.
   - Polls each measurement no faster than every 500 ms, using ETag.
   - Asks for a Probe in `viewerCountry`, then falls back to `DEFAULT_PROBE_LOCATION` with the Warning `PROBE_LOCATION_FALLBACK`.
-- **`LocalTraceSource`** (switched on only if the spike passes):
+- **`LocalTraceSource`** (switched on only if the spike passes; **it failed**, see [spike 0001](../spikes/0001-render-network-feasibility.md), so this source is not built in the MVP):
   - Runs `traceroute -U -n -q 3 -m 30 -w 2 <ip>` with `execFile` (never a shell), with the IP as the only variable argument. It parses each line as it streams in.
   - Runs the HTTP Check with the pinned HTTP client ([security.md](./security.md) §5).
   - Its Origin is the API server, located through GeoLite2 on its own public IP.
@@ -167,11 +167,11 @@ src/app/
 | `NODE_ENV` | `production` | |
 | `PORT` | `10000` | Set by Render |
 | `CORS_ALLOWED_ORIGINS` | `https://voyager-web.onrender.com` | Comma-separated exact origins |
-| `TRUST_PROXY_HOPS` | `1` | How many proxy hops to trust when reading `X-Forwarded-For` |
+| `TRUST_PROXY_HOPS` | `3` | How many proxy hops to trust when reading `X-Forwarded-For`: Render's sidecar, Render internal, Cloudflare edge ([spike 0001](../spikes/0001-render-network-feasibility.md)) |
 | `TRACE_SOURCE` | `globalping` | `globalping` or `local` |
 | `GLOBALPING_API_URL` | `https://api.globalping.io/v1` | |
 | `GLOBALPING_TOKEN` | *(secret)* | |
-| `DEFAULT_PROBE_LOCATION` | `Virginia, US` | Globalping `magic` location |
+| `DEFAULT_PROBE_LOCATION` | `Virginia+US` | Globalping `magic` location (terms join with `+`; a comma matches no Probe) |
 | `GEOLITE2_CITY_PATH` / `GEOLITE2_ASN_PATH` | `/data/GeoLite2-City.mmdb` | |
 | `TRACE_TIMEOUT_MS` | `60000` | |
 | `HTTP_CHECK_TIMEOUT_MS` | `10000` | |
