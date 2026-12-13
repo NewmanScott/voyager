@@ -1,0 +1,35 @@
+:host {
+  display: block;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+
+.url-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.url-form label {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+
+.url-form input {
+  flex: 1 1 16rem;
+  padding: 0.5rem;
+}
+
+.url-form button {
+  padding: 0.5rem 1rem;
+}
+
+.url-form button:disabled {
+  cursor: progress;
+}
+
+.server-status {
+  color: #555;
+}

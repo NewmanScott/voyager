@@ -180,6 +180,7 @@ src/app/
 | `RATE_LIMIT_PER_IP_MINUTE` / `_HOUR` | `3` / `20` | |
 | `RATE_LIMIT_GLOBAL_HOUR` | `200` | |
 | `LOG_LEVEL` | `info` | |
+| `GIT_SHA` | `3f2c9e1` | Optional. Version reported by `/health`; defaults to Render's `RENDER_GIT_COMMIT`, else `dev` |
 | `MAXMIND_LICENSE_KEY` | *(secret, build only)* | |
 
 **`voyager-web`:** `API_BASE_URL` (build time, written to `config.json`).

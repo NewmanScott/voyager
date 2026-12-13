@@ -1,0 +1,34 @@
+{
+  "name": "voyager",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/contracts",
+    "apps/api",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build:contracts": "npm run build -w @voyager/contracts",
+    "dev": "npm run build:contracts && concurrently -k -n contracts,api,web -c gray,blue,magenta \"npm:dev -w @voyager/contracts\" \"npm:dev -w @voyager/api\" \"npm:dev -w @voyager/web\"",
+    "lint": "eslint .",
+    "typecheck": "npm run build:contracts && npm run typecheck --workspaces --if-present",
+    "test": "npm run build:contracts && npm run test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^22.20.8",
+    "@vitest/coverage-v8": "^4.1.12",
+    "angular-eslint": "^21.4.0",
+    "concurrently": "^10.1.0",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.2",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^4.1.12"
+  }
+}
