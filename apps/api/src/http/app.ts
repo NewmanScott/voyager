@@ -2,11 +2,9 @@ import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
-import type { HealthResponse } from '@voyager/contracts';
+import { API_PREFIX, HEALTH_ROUTE, type HealthResponse } from '@voyager/contracts';
 import type { Config } from '../config/config.js';
 import { registerProblemHandlers } from './problem.js';
-
-export const API_PREFIX = '/api/v1';
 
 export interface BuildOptions {
   /** Where pino writes its JSON lines. Defaults to stdout. */
@@ -42,7 +40,7 @@ export async function buildApp(config: Config, options: BuildOptions = {}): Prom
 
   await app.register(
     async (api) => {
-      api.get('/health', async (): Promise<HealthResponse> => ({
+      api.get(HEALTH_ROUTE, async (): Promise<HealthResponse> => ({
         status: 'ok',
         version: config.version,
       }));
