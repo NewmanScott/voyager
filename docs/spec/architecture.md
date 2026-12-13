@@ -1,0 +1,187 @@
+# Architecture
+
+See [`GLOSSARY.md`](../../GLOSSARY.md) for terms and [`docs/adr/`](../adr/) for why the major decisions were made.
+
+## 1. System context
+
+```
+                ┌───────────────────────────── Render (Virginia) ─────────────────────────────┐
+ Viewer ──HTTPS──▶ voyager-web (static site: Angular 21)                                     │
+   │            │                                                                            │
+   └──HTTPS/SSE─▶ voyager-api (Docker web service: Node 22 + Fastify)                         │
+                │     ├─ GeoLite2 City + ASN (.mmdb, baked into image)                       │
+                │     ├─ system DNS resolver                                                 │
+                │     └─ [optional] local traceroute (UDP, unprivileged)                     │
+                └──────────┬─────────────────────────────────────────────────────────────────┘
+                           │ HTTPS (token)
+                           ▼
+                 Globalping API ──▶ Probe near the Viewer ──▶ mtr + http ──▶ Destination
+```
+
+- The browser talks only to `voyager-web` and `voyager-api`.
+- In the default configuration, `voyager-api` never opens a connection to a user-supplied host. Only Globalping Probes do ([ADR-0003](../adr/0003-origin-is-a-probe-near-the-viewer.md)).
+
+## 2. Repository layout
+
+An npm workspaces monorepo:
+
+```
+apps/
+  web/                 Angular 21 app (standalone, signals, zoneless)
+  api/                 Fastify API
+packages/
+  contracts/           Zod schemas + inferred TS types shared by web and api
+docs/
+  adr/  spec/  spikes/
+render.yaml            Render Blueprint for both services
+.github/workflows/     ci.yml, refresh-geolite.yml
+```
+
+`packages/contracts` is the only code shared between the frontend and backend. It holds the request/response schemas, SSE event schemas, and the error and warning code enums.
+
+## 3. Backend (`apps/api`)
+
+### 3.1 Modules
+
+| Module | Responsibility | Depends on |
+|---|---|---|
+| `http/` | Fastify routes, Zod type provider, problem+json error handler, OpenAPI | `traces`, `viewer` |
+| `traces/` | Creates Traces, runs the Phase state machine, cancels them, and emits events to subscribers | `target`, `dns`, `trace-sources`, `enrichment`, `store` |
+| `target/` | Parses and normalises URLs, applies the URL rules (no network access) | `ip-policy` |
+| `ip-policy/` | Classifies an IP as public or blocked (a pure function) | — |
+| `dns/` | Resolves A, AAAA and CNAME with TTLs, then picks the Destination | `ip-policy` |
+| `trace-sources/` | The `TraceSource` interface; `GlobalpingTraceSource` and `LocalTraceSource` | `ip-policy` (local) |
+| `enrichment/` | GeoLite2 lookup, the plausibility check, placement decisions | — |
+| `store/` | In-memory Trace map with TTL expiry and a subscriber list per Trace | — |
+| `limits/` | Per-IP and app-wide rate limits and concurrency slots | — |
+| `viewer/` | Viewer Location from the request IP | `enrichment` |
+| `config/` | Loads and checks environment variables with Zod at startup (fails fast) | — |
+
+### 3.2 The `TraceSource` interface
+
+```ts
+interface TraceSource {
+  readonly kind: 'globalping' | 'local';
+  /** Picks an Origin and starts measuring. Must not resolve hostnames itself. */
+  start(req: {
+    destinationIp: string;      // already approved by ip-policy
+    hostname: string;           // used for the HTTP Check's Host header / SNI
+    scheme: 'http' | 'https';
+    path: string;
+    viewerCountry: string | null;
+    signal: AbortSignal;
+  }): TraceRun;
+}
+
+interface TraceRun {
+  origin: Promise<Origin>;
+  hops: AsyncIterable<RawHop>;            // in TTL order; may arrive all at once
+  httpCheck: Promise<RawHttpCheck>;       // settles independently of hops
+}
+```
+
+- **`GlobalpingTraceSource`:**
+  - Creates two measurements on the same Probe: `mtr` against `destinationIp`, then `http` against `destinationIp` with `request.host = hostname`. The second uses Globalping's `locations: <first measurement id>` to reuse the same Probe.
+  - Polls each measurement no faster than every 500 ms, using ETag.
+  - Asks for a Probe in `viewerCountry`, then falls back to `DEFAULT_PROBE_LOCATION` with the Warning `PROBE_LOCATION_FALLBACK`.
+- **`LocalTraceSource`** (switched on only if the spike passes):
+  - Runs `traceroute -U -n -q 3 -m 30 -w 2 <ip>` with `execFile` (never a shell), with the IP as the only variable argument. It parses each line as it streams in.
+  - Runs the HTTP Check with the pinned HTTP client ([security.md](./security.md) §5).
+  - Its Origin is the API server, located through GeoLite2 on its own public IP.
+- Fallback across sources is forbidden ([ADR-0002](../adr/0002-globalping-default-trace-source-no-silent-fallback.md)).
+
+### 3.3 Trace lifecycle
+
+```
+POST /traces
+ ├─ limits.acquire(ip)               → 429 if over the limit
+ ├─ target.parse(url)                → 400 problem if invalid
+ ├─ store.create(trace{phase:resolving}) → 202 {traceId}
+ └─ async runTrace(trace):
+     resolving  dns.resolve(hostname) → pick the first A record that ip-policy allows
+     tracing    source.start(...)     → emit origin, emit hop* as they arrive (raw, unenriched)
+                                         httpCheck runs at the same time
+     enriching  enrich every hop (GeoLite2 + plausibility); emit hop updates
+                await httpCheck (bounded by the overall timeout)
+     ready      add destinationReached + warnings; emit completed
+     on error   emit failed{code}; on abort, stop quietly
+     finally    limits.release(ip); store.expireAt(now + TRACE_TTL)
+```
+
+- An `AbortController` per Trace enforces `TRACE_TIMEOUT_MS` (60 s) and `DELETE` cancellation.
+- If the timeout fires after at least one Hop has arrived, the Trace moves on to `enriching` with `DESTINATION_NOT_REACHED`. If it fires before any Hop, the Trace fails with `TRACE_TIMEOUT`.
+
+### 3.4 Enrichment and placement
+
+For each Responding Hop:
+1. Look up GeoLite2 City (location point, accuracy radius, city, country) and ASN (number, organisation).
+2. **Plausibility check:** the largest possible distance is `maxKm = (rttMin_ms / 2) × 200 km/ms`, using light in fibre at about ⅔c, plus the accuracy radius. If the great-circle distance from the Origin is greater than `maxKm`, the placement is `{ placed: false, reason: 'implausible' }`. If the Origin has no point, the check is skipped.
+3. A Hop is placed only if it has a city-level point and passes the check. Country-only results give `reason: 'country-only'`. No result gives `reason: 'no-location'`.
+
+Internal and Silent Hops are never enriched. The Destination is enriched the same way, but is always shown in the summary.
+
+### 3.5 Eventing
+
+`store` keeps an ordered event log for each Trace. An SSE subscriber first receives all past events, then live ones, so a late or reconnecting subscriber catches up exactly. The log is part of the Trace snapshot and expires with it.
+
+## 4. Frontend (`apps/web`)
+
+### 4.1 Structure
+
+```
+src/app/
+  core/          api client, SSE client (EventSource + Zod validation), config loader, health warm-up
+  trace/         TraceStore (signals): current trace, phase, hops, warnings; submit/cancel
+  globe/         GlobeViewComponent (globe.gl adapter), replay engine (pure), marker/arc mappers (pure)
+  panels/        url-form, phase-indicator, trace-summary, hop-list, hop-popup, replay-controls
+  viewer/        ViewerLocationService (browser geolocation → /viewer-location fallback, rounding)
+  shared/ui/     CDK-based primitives: button, input, slider, popover, sheet, toast
+```
+
+- **State:** one signal-based `TraceStore`. Components read computed signals. Only `TraceStore` talks to the API.
+- **Globe adapter:** `GlobeViewComponent` takes `markers`, `arcs`, `replayState` and `focusedHopId` as inputs, and emits `markerClick` and `markerHover`. All mapping from the Trace to globe data happens in pure functions outside the component, so it can be tested. Popups use globe.gl's `htmlElementsData`, so they stay attached to markers as the globe rotates.
+- **Replay engine:** a pure function of `(segments, speed, elapsedMs) → packet positions`, driven by `requestAnimationFrame`. Pause and speed only change the clock.
+- **NGXUI:** decorative only (background effect, number tickers in the summary) ([ADR-0001](../adr/0001-globe-gl-over-ngxui-globes.md)).
+- **Runtime config:** the static site's build command writes `config.json` (`apiBaseUrl`) from an environment variable, and the app loads it at startup. No URLs are baked into the bundle.
+
+## 5. Deployment topology
+
+| Service | Render type | Plan | Notes |
+|---|---|---|---|
+| `voyager-web` | Static site | Free | No spin-down. Build: `npm ci && npm run build -w apps/web`. Publish `apps/web/dist/web/browser`. SPA rewrite to `/index.html`. |
+| `voyager-api` | Web service (Docker) | Free, Virginia | Spins down after 15 minutes idle. Health check path `/api/v1/health`. |
+
+- **Docker image:** a multi-stage `node:22-slim` build.
+  - The build stage downloads GeoLite2 City and ASN using the `MAXMIND_LICENSE_KEY` build secret.
+  - The runtime stage installs `traceroute` (if the local source is switched on) and runs as a non-root user.
+- **Deploys:**
+  - Auto-deploy from `main` with "After CI checks pass".
+  - `.github/workflows/refresh-geolite.yml` runs weekly and POSTs the Render deploy hook (a GitHub secret).
+
+### Environment variables
+
+**`voyager-api`**
+
+| Variable | Example | Purpose |
+|---|---|---|
+| `NODE_ENV` | `production` | |
+| `PORT` | `10000` | Set by Render |
+| `CORS_ALLOWED_ORIGINS` | `https://voyager-web.onrender.com` | Comma-separated exact origins |
+| `TRUST_PROXY_HOPS` | `1` | How many proxy hops to trust when reading `X-Forwarded-For` |
+| `TRACE_SOURCE` | `globalping` | `globalping` or `local` |
+| `GLOBALPING_API_URL` | `https://api.globalping.io/v1` | |
+| `GLOBALPING_TOKEN` | *(secret)* | |
+| `DEFAULT_PROBE_LOCATION` | `Virginia, US` | Globalping `magic` location |
+| `GEOLITE2_CITY_PATH` / `GEOLITE2_ASN_PATH` | `/data/GeoLite2-City.mmdb` | |
+| `TRACE_TIMEOUT_MS` | `60000` | |
+| `HTTP_CHECK_TIMEOUT_MS` | `10000` | |
+| `TRACE_TTL_SECONDS` | `600` | |
+| `MAX_HOPS` | `30` | |
+| `RATE_LIMIT_PER_IP_MINUTE` / `_HOUR` | `3` / `20` | |
+| `RATE_LIMIT_GLOBAL_HOUR` | `200` | |
+| `LOG_LEVEL` | `info` | |
+| `MAXMIND_LICENSE_KEY` | *(secret, build only)* | |
+
+**`voyager-web`:** `API_BASE_URL` (build time, written to `config.json`).
+
+**Local development:** `.env` files (gitignored), with a committed `.env.example`. `npm run dev` runs both apps. The API defaults to `TRACE_SOURCE=globalping`, and a `fake` source is available for offline work.

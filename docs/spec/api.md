@@ -1,0 +1,228 @@
+# API contract
+
+- **Base path:** `/api/v1`. The OpenAPI document is generated from the Zod schemas in `packages/contracts` and served at `/api/docs`.
+- **Content type:** `application/json`. Errors use `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)).
+- **Time and units:** timestamps are ISO-8601 UTC strings, and durations are milliseconds (`number`).
+
+## 1. Endpoints
+
+### `POST /traces`
+
+Starts a Trace.
+
+```json
+// request
+{ "url": "https://example.com/path" }
+```
+
+```json
+// 202 Accepted
+{
+  "traceId": "4f3c…-uuidv4",
+  "phase": "resolving",
+  "links": {
+    "self": "/api/v1/traces/4f3c…",
+    "events": "/api/v1/traces/4f3c…/events"
+  }
+}
+```
+
+- Response headers: `Location: /api/v1/traces/{id}`.
+- Errors: `400` (URL rules), `422` (`BLOCKED_DESTINATION`, found before any DNS when the URL is an IP literal), `429` (`RATE_LIMITED`, `CONCURRENT_TRACE`, `CAPACITY_EXCEEDED`, with `Retry-After`).
+- Problems found after DNS (for example, every resolved IP is blocked) are reported as a `failed` event, not as an HTTP error.
+
+### `GET /traces/{id}`
+
+Returns a `Trace` snapshot (§3). `404` `TRACE_NOT_FOUND` if the Trace never existed or has expired.
+
+### `GET /traces/{id}/events`
+
+`text/event-stream`. It first replays every past event, then streams live ones, and closes after `completed` or `failed`. A `: heartbeat` comment is sent every 15 s. Each event has `id: <sequence>` so the browser can reconnect with `Last-Event-ID`.
+
+### `DELETE /traces/{id}`
+
+Cancels a running Trace and frees its concurrency slot. Returns `204`. On a Trace that has already finished, it deletes the Trace early and still returns `204`. Returns `404` if the Trace is unknown.
+
+### `GET /viewer-location`
+
+```json
+// 200
+{ "source": "ip", "city": "Leeds", "country": "GB", "point": { "lat": 53.8, "lng": -1.5 }, "accuracyRadiusKm": 50 }
+// 200 when nothing is known
+{ "source": "ip", "city": null, "country": null, "point": null, "accuracyRadiusKm": null }
+```
+
+The point is rounded to 0.1° on the server.
+
+### `GET /health`
+
+`200 { "status": "ok", "version": "<git sha>" }`. Reveals nothing about internals.
+
+## 2. SSE events
+
+Each event's `data` is JSON checked against the schemas in `packages/contracts`.
+
+| `event` | `data` | When |
+|---|---|---|
+| `phase` | `{ phase: Phase, at }` | Every change of Phase |
+| `dns` | `DnsResult` | End of `resolving` |
+| `origin` | `Origin` | The Trace Source has chosen its Origin |
+| `hop` | `Hop` | A Hop is discovered (unenriched), and again when it is enriched (same `index`: replace it) |
+| `httpCheck` | `HttpCheck` | The HTTP Check settles |
+| `warning` | `Warning` | A Warning is added |
+| `completed` | `Trace` (full) | Reached `ready` |
+| `failed` | `{ code: FailureCode, message, at }` | Reached `failed` |
+
+## 3. Data models
+
+These are written as TypeScript for readability. The source of truth is the Zod schemas in `packages/contracts`.
+
+```ts
+type Phase = 'resolving' | 'tracing' | 'enriching' | 'ready' | 'failed';
+type GeoPoint = { lat: number; lng: number };
+
+interface Trace {
+  id: string;
+  target: { url: string; hostname: string; scheme: 'http' | 'https' };
+  phase: Phase;
+  createdAt: string;
+  finishedAt: string | null;
+  expiresAt: string | null;           // set once finished
+  source: 'globalping' | 'local';
+  dns: DnsResult | null;
+  destination: Destination | null;
+  origin: Origin | null;
+  hops: Hop[];                        // TTL order, index 1..n
+  httpCheck: HttpCheck | null;
+  summary: TraceSummary | null;       // set at ready
+  warnings: Warning[];
+  failure: { code: FailureCode; message: string } | null;
+}
+
+interface DnsResult {
+  resolver: string;                   // e.g. "Voyager API (us-east)"
+  records: Array<{ type: 'A' | 'AAAA' | 'CNAME'; value: string; ttl: number | null }>;
+  durationMs: number;
+}
+
+interface Destination {
+  ip: string;                         // the traced IPv4 address
+  network: NetworkInfo;
+  location: GeoLocation;
+}
+
+interface Origin {
+  kind: 'probe' | 'server';
+  label: string;                      // "Globalping probe, Frankfurt, DE"
+  network: NetworkInfo;
+  location: GeoLocation;
+}
+
+interface NetworkInfo { asn: number | null; organisation: string | null }
+
+interface GeoLocation {
+  city: string | null;
+  country: string | null;             // ISO 3166-1 alpha-2
+  point: GeoPoint | null;
+  accuracyRadiusKm: number | null;
+}
+
+interface Rtt { minMs: number; avgMs: number; maxMs: number; samples: number }
+
+type Hop = RespondingHop | SilentHop | InternalHop;
+
+interface HopBase { index: number; enriched: boolean }
+
+interface RespondingHop extends HopBase {
+  kind: 'responding';
+  ip: string;
+  hostname: string | null;            // reverse DNS, as reported by the Trace Source
+  rtt: Rtt;
+  lossPercent: number | null;         // mtr only
+  network: NetworkInfo;               // empty until enriched
+  location: GeoLocation;              // empty until enriched
+  placement: Placement;
+}
+
+interface SilentHop extends HopBase { kind: 'silent'; lossPercent: number | null }
+
+interface InternalHop extends HopBase {
+  kind: 'internal';                   // the address is redacted on the server, never sent
+  rtt: Rtt | null;
+}
+
+type Placement =
+  | { placed: true }
+  | { placed: false; reason: 'pending' | 'no-location' | 'country-only' | 'implausible' };
+
+interface HttpCheck {
+  outcome: 'ok' | 'failed' | 'timeout';
+  statusCode: number | null;
+  redirectLocation: string | null;    // shown, not followed (OQ-1)
+  timings: {
+    totalMs: number | null; dnsMs: number | null; tcpMs: number | null;
+    tlsMs: number | null; firstByteMs: number | null; downloadMs: number | null;
+  };
+  protocol: string | null;            // e.g. "HTTP/2"
+}
+
+interface TraceSummary {
+  hopCount: { total: number; responding: number; silent: number; internal: number; placed: number };
+  destinationReached: boolean;        // the last Responding Hop's ip === destination.ip
+  totalRttMs: number | null;          // avg RTT of the last Responding Hop
+}
+
+interface Warning { code: WarningCode; message: string; at: string }
+```
+
+## 4. Warning codes
+
+| Code | Meaning |
+|---|---|
+| `DESTINATION_NOT_REACHED` | The Route ended before the Destination answered. Common, because many hosts filter traceroute. |
+| `HTTP_CHECK_FAILED` | The HTTP Check got a connection or TLS error, or timed out. |
+| `ENRICHMENT_PARTIAL` | Some Responding Hops couldn't be located. |
+| `PROBE_LOCATION_FALLBACK` | No Probe was found in the Viewer's country; `DEFAULT_PROBE_LOCATION` was used instead. |
+| `MULTIPLE_DESTINATIONS` | DNS returned several usable IPv4 addresses; only one was traced. |
+| `HOST_OVERRIDE_UNSUPPORTED` | The HTTP Check had to let the Probe resolve the hostname itself, so it may have hit a different IP. |
+| `TRACE_TRUNCATED` | The Trace stopped at the timeout or at `MAX_HOPS` before finishing. |
+
+## 5. Failure codes
+
+### Reported as HTTP problems
+
+| Code | Status | Meaning |
+|---|---|---|
+| `INVALID_URL` | 400 | The URL couldn't be parsed or is too long |
+| `UNSUPPORTED_SCHEME` | 400 | Not http or https |
+| `PORT_NOT_ALLOWED` | 400 | Not the default port for the scheme |
+| `CREDENTIALS_NOT_ALLOWED` | 400 | The URL contains `user:pass@` |
+| `BLOCKED_DESTINATION` | 422 | IP-literal URL in a blocked range |
+| `RATE_LIMITED` | 429 | Per-IP limit reached |
+| `CONCURRENT_TRACE` | 429 | A Trace is already running for this IP; cancel it first |
+| `CAPACITY_EXCEEDED` | 429 | App-wide hourly cap reached |
+| `TRACE_NOT_FOUND` | 404 | Unknown or expired Trace |
+| `INTERNAL` | 500 | Unexpected error; no details exposed |
+
+### Reported as a `failed` event
+
+| Code | Meaning |
+|---|---|
+| `DNS_NO_RESULT` | NXDOMAIN, or no records |
+| `DNS_FAILURE` | The resolver errored or timed out |
+| `NO_IPV4` | Only AAAA records (IPv6 is out of MVP scope) |
+| `BLOCKED_DESTINATION` | Every resolved IPv4 address is blocked |
+| `TRACE_SOURCE_UNAVAILABLE` | Globalping error, quota reached, or no Probe available |
+| `TRACE_TIMEOUT` | No Hop arrived before `TRACE_TIMEOUT_MS` |
+
+### Problem body
+
+```json
+{
+  "type": "https://voyager/errors/port-not-allowed",
+  "title": "Port not allowed",
+  "status": 400,
+  "code": "PORT_NOT_ALLOWED",
+  "detail": "Only the default port for http or https can be traced."
+}
+```

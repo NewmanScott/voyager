@@ -1,0 +1,93 @@
+# Voyager
+
+Voyager discovers the network route from a measurement origin to a public website and replays that route on an interactive globe. It visualises a measured trace; it does not capture or follow real packets.
+
+## Measurement
+
+**Target**:
+The public website URL a Viewer submits for measurement.
+_Avoid_: Site, input, request
+
+**Destination**:
+The single IP address, resolved from the Target's hostname, that a Trace is run against.
+_Avoid_: Server, endpoint, host
+
+**Trace**:
+One end-to-end measurement of a Target: DNS resolution, route discovery, enrichment and the HTTP check, with its results. Lives only in memory and expires shortly after completion.
+_Avoid_: Job, scan, lookup, session
+
+**Phase**:
+The stage a Trace is in: `resolving`, `tracing`, `enriching`, `ready` or `failed`.
+_Avoid_: Status, step, state
+
+**Trace Source**:
+The mechanism that discovers the hops of a Trace, either a local traceroute or an external measurement network.
+_Avoid_: Provider, backend, engine
+
+**Warning**:
+A non-fatal problem recorded on a `ready` Trace, such as the Destination not being reached or the HTTP Check failing.
+_Avoid_: Error, partial failure
+
+**Origin**:
+The network location a Trace is measured from: a Globalping Probe, or the API server when it traces locally. Every Trace records its Origin.
+_Avoid_: Source, start point, user location
+
+**Probe**:
+A machine in an external measurement network that runs a Trace on Voyager's behalf.
+_Avoid_: Agent, node, sensor
+
+**HTTP Check**:
+A single HTTP request to the Target, made during a Trace, that records the response status and timing.
+_Avoid_: Ping, health check, fetch
+
+## Route
+
+**Route**:
+The ordered list of Hops from the Origin to the Destination, outbound only.
+_Avoid_: Path, trace (for the list itself)
+
+**Hop**:
+One TTL position in a Route. It is either a Responding Hop, a Silent Hop or an Internal Hop.
+_Avoid_: Node, router, step
+
+**Responding Hop**:
+A Hop that answered with a public IP address.
+
+**Silent Hop**:
+A Hop that did not answer within the probe timeout (`* * *`). It has a position in the Route but no address.
+_Avoid_: Dead hop, missing hop, timeout
+
+**Internal Hop**:
+A Hop whose address is private or reserved. Its address is redacted and only its latency is shown.
+_Avoid_: Private hop, hidden hop
+
+**Enrichment**:
+Adding geographic location, ASN and network owner to Responding Hops after discovery.
+_Avoid_: Geolocation step, lookup
+
+**Placed Hop**:
+A Hop with a city-level location, drawn as a marker on the globe.
+
+**Unplaced Hop**:
+A Hop with no credible city-level location. It appears in the hop list but never at a guessed position on the globe.
+_Avoid_: Unknown hop, interpolated hop
+
+**Implausible Location**:
+An Enrichment location farther from the Origin than the Hop's round-trip time physically allows. The Hop is treated as an Unplaced Hop.
+_Avoid_: Wrong location, bad geo
+
+## Viewer
+
+**Viewer**:
+The person using Voyager in a browser.
+_Avoid_: User, client, visitor
+
+**Viewer Location**:
+The Viewer's approximate position, shown only as a reference marker. It is never the Origin of a Trace.
+_Avoid_: User location, origin, home
+
+## Visualisation
+
+**Replay**:
+The animation that moves packet markers along a completed Route. It can be paused, restarted and sped up or slowed down.
+_Avoid_: Packet capture, live view, simulation
