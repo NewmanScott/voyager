@@ -5,6 +5,7 @@ import { render, screen } from '@testing-library/angular';
 import { App } from './app';
 import { HEALTH_RETRY_DELAY_MS } from './core/health-warmup';
 import { RUNTIME_CONFIG } from './core/runtime-config';
+import { WEBGL_AVAILABLE } from './globe/webgl';
 
 const HEALTH_URL = 'https://api.test/api/v1/health';
 
@@ -15,6 +16,8 @@ async function renderApp() {
       provideHttpClientTesting(),
       { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'https://api.test' } },
       { provide: HEALTH_RETRY_DELAY_MS, useValue: 0 },
+      // jsdom has no WebGL.
+      { provide: WEBGL_AVAILABLE, useValue: false },
     ],
   });
   return { ...view, http: TestBed.inject(HttpTestingController) };

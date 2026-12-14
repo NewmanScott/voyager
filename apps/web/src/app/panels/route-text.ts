@@ -31,7 +31,8 @@ function networkText({ asn, organisation }: NetworkInfo): string {
   return parts.length === 0 ? NONE : parts.join(' ');
 }
 
-function locationText({ city, country }: GeoLocation): string {
+/** City and country, labelled approximate (FR-18), or a dash when neither is known. */
+export function locationText({ city, country }: GeoLocation): string {
   const place = [city, country].filter((part) => part !== null).join(', ');
   return place === '' ? NONE : `${place} (approximate)`;
 }
