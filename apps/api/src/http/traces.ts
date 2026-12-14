@@ -33,7 +33,7 @@ const SSE_HEADERS = {
 const TraceParams = z.object({ id: z.string() });
 
 const notFound = () =>
-  problem('TRACE_NOT_FOUND', 404, 'This Trace does not exist or has expired. Start a new one.');
+  problem('TRACE_NOT_FOUND', 'This Trace does not exist or has expired. Start a new one.');
 
 /** `Last-Event-ID` → the last event the client has seen; anything unusable means "none". */
 function lastEventId(header: string | string[] | undefined): number {
@@ -59,11 +59,7 @@ export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api
     { schema: { body: CreateTraceRequest } },
     async (request, reply) => {
       const parsed = parseTarget(request.body.url, { apiHostname });
-      if (!parsed.ok) {
-        // A blocked IP literal is found before any DNS: 422 (api.md §1). Every URL rule is a 400.
-        const status = parsed.code === 'BLOCKED_DESTINATION' ? 422 : 400;
-        return sendProblem(reply, problem(parsed.code, status, parsed.message));
-      }
+      if (!parsed.ok) return sendProblem(reply, problem(parsed.code, parsed.message));
       const trace = traces.start(parsed.target, parsed.destinationIp);
       request.log.info({ traceId: trace.id, hostname: trace.target.hostname }, 'Trace started');
       const body: CreateTraceResponse = {
