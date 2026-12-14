@@ -12,10 +12,11 @@ ARG GEOLITE2_SOURCE=download
 # AccountID, LicenseKey, EditionIDs GeoLite2-City GeoLite2-ASN). The secret is mounted for this one
 # RUN only, so it is never in a layer; `required=true` fails the build without it rather than ship
 # without data. /geolite, not the image's /usr/share/GeoIP: a VOLUME drops what a RUN writes there.
+# No -v: its verbose output could print the configuration, and the key with it, to the build log.
 FROM ${GEOIPUPDATE_IMAGE} AS geolite-download
 RUN --mount=type=secret,id=GeoIP_conf,dst=/etc/secrets/GeoIP.conf,required=true \
     mkdir -p /geolite \
- && geoipupdate -v -f /etc/secrets/GeoIP.conf -d /geolite \
+ && geoipupdate -f /etc/secrets/GeoIP.conf -d /geolite \
  && test -s /geolite/GeoLite2-City.mmdb && test -s /geolite/GeoLite2-ASN.mmdb
 
 # MaxMind's public test databases (apps/api/test-data/geolite2): made-up locations, never production.
