@@ -60,6 +60,11 @@
     <app-trace-summary [summary]="summary" />
   }
 
+  <!-- FR-10: from the same Probe as the Route (ADR-0003). -->
+  @if (trace.httpCheck(); as httpCheck) {
+    <app-http-check-panel [check]="httpCheck" />
+  }
+
   @if (trace.dns(); as dns) {
     <app-dns-panel [dns]="dns" />
   }

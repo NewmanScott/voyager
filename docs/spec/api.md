@@ -181,7 +181,7 @@ interface Warning { code: WarningCode; message: string; at: string }
 | Code | Meaning |
 |---|---|
 | `DESTINATION_NOT_REACHED` | The Route ended before the Destination answered. Common, because many hosts filter traceroute. |
-| `HTTP_CHECK_FAILED` | The HTTP Check got a connection or TLS error, or timed out. |
+| `HTTP_CHECK_FAILED` | The HTTP Check got a connection or TLS error, timed out (`HTTP_CHECK_TIMEOUT_MS`), or the Trace Source could not run it. The Trace is still `ready`, with an `httpCheck` whose outcome is `failed` or `timeout`. |
 | `ENRICHMENT_PARTIAL` | Some Responding Hops couldn't be located. |
 | `PROBE_LOCATION_FALLBACK` | The Viewer's country is unknown or has no Probe; `DEFAULT_PROBE_LOCATION` was used instead. Until the Viewer's country is looked up (#21), it is unknown, so every Globalping Trace carries this Warning. |
 | `MULTIPLE_DESTINATIONS` | DNS returned several usable IPv4 addresses; only one was traced. |

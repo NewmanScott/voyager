@@ -28,4 +28,10 @@ test('submitting a Target streams its Route into the hop list until the Trace is
   await expect(summary).toContainText('6 Hops: 3 responding, 1 silent, 2 internal');
   await expect(summary).toContainText('Destination reached');
   await expect(summary).toContainText('Total RTT to destination: 3.6 ms');
+
+  // From the same Probe as the Route (#20).
+  const httpCheck = page.getByRole('region', { name: 'HTTP Check' });
+  await expect(httpCheck).toContainText('HTTP 200 over HTTP/2');
+  await expect(httpCheck).toContainText('First byte');
+  await expect(httpCheck).toContainText('21 ms');
 });
