@@ -11,6 +11,9 @@ services:
     dockerContext: .
     dockerfilePath: ./apps/api/Dockerfile
     healthCheckPath: /api/v1/health
+    # The build downloads GeoLite2 with the secret file GeoIP.conf, added by hand under the service's
+    # Environment > Secret Files (a Blueprint can't declare one): without it the build fails.
+    # GEOLITE2_CITY_PATH / GEOLITE2_ASN_PATH default to where the image puts the files (/data).
     # Deploy only after the commit's GitHub checks (.github/workflows/ci.yml) pass.
     autoDeployTrigger: checksPass
     buildFilter:
