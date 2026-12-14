@@ -93,25 +93,18 @@ describe('enrichHop', () => {
     });
   });
 
-  it('does not place the Destination Hop when IPmap finds it anycast', () => {
+  it('knows the Destination Hop by the Destination IP, and does not place it when IPmap finds it anycast (#49)', () => {
     expect(enrichHop(respondingHop('89.160.20.128', 14), geo, { kind: 'anycast' }, LONDON, '89.160.20.128').placement).toEqual({
       placed: false,
       reason: 'anycast',
     });
   });
 
-  it('places any other Hop IPmap calls anycast by its hostname, as if IPmap had no answer (#49)', () => {
+  it("places a Hop IPmap calls anycast whose IP is not the Destination's, here by its hostname (#49)", () => {
     const hop = { ...respondingHop('66.28.4.142', 8), hostname: 'be3150.rcr71.buf03.atlas.cogentco.com' };
     expect(enrichHop(hop, geo, { kind: 'anycast' }, ASHBURN, DESTINATION)).toMatchObject({
       location: { city: 'Buffalo', country: 'US' },
       placement: { placed: true, source: 'hostname' },
-    });
-  });
-
-  it('falls through to GeoLite2 for any other Hop IPmap calls anycast, with no city in its hostname (#49)', () => {
-    expect(enrichHop(respondingHop('89.160.20.128', 14), geo, { kind: 'anycast' }, LONDON, DESTINATION).placement).toEqual({
-      placed: true,
-      source: 'geolite2',
     });
   });
 

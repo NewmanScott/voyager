@@ -42,6 +42,14 @@ export interface PlacementAnswers {
   geolite: GeoLocation;
 }
 
+/** What placement needs to know about the Hop itself. */
+export interface HopFacts {
+  /** The Hop's minimum RTT, for the latency vs location check. */
+  rttMinMs: number;
+  /** Whether this is the Destination Hop: the Responding Hop whose IP is the Destination's. */
+  isDestinationHop: boolean;
+}
+
 /** A Hop's location and whether it is drawn there. */
 export interface PlacedLocation {
   location: GeoLocation;
@@ -66,14 +74,18 @@ function check(location: GeoLocation, rttMinMs: number, origin: GeoPoint | null)
 }
 
 /**
- * Where a Responding Hop may be drawn (architecture.md §3.4). An IPmap answer of anycast is never
- * placed; enrichment gives one only for the Destination Hop, since only the Destination can be
- * anycast (#49). Otherwise each source is tried in order, RIPE IPmap, the hostname's city code, then GeoLite2,
- * and the first location that passes the check is used. If none does, the Hop keeps GeoLite2's
- * location and is Unplaced with GeoLite2's reason. Pure: no I/O.
+ * Where a Responding Hop may be drawn (architecture.md §3.4). Only the Destination can be anycast
+ * (#49): the Destination Hop is never placed when IPmap finds it anycast, while for any other Hop
+ * that answer counts as no IPmap answer. Otherwise each source is tried in order, RIPE IPmap, the
+ * hostname's city code, then GeoLite2, and the first location that passes the check is used. If
+ * none does, the Hop keeps GeoLite2's location and is Unplaced with GeoLite2's reason. Pure: no I/O.
  */
-export function placeHop({ ipmap, hostname, geolite }: PlacementAnswers, rttMinMs: number, origin: GeoPoint | null): PlacedLocation {
-  if (ipmap.kind === 'anycast') return { location: geolite, placement: { placed: false, reason: 'anycast' } };
+export function placeHop(
+  { ipmap, hostname, geolite }: PlacementAnswers,
+  { rttMinMs, isDestinationHop }: HopFacts,
+  origin: GeoPoint | null,
+): PlacedLocation {
+  if (ipmap.kind === 'anycast' && isDestinationHop) return { location: geolite, placement: { placed: false, reason: 'anycast' } };
   if (ipmap.kind === 'located' && check(ipmap.location, rttMinMs, origin).placed) {
     return { location: ipmap.location, placement: { placed: true, source: 'ipmap' } };
   }
