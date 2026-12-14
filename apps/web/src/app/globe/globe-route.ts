@@ -1,4 +1,4 @@
-import type { Hop, Origin } from '@voyager/contracts';
+import type { GeoPoint, Hop, Origin } from '@voyager/contracts';
 import { locationText } from '../panels/route-text';
 import type { ClientPhase } from '../trace/trace-store';
 
@@ -74,15 +74,30 @@ function rttColour(avgMs: number, largestAvgMs: number): string {
   return `hsl(${HUE} 100% ${lightness}%)`;
 }
 
-function averageRtt(hop: Hop): number | null {
-  if (hop.kind === 'silent' || hop.rtt === null) return null;
-  return hop.rtt.avgMs;
+type RespondingHop = Extract<Hop, { kind: 'responding' }>;
+
+/** A Hop drawn as a marker, with its point. */
+interface DrawnHop {
+  hop: RespondingHop;
+  point: GeoPoint;
+  isDestination: boolean;
 }
 
-/** A Responding Hop with a city-level point that passed the plausibility check, with that point. */
-function placedPoint(hop: Hop): { lat: number; lng: number } | null {
-  if (hop.kind !== 'responding' || !hop.placement.placed) return null;
-  return hop.location.point;
+/**
+ * The Hops drawn as markers: Responding Hops with a city-level point that passed the plausibility
+ * check. The Destination can answer at several TTLs: only the first is drawn, so ids stay unique.
+ */
+function drawnHops(hops: readonly Hop[], destinationIp: string | null): DrawnHop[] {
+  const drawn: DrawnHop[] = [];
+  let destinationDrawn = false;
+  for (const hop of hops) {
+    if (hop.kind !== 'responding' || !hop.placement.placed || hop.location.point === null) continue;
+    const isDestination = hop.ip === destinationIp;
+    if (isDestination && destinationDrawn) continue;
+    destinationDrawn ||= isDestination;
+    drawn.push({ hop, point: hop.location.point, isDestination });
+  }
+  return drawn;
 }
 
 /** Maps the current Trace to globe markers and arcs. Pure: never guesses a position. */
@@ -102,15 +117,10 @@ export function toGlobeRoute({ phase, origin, destinationIp, hops }: GlobeRouteI
       label: `Origin: ${locationText(origin.location)}`,
     });
   }
-  const largestAvgMs = Math.max(0, ...hops.map((hop) => averageRtt(hop) ?? 0));
-  let destinationDrawn = false;
-  for (const hop of hops) {
-    const hopPoint = placedPoint(hop);
-    if (hop.kind !== 'responding' || hopPoint === null) continue;
-    const isDestination = hop.ip === destinationIp;
-    // The Destination can answer at several TTLs: only the first is its marker, so ids stay unique.
-    if (isDestination && destinationDrawn) continue;
-    destinationDrawn ||= isDestination;
+  const drawn = drawnHops(hops, destinationIp);
+  // Only the Hops drawn set the scale: one that is not drawn can't wash out the colours.
+  const largestAvgMs = Math.max(0, ...drawn.map(({ hop }) => hop.rtt.avgMs));
+  for (const { hop, point: hopPoint, isDestination } of drawn) {
     markers.push({
       id: isDestination ? 'destination' : `hop-${hop.index}`,
       kind: isDestination ? 'destination' : 'hop',

@@ -95,6 +95,17 @@ describe('toGlobeRoute: Hops (FR-15)', () => {
     expect(colours).toEqual(['hsl(28 100% 85%)', 'hsl(28 100% 67.5%)', 'hsl(28 100% 50%)']);
   });
 
+  it('sets the deep end of the scale by the Placed Hops only, so a Hop not drawn cannot wash it out', () => {
+    const hops = [
+      responding(2, 20),
+      internal(3, 500),
+      responding(4, 400, { placement: { placed: false, reason: 'implausible' } }),
+      responding(5, 40),
+    ];
+    const colours = toGlobeRoute(input({ hops })).markers.filter((m) => m.kind === 'hop').map((m) => m.colour);
+    expect(colours).toEqual(['hsl(28 100% 67.5%)', 'hsl(28 100% 50%)']);
+  });
+
   it('colours a Hop pale when every RTT is 0 ms', () => {
     expect(toGlobeRoute(input({ hops: [responding(2, 0)] })).markers[1]?.colour).toBe('hsl(28 100% 85%)');
   });
