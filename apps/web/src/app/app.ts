@@ -114,19 +114,24 @@ export class App {
   protected onSubmit(event: Event, url: string): void {
     event.preventDefault();
     if (url.trim().length === 0) return;
-    // A new Trace has new Hops: a popup or highlight of the last one would name a Hop it doesn't have.
-    this.select(null);
-    this.highlightedHop.set(null);
+    this.forgetHops();
     this.trace.submit(url.trim());
   }
 
   protected onFailureAction(action: FailureAction): void {
     if (action === 'retry') {
+      this.forgetHops();
       this.trace.retry();
       return;
     }
     const input = this.urlInput().nativeElement;
     input.focus();
     input.select();
+  }
+
+  /** A new Trace has new Hops: a popup or highlight of the last one would name a Hop it doesn't have. */
+  private forgetHops(): void {
+    this.select(null);
+    this.highlightedHop.set(null);
   }
 }

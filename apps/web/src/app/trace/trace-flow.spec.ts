@@ -708,6 +708,33 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     expect(hopButton('Hop 1').closest('tr')?.classList).not.toContain('highlighted');
   });
 
+  it('forgets the selected and the highlighted Hop when "Try again" starts a new Trace', async () => {
+    const view = await tracedRoute(true);
+    hopButton('Hop 2').click();
+    hopButton('Hop 1').closest('tr')?.dispatchEvent(new MouseEvent('mouseenter'));
+    const first = FakeEventSource.instances.at(-1);
+    if (!first) throw new Error('no event stream');
+    send(view, first, 'failed', { code: 'DNS_FAILURE', message: 'server message', at: AT });
+    expect(screen.getByRole('dialog', { name: 'Hop 2' })).toBeTruthy();
+
+    // Not bubbling, so the popup's close-on-click-outside can't be what closes it.
+    screen.getByRole('button', { name: 'Try again' }).dispatchEvent(new MouseEvent('click', { bubbles: false }));
+    view.http.expectOne(`${API}/api/v1/traces`).flush({
+      traceId: TRACE_ID,
+      phase: 'resolving',
+      links: { self: `/api/v1/traces/${TRACE_ID}`, events: `/api/v1/traces/${TRACE_ID}/events` },
+    });
+    view.detectChanges();
+    const stream = FakeEventSource.instances.at(-1);
+    if (!stream) throw new Error('no event stream');
+    send(view, stream, 'phase', { phase: 'tracing', at: AT });
+    send(view, stream, 'hop', { index: 1, kind: 'silent', enriched: false, lossPercent: 100 });
+    send(view, stream, 'hop', UNPLACED);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hopButton('Hop 1').closest('tr')?.classList).not.toContain('highlighted');
+  });
+
   it('without WebGL, opens the popup under the row', async () => {
     const view = await tracedRoute(false);
 
