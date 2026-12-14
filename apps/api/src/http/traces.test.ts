@@ -28,6 +28,7 @@ const config: Config = {
   logLevel: 'silent',
   version: 'test',
   traceTimeoutMs: 60_000,
+  httpCheckTimeoutMs: 10_000,
   traceTtlMs: 600_000,
   apiHostname: 'voyager-api.example.net',
   traceSource: 'fake',
@@ -53,6 +54,7 @@ const ZONE: Record<string, FakeZoneEntry> = {
   'internal.example': { A: [{ address: '10.0.0.1', ttl: 60 }, { address: '192.168.1.1', ttl: 60 }] },
   'v6only.example': { AAAA: [{ address: '2001:db8::1', ttl: 60 }] },
   'servfail.example': { error: 'ESERVFAIL' },
+  'one.one.one.one': { A: [{ address: '1.1.1.1', ttl: 300 }] },
 };
 
 /** A clock the test moves by hand. */
@@ -706,18 +708,22 @@ describe("the Viewer's country, for choosing the Probe", () => {
   });
 });
 
-describe('a Route measured by Globalping (recorded)', () => {
-  it('is ready with the Probe as the Origin, PROBE_LOCATION_FALLBACK and every Hop', async () => {
-    const recorded = await loadGlobalpingExchanges('reachable');
-    const traceSource = new GlobalpingTraceSource({
-      apiUrl: FAKE_GLOBALPING_API_URL,
-      token: null,
-      defaultProbeLocation: 'Virginia+US',
-      fetch: fakeGlobalpingFetch(recorded.exchanges).fetch,
-      wait: async () => {},
-    });
-    const api = await start({ traceSource });
-    const { body } = await postTrace(api, 'https://1.1.1.1/');
+/** The Globalping Trace Source replaying `exchanges`, with no pause between polls. */
+function recordedGlobalping(exchanges: readonly GlobalpingExchange[]) {
+  return new GlobalpingTraceSource({
+    apiUrl: FAKE_GLOBALPING_API_URL,
+    token: null,
+    defaultProbeLocation: 'Virginia+US',
+    fetch: fakeGlobalpingFetch(exchanges).fetch,
+    wait: async () => {},
+  });
+}
+
+describe('a Route and HTTP Check measured by Globalping (recorded)', () => {
+  it('is ready with the Probe as the Origin, PROBE_LOCATION_FALLBACK, every Hop and the HTTP Check from the same Probe', async () => {
+    const recorded = await loadGlobalpingExchanges('http-check');
+    const api = await start({ traceSource: recordedGlobalping(recorded.exchanges) });
+    const { body } = await postTrace(api, 'https://one.one.one.one/help/?lang=en');
     const { messages } = await readEvents(api, body.links.events);
 
     const names = messages.map((m) => m.event.event);
@@ -727,10 +733,105 @@ describe('a Route measured by Globalping (recorded)', () => {
       phase: 'ready',
       source: 'globalping',
       origin: { kind: 'probe', label: 'Globalping probe, Ashburn, US (AS31898)' },
-      httpCheck: null,
-      summary: { hopCount: { total: 6, responding: 5, silent: 1, internal: 0 }, destinationReached: true },
+      httpCheck: {
+        outcome: 'ok',
+        statusCode: 200,
+        redirectLocation: null,
+        timings: { totalMs: 92, dnsMs: null, tcpMs: 1, tlsMs: 7, firstByteMs: 84, downloadMs: 0 },
+        protocol: 'HTTP/1.1',
+      },
+      summary: { hopCount: { total: 6 }, destinationReached: true },
     });
+    expect(messages.map(({ event }) => event)).toContainEqual({ event: 'httpCheck', data: snapshot.httpCheck });
     expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK']);
+  });
+
+  it('raises HOST_OVERRIDE_UNSUPPORTED when the Probe had to resolve the hostname itself', async () => {
+    const recorded = await loadGlobalpingExchanges('http-check');
+    const rejected = await loadGlobalpingExchanges('host-override-rejected');
+    const refused = rejected.exchanges.find((exchange) => exchange.response.status === 400);
+    const at = recorded.exchanges.findIndex((exchange) => exchange.request.method === 'POST' && exchange.response.status === 202) + 1;
+    if (!refused || at === 0) throw new Error('short recording');
+    const exchanges = [...recorded.exchanges.slice(0, at), refused, ...recorded.exchanges.slice(at)];
+    const api = await start({ traceSource: recordedGlobalping(exchanges) });
+    const { body } = await postTrace(api, 'https://one.one.one.one/help/?lang=en');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot.phase).toBe('ready');
+    expect(snapshot.httpCheck).toMatchObject({ outcome: 'ok', statusCode: 200 });
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'HOST_OVERRIDE_UNSUPPORTED']);
+  });
+
+  it('is ready with HTTP_CHECK_FAILED when Globalping could not run the HTTP Check', async () => {
+    const recorded = await loadGlobalpingExchanges('reachable');
+    const api = await start({ traceSource: recordedGlobalping(recorded.exchanges) });
+    const { body } = await postTrace(api, 'https://1.1.1.1/');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', httpCheck: { outcome: 'failed', statusCode: null } });
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'HTTP_CHECK_FAILED']);
+  });
+});
+
+describe('an HTTP Check that fails (#20)', () => {
+  const NO_TIMINGS = { totalMs: null, dnsMs: null, tcpMs: null, tlsMs: null, firstByteMs: null, downloadMs: null };
+
+  it('is ready with a failed HTTP Check and HTTP_CHECK_FAILED when the check could not be run', async () => {
+    const api = await start({ traceSource: fakeSource({ failHttpCheck: true }) });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.at(-1)?.event.event).toBe('completed');
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot.phase).toBe('ready');
+    expect(snapshot.hops).toHaveLength(6);
+    expect(snapshot.httpCheck).toEqual({ outcome: 'failed', statusCode: null, redirectLocation: null, timings: NO_TIMINGS, protocol: null });
+    expect(snapshot.warnings.map(({ code, message }) => ({ code, message }))).toEqual([
+      { code: 'HTTP_CHECK_FAILED', message: 'The HTTP Check of example.com failed: no HTTP response came back.' },
+    ]);
+  });
+
+  it('raises HTTP_CHECK_FAILED when the Probe got no response', async () => {
+    const failed = { ...REACHABLE.httpCheck, outcome: 'failed' as const, statusCode: null, protocol: null };
+    const api = await start({ traceSource: fakeSource({ recording: { ...REACHABLE, httpCheck: failed } }) });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    const names = messages.map((m) => m.event.event);
+    expect(names.indexOf('warning')).toBe(names.indexOf('httpCheck') + 1);
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', httpCheck: failed });
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['HTTP_CHECK_FAILED']);
+  });
+
+  it('times out after HTTP_CHECK_TIMEOUT_MS with HTTP_CHECK_FAILED, and the Trace is still ready', async () => {
+    const spy = spyingSource(fakeSource({ stallHttpCheck: true }));
+    const api = await start({ traceSource: spy.source }, { httpCheckTimeoutMs: 30 });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.at(-1)?.event.event).toBe('completed');
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot.phase).toBe('ready');
+    expect(snapshot.httpCheck).toEqual({ outcome: 'timeout', statusCode: null, redirectLocation: null, timings: NO_TIMINGS, protocol: null });
+    expect(snapshot.warnings.map(({ code, message }) => ({ code, message }))).toEqual([
+      { code: 'HTTP_CHECK_FAILED', message: 'The HTTP Check of example.com took longer than 0.03 s.' },
+    ]);
+    expect(spy.requests[0]?.httpCheckSignal.aborted).toBe(true);
+    expect(spy.requests[0]?.signal.aborted).toBe(false);
+  });
+
+  it('stops the HTTP Check once the Trace has failed', async () => {
+    const spy = spyingSource(fakeSource({ failAfterHops: 0, stallHttpCheck: true }));
+    const api = await start({ traceSource: spy.source });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.at(-1)?.event).toMatchObject({ event: 'failed', data: { code: 'TRACE_SOURCE_UNAVAILABLE' } });
+    expect(messages.some((m) => m.event.event === 'httpCheck')).toBe(false);
+    expect(spy.requests[0]?.httpCheckSignal.aborted).toBe(true);
   });
 });
 
@@ -785,7 +886,8 @@ describe('a Globalping measurement that stops before it finishes (architecture.m
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot).toMatchObject({ phase: 'ready', failure: null });
     expect(snapshot.hops.map((hop) => hop.index)).toEqual([1, 2, 3, 4]);
-    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED']);
+    // The recording has no `http` measurement, so the HTTP Check fails too.
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED', 'HTTP_CHECK_FAILED']);
   });
 
   it('is ready with the Hops answered so far and TRACE_TRUNCATED when TRACE_TIMEOUT_MS ends it mid-poll', async () => {
@@ -797,7 +899,8 @@ describe('a Globalping measurement that stops before it finishes (architecture.m
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot).toMatchObject({ phase: 'ready', failure: null });
     expect(snapshot.hops.map((hop) => hop.index)).toEqual([1, 2, 3, 4]);
-    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED']);
+    // The recording has no `http` measurement, so the HTTP Check fails too.
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED', 'HTTP_CHECK_FAILED']);
     expect(snapshot.warnings[1]?.message).toMatch(/stopped after 0.2 s/);
   });
 

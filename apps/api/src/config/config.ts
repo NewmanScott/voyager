@@ -39,6 +39,7 @@ const EnvSchema = z.object({
   GIT_SHA: z.string().min(1).optional(),
   RENDER_GIT_COMMIT: z.string().min(1).optional(),
   TRACE_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+  HTTP_CHECK_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
   TRACE_TTL_SECONDS: z.coerce.number().int().positive().default(600),
   API_HOSTNAME: hostname.optional(),
   RENDER_EXTERNAL_HOSTNAME: hostname.optional(),
@@ -75,6 +76,8 @@ const ConfigSchema = EnvSchema.transform((env) => ({
   version: env.GIT_SHA ?? env.RENDER_GIT_COMMIT ?? 'dev',
   /** A Trace is aborted after this long (architecture.md §3.3). */
   traceTimeoutMs: env.TRACE_TIMEOUT_MS,
+  /** The HTTP Check's own budget: past it, the Trace goes on without it (security.md §7). */
+  httpCheckTimeoutMs: env.HTTP_CHECK_TIMEOUT_MS,
   /** A finished Trace is kept this long, then forgotten (ADR-0004). */
   traceTtlMs: env.TRACE_TTL_SECONDS * 1000,
   /** The API's own public hostname, rejected as a Target (security.md §3.7). `null` when unknown. */

@@ -5,6 +5,7 @@ import type {
   Destination,
   DnsResult,
   FailureCode,
+  HttpCheck,
   Phase,
   Target,
   TargetProblemCode,
@@ -17,7 +18,7 @@ import type {
 import type { Dns, DnsFailureCode } from '../dns/dns.js';
 import type { EventListener, TraceStore } from '../store/store.js';
 import { parseTarget, type AllowedIp, type DestinationLookup } from '../target/target.js';
-import { TraceSourceUnavailable, toHop, type TraceSource } from '../trace-sources/trace-source.js';
+import { TraceSourceUnavailable, toHop, type HttpCheckResult, type TraceSource } from '../trace-sources/trace-source.js';
 import { summarise } from './summary.js';
 
 /** An event in a Trace's log with its SSE `id`; `http/` formats these without importing `store/`. */
@@ -31,6 +32,8 @@ export interface TracesOptions {
   now: () => Date;
   /** Every Trace is aborted after this long (`TRACE_TIMEOUT_MS`). */
   traceTimeoutMs: number;
+  /** The HTTP Check gives up after this long (`HTTP_CHECK_TIMEOUT_MS`); the Trace goes on. */
+  httpCheckTimeoutMs: number;
   /** A finished Trace is kept this long (`TRACE_TTL_SECONDS`). */
   traceTtlMs: number;
   log: FastifyBaseLogger;
@@ -57,6 +60,22 @@ type FoundDestination =
 /** The abort reason when a Trace runs past `TRACE_TIMEOUT_MS`. */
 class TraceTimeout extends Error {
   override readonly name = 'TraceTimeout';
+}
+
+/** The abort reason when the HTTP Check runs past `HTTP_CHECK_TIMEOUT_MS`. */
+class HttpCheckTimeout extends Error {
+  override readonly name = 'HttpCheckTimeout';
+}
+
+/** An HTTP Check that got no response: it failed, or ran out of time. */
+function unansweredCheck(outcome: 'failed' | 'timeout'): HttpCheck {
+  return {
+    outcome,
+    statusCode: null,
+    redirectLocation: null,
+    timings: { totalMs: null, dnsMs: null, tcpMs: null, tlsMs: null, firstByteMs: null, downloadMs: null },
+    protocol: null,
+  };
 }
 
 /** The abort reason when the API shuts down: the Trace stops quietly. */
@@ -273,64 +292,106 @@ export class Traces {
     const tracingAt = tracingStarted.toISOString();
     record({ ...current(), phase: 'tracing', source: traceSource.kind }, { event: 'phase', data: { phase: 'tracing', at: tracingAt } });
 
-    const { target } = current();
-    const url = new URL(target.url);
-    const run = traceSource.start({
-      destinationIp,
-      hostname: target.hostname,
-      scheme: target.scheme,
-      path: `${url.pathname}${url.search}`,
-      viewerCountry: viewer.country,
-      signal,
-    });
-    // Settles on its own, alongside the Route; awaited during `enriching`.
-    const httpCheck = run.httpCheck.catch(
-      (error: unknown): null => {
-        // #20 turns this into HTTP_CHECK_FAILED; until then the Trace goes on without one.
-        log.warn({ err: error }, 'HTTP Check failed');
-        return null;
-      },
-    );
-
-    /** Why the Route stopped early, if it did: kept, not failed, once a Hop has arrived (PRD principle 4). */
-    let truncatedBecause: string | null = null;
+    // The HTTP Check's own budget. It also stops once the Trace no longer needs it.
+    const httpCheckRun = new AbortController();
+    const httpCheckTimer = setTimeout(() => {
+      httpCheckRun.abort(new HttpCheckTimeout());
+    }, this.options.httpCheckTimeoutMs);
+    const httpCheckSignal = AbortSignal.any([signal, httpCheckRun.signal]);
     try {
-      const { origin, warnings } = await run.origin;
-      record({ ...current(), origin }, { event: 'origin', data: origin });
-      log.info({ phase: 'tracing', source: traceSource.kind, origin: origin.label }, 'Origin chosen');
-      for (const { code, message } of warnings) this.warn(current, code, message, record);
-      for await (const raw of run.hops) {
-        const hop = toHop(raw);
-        record({ ...current(), hops: [...current().hops, hop] }, { event: 'hop', data: hop });
+      const { target } = current();
+      const url = new URL(target.url);
+      const run = traceSource.start({
+        destinationIp,
+        hostname: target.hostname,
+        scheme: target.scheme,
+        path: `${url.pathname}${url.search}`,
+        viewerCountry: viewer.country,
+        signal,
+        httpCheckSignal,
+      });
+      // Settles on its own, alongside the Route; awaited during `enriching`.
+      const httpCheck = this.settleHttpCheck(run.httpCheck, signal, httpCheckSignal, log);
+
+      /** Why the Route stopped early, if it did: kept, not failed, once a Hop has arrived (PRD principle 4). */
+      let truncatedBecause: string | null = null;
+      try {
+        const { origin, warnings } = await run.origin;
+        record({ ...current(), origin }, { event: 'origin', data: origin });
+        log.info({ phase: 'tracing', source: traceSource.kind, origin: origin.label }, 'Origin chosen');
+        for (const { code, message } of warnings) this.warn(current, code, message, record);
+        for await (const raw of run.hops) {
+          const hop = toHop(raw);
+          record({ ...current(), hops: [...current().hops, hop] }, { event: 'hop', data: hop });
+        }
+      } catch (error) {
+        if (current().hops.length === 0) throw error;
+        if (signal.reason instanceof TraceTimeout) {
+          truncatedBecause = `The Trace stopped after ${this.options.traceTimeoutMs / 1000} s, before the Route was complete.`;
+        } else if (error instanceof TraceSourceUnavailable && !signal.aborted) {
+          log.warn({ err: error, source: traceSource.kind }, 'Trace Source stopped after the first Hop');
+          truncatedBecause = 'The Trace Source stopped before the Route was complete.';
+        } else {
+          throw error;
+        }
       }
+
+      const summary = summarise(current().hops, destinationIp);
+      const durationMs = this.options.now().getTime() - tracingStarted.getTime();
+      const truncated = truncatedBecause !== null;
+      log.info({ phase: 'tracing', durationMs, source: traceSource.kind, hops: summary.hopCount.total, truncated }, 'Route traced');
+      if (truncatedBecause !== null) this.warn(current, 'TRACE_TRUNCATED', truncatedBecause, record);
+      if (!summary.destinationReached) {
+        this.warn(current, 'DESTINATION_NOT_REACHED', `The Route ended before ${destinationIp} answered. Many hosts filter traceroute.`, record);
+      }
+
+      const enrichingAt = this.options.now().toISOString();
+      record({ ...current(), phase: 'enriching' }, { event: 'phase', data: { phase: 'enriching', at: enrichingAt } });
+      // Enrichment comes with #21.
+      const settled = await httpCheck;
+      if (settled !== null) this.recordHttpCheck(current, settled, record, log);
+      if (signal.reason instanceof Shutdown) throw signal.reason;
+      return summary;
+    } finally {
+      clearTimeout(httpCheckTimer);
+      httpCheckRun.abort();
+    }
+  }
+
+  /**
+   * The HTTP Check once it settles. One that could not be run is `failed`; one still running when
+   * its own timeout or the Trace's passes is `timeout`. Never rejects. `null` only on shutdown.
+   */
+  private async settleHttpCheck(
+    pending: Promise<HttpCheckResult | null>,
+    signal: AbortSignal,
+    httpCheckSignal: AbortSignal,
+    log: FastifyBaseLogger,
+  ): Promise<HttpCheckResult | null> {
+    try {
+      const result = await untilAborted(pending, httpCheckSignal);
+      if (result !== null || !httpCheckSignal.aborted) return result;
     } catch (error) {
-      if (current().hops.length === 0) throw error;
-      if (signal.reason instanceof TraceTimeout) {
-        truncatedBecause = `The Trace stopped after ${this.options.traceTimeoutMs / 1000} s, before the Route was complete.`;
-      } else if (error instanceof TraceSourceUnavailable && !signal.aborted) {
-        log.warn({ err: error, source: traceSource.kind }, 'Trace Source stopped after the first Hop');
-        truncatedBecause = 'The Trace Source stopped before the Route was complete.';
-      } else {
-        throw error;
+      if (!httpCheckSignal.aborted) {
+        log.warn({ err: error }, 'HTTP Check could not be run');
+        return { check: unansweredCheck('failed'), warnings: [] };
       }
     }
+    if (signal.reason instanceof Shutdown) return null;
+    return { check: unansweredCheck('timeout'), warnings: [] };
+  }
 
-    const summary = summarise(current().hops, destinationIp);
-    const durationMs = this.options.now().getTime() - tracingStarted.getTime();
-    const truncated = truncatedBecause !== null;
-    log.info({ phase: 'tracing', durationMs, source: traceSource.kind, hops: summary.hopCount.total, truncated }, 'Route traced');
-    if (truncatedBecause !== null) this.warn(current, 'TRACE_TRUNCATED', truncatedBecause, record);
-    if (!summary.destinationReached) {
-      this.warn(current, 'DESTINATION_NOT_REACHED', `The Route ended before ${destinationIp} answered. Many hosts filter traceroute.`, record);
+  /** Emits the HTTP Check, its Warnings, and `HTTP_CHECK_FAILED` if it got no response. */
+  private recordHttpCheck(current: () => Trace, { check, warnings }: HttpCheckResult, record: RecordEvent, log: FastifyBaseLogger): void {
+    const { hostname } = current().target;
+    for (const { code, message } of warnings) this.warn(current, code, message, record);
+    record({ ...current(), httpCheck: check }, { event: 'httpCheck', data: check });
+    log.info({ phase: 'enriching', outcome: check.outcome, statusCode: check.statusCode, totalMs: check.timings.totalMs }, 'HTTP Check settled');
+    if (check.outcome === 'failed') {
+      this.warn(current, 'HTTP_CHECK_FAILED', `The HTTP Check of ${hostname} failed: no HTTP response came back.`, record);
+    } else if (check.outcome === 'timeout') {
+      this.warn(current, 'HTTP_CHECK_FAILED', `The HTTP Check of ${hostname} took longer than ${this.options.httpCheckTimeoutMs / 1000} s.`, record);
     }
-
-    const enrichingAt = this.options.now().toISOString();
-    record({ ...current(), phase: 'enriching' }, { event: 'phase', data: { phase: 'enriching', at: enrichingAt } });
-    // Enrichment comes with #21. The HTTP Check is bounded by the Trace's own timeout.
-    const check = await untilAborted(httpCheck, signal);
-    if (check !== null) record({ ...current(), httpCheck: check }, { event: 'httpCheck', data: check });
-    if (signal.reason instanceof Shutdown) throw signal.reason;
-    return summary;
   }
 
   /** Adds a Warning to the Trace and emits it. */

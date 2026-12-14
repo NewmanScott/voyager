@@ -13,6 +13,11 @@ export interface TraceSourceRequest {
   /** Where the Probe should be. `null` when unknown. */
   viewerCountry: CountryCode | null;
   signal: AbortSignal;
+  /**
+   * Stops the HTTP Check alone: aborts with `signal`, when the HTTP Check's own timeout
+   * (`HTTP_CHECK_TIMEOUT_MS`) passes, or once the Trace no longer needs it.
+   */
+  httpCheckSignal: AbortSignal;
 }
 
 /** A Warning a Trace Source raises about its own run, such as `PROBE_LOCATION_FALLBACK`. */
@@ -27,13 +32,22 @@ export interface OriginChoice {
   warnings: SourceWarning[];
 }
 
+/** A settled HTTP Check, and any Warning about how it was run, such as `HOST_OVERRIDE_UNSUPPORTED`. */
+export interface HttpCheckResult {
+  check: HttpCheck;
+  warnings: SourceWarning[];
+}
+
 /** One measurement in progress. Each part settles on its own; all stop when the signal aborts. */
 export interface TraceRun {
   origin: Promise<OriginChoice>;
   /** In TTL order. May arrive all at once. */
   hops: AsyncIterable<RawHop>;
-  /** `null` when this source runs no HTTP Check (Globalping until #20). */
-  httpCheck: Promise<HttpCheck | null>;
+  /**
+   * Runs alongside the Route and settles on its own. Rejects when the HTTP Check could not be run;
+   * `null` when this source runs none.
+   */
+  httpCheck: Promise<HttpCheckResult | null>;
 }
 
 /** Discovers the Hops of a Trace. One is chosen by configuration; there is never a fallback (ADR-0002). */

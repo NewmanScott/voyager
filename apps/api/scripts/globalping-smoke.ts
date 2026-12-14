@@ -1,10 +1,12 @@
 /**
  * The live Globalping smoke test (testing.md §1), run by hand, never in CI:
  *
- *   npm run smoke:globalping -- <ipv4> [--country CC] [--record <name>] [--description <text>]
+ *   npm run smoke:globalping -- <ipv4> [--host <hostname>] [--scheme http|https] [--path </p?q>]
+ *     [--country CC] [--record <name>] [--description <text>]
  *
- * Runs one real `mtr` measurement through `GlobalpingTraceSource` and prints the Origin, the
- * Warnings and the Route. `GLOBALPING_TOKEN` is used if it is set (from the environment or `.env`).
+ * Runs one real `mtr` measurement and its `http` HTTP Check through `GlobalpingTraceSource` and
+ * prints the Origin, the Warnings, the Route and the HTTP Check. `--host` is the Target's hostname
+ * the HTTP Check sends as the Host (by default the IP itself, sent with no Host override). `GLOBALPING_TOKEN` is used if it is set (from the environment or `.env`).
  * With `--record`, every Globalping request and response is written to
  * `packages/contracts/fixtures/globalping/<name>.json` for the contract tests. Only request
  * bodies and response bodies and ETags are kept: never headers, so never the token.
@@ -26,6 +28,9 @@ import { toHop } from '../src/trace-sources/trace-source.js';
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
+    host: { type: 'string' },
+    scheme: { type: 'string', default: 'https' },
+    path: { type: 'string', default: '/' },
     country: { type: 'string' },
     record: { type: 'string' },
     description: { type: 'string' },
@@ -34,7 +39,12 @@ const { values, positionals } = parseArgs({
 
 const target = classify(positionals[0] ?? '');
 if (!target.allowed) {
-  console.error('Usage: npm run smoke:globalping -- <public IPv4> [--country CC] [--record <name>]');
+  console.error('Usage: npm run smoke:globalping -- <public IPv4> [--host <hostname>] [--country CC] [--record <name>]');
+  process.exit(2);
+}
+const scheme = values.scheme;
+if (scheme !== 'http' && scheme !== 'https') {
+  console.error('--scheme takes http or https');
   process.exit(2);
 }
 const country = values.country === undefined ? null : CountryCode.safeParse(values.country).data;
@@ -68,16 +78,19 @@ const recordingFetch: typeof fetch = async (input, init = {}) => {
 };
 
 const source = new GlobalpingTraceSource({ apiUrl, token, defaultProbeLocation, fetch: recordingFetch });
+const hostname = values.host ?? target.ip;
+const signal = AbortSignal.timeout(config.traceTimeoutMs);
 const run = source.start({
   destinationIp: target.ip,
-  hostname: target.ip,
-  scheme: 'https',
-  path: '/',
+  hostname,
+  scheme,
+  path: values.path,
   viewerCountry: country,
-  signal: AbortSignal.timeout(config.traceTimeoutMs),
+  signal,
+  httpCheckSignal: AbortSignal.any([signal, AbortSignal.timeout(config.httpCheckTimeoutMs)]),
 });
 
-console.log(`Globalping ${token === null ? 'without a token' : 'with GLOBALPING_TOKEN'}: mtr ${target.ip}`);
+console.log(`Globalping ${token === null ? 'without a token' : 'with GLOBALPING_TOKEN'}: mtr ${target.ip}, ${scheme}://${hostname}${values.path}`);
 let failed = false;
 const hops: RawHop[] = [];
 try {
@@ -96,10 +109,18 @@ try {
   failed = true;
   console.error('The run failed:', error instanceof Error ? error.message : error);
 }
+try {
+  const result = await run.httpCheck;
+  for (const warning of result?.warnings ?? []) console.log(`Warning ${warning.code}: ${warning.message}`);
+  console.log('HTTP Check:', JSON.stringify(result?.check ?? null));
+} catch (error) {
+  failed = true;
+  console.error('The HTTP Check failed:', error instanceof Error ? error.message : error);
+}
 
 if (values.record !== undefined) {
   const recording = GlobalpingExchanges.parse({
-    description: values.description ?? `mtr ${target.ip}${values.country ? ` from ${values.country}` : ''}`,
+    description: values.description ?? `${target.ip} (${scheme}://${hostname}${values.path})${values.country ? ` from ${values.country}` : ''}`,
     exchanges,
   });
   const file = new URL(`${values.record}.json`, GLOBALPING_EXCHANGES_DIR);

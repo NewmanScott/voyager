@@ -68,6 +68,7 @@ export async function composeApp(config: Config, options: ComposeOptions = {}): 
         traceSource,
         now,
         traceTimeoutMs: config.traceTimeoutMs,
+        httpCheckTimeoutMs: config.httpCheckTimeoutMs,
         traceTtlMs: config.traceTtlMs,
         apiHostname: config.apiHostname,
         log,
