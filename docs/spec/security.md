@@ -18,7 +18,7 @@ The API is public and unauthenticated. Any client can make it perform network ac
 | Command injection | No shell; `execFile` with a checked IP as the only variable argument (§6) |
 | Quota exhaustion and abuse | Per-IP, concurrency and app-wide limits; timeouts (§7) |
 | Revealing infrastructure | Internal Hops redacted; generic 500s; minimal `/health` (§8) |
-| Privacy | No storage; IPs hashed in logs; Viewer coordinates rounded and kept in the browser (§9) |
+| Privacy | No storage; IPs hashed in logs; Viewer coordinates rounded and kept in the browser; only a Route's addresses go to RIPE IPmap (§9) |
 
 ## 2. Principles
 
@@ -104,7 +104,8 @@ In the default Globalping configuration, the API makes no HTTP request to Target
 - Viewer IPs appear in logs only as a truncated salted hash, with the salt regenerated at each process start.
 - Rate-limit state is held in memory and expires with its window.
 - Viewer Location from the browser never leaves the browser.
-- The "About & privacy" panel states that Globalping measurement results are public, and credits GeoLite2.
+- The only data sent to RIPE IPmap is the addresses of a Route: the Destination and the Responding Hops, all public IPs, in one batch per Trace. The Viewer's IP is never sent, nor any Internal Hop's address ([ADR-0006](../adr/0006-placement-uses-ripe-ipmap-before-geolite2.md)).
+- The "About & privacy" panel states that Globalping measurement results are public, and credits GeoLite2 and RIPE IPmap. Until it exists, the page footer credits both.
 
 ## 10. Dependency and supply-chain hygiene
 
