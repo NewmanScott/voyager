@@ -5,6 +5,7 @@ import type {
   Destination,
   DnsResult,
   FailureCode,
+  Hop,
   HttpCheck,
   Phase,
   PlacementSource,
@@ -24,6 +25,7 @@ import {
   referenceFor,
   type GeoDatabase,
   type Ipmap,
+  type IpmapAnswer,
   type IpmapEvidence,
   type IpmapLookup,
   type Reference,
@@ -79,6 +81,8 @@ export type CreateOutcome =
 type FoundDestination =
   | { ok: true; destinationIp: AllowedIp; dns: DnsResult | null; allowedCount: number }
   | { ok: false; code: DnsFailureCode };
+
+type RespondingHop = Extract<Hop, { kind: 'responding' }>;
 
 /** The abort reason when a Trace runs past `TRACE_TIMEOUT_MS`. */
 class TraceTimeout extends Error {
@@ -407,14 +411,15 @@ export class Traces {
   /**
    * Enriches every Responding Hop and sends it again under the same index (architecture.md §3.4).
    * Only the Hop whose IP is `destinationIp` can be anycast (#49). Every Hop is checked from the
-   * Reference `referenceFor` gives once for the Trace (#54).
+   * Reference `referenceForTrace` gives once for the Trace (#54), from the same IPmap answers.
    * Internal and Silent Hops are never enriched. Raises `ENRICHMENT_PARTIAL` if any is left Unplaced.
    */
   private enrich(current: () => Trace, ipmap: IpmapLookup, destinationIp: AllowedIp, record: RecordEvent, log: FastifyBaseLogger): void {
-    const context = { reference: this.checkOrigin(current, ipmap, record, log), destinationIp };
-    for (const hop of current().hops) {
-      if (hop.kind !== 'responding') continue;
-      const enriched = enrichHop(hop, this.options.geo, ipmapAnswer(ipmap, hop.ip), context);
+    // Each Hop's IPmap answer is read once, so the Origin check and placement see the same one.
+    const answered = current().hops.flatMap((hop) => (hop.kind === 'responding' ? [{ hop, answer: ipmapAnswer(ipmap, hop.ip) }] : []));
+    const context = { reference: this.referenceForTrace(current, answered, record, log), destinationIp };
+    for (const { hop, answer } of answered) {
+      const enriched = enrichHop(hop, this.options.geo, answer, context);
       const hops = current().hops.map((known) => (known.index === hop.index ? enriched : known));
       record({ ...current(), hops }, { event: 'hop', data: enriched });
     }
@@ -437,15 +442,18 @@ export class Traces {
    * locates show it is wrong, which raises `ORIGIN_LOCATION_DOUBTFUL` (architecture.md §3.4, #54).
    * The Origin itself is never changed. `null` when it has no point: the check is then skipped.
    */
-  private checkOrigin(current: () => Trace, ipmap: IpmapLookup, record: RecordEvent, log: FastifyBaseLogger): Reference | null {
+  private referenceForTrace(
+    current: () => Trace,
+    answered: readonly { hop: RespondingHop; answer: IpmapAnswer }[],
+    record: RecordEvent,
+    log: FastifyBaseLogger,
+  ): Reference | null {
     const origin = current().origin;
     const stated = origin?.location.point ?? null;
     if (origin === null || stated === null) return null;
-    const evidence = current().hops.flatMap((hop): IpmapEvidence[] => {
-      if (hop.kind !== 'responding') return [];
-      const answer = ipmapAnswer(ipmap, hop.ip);
-      return answer.kind === 'located' ? [{ location: answer.location, rttMinMs: hop.rtt.minMs }] : [];
-    });
+    const evidence = answered.flatMap(({ hop, answer }): IpmapEvidence[] =>
+      answer.kind === 'located' ? [{ location: answer.location, rttMinMs: hop.rtt.minMs }] : [],
+    );
     const checked = referenceFor(stated, evidence);
     if (checked.doubtful) {
       const statedCity = origin.location.city ?? origin.label;
