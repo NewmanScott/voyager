@@ -93,4 +93,5 @@ Severity: **MUST** rules are hard violations. **SHOULD** rules are judgement cal
 - **MUST** keep one ticket per branch and reference the issue (`#15`) in commits.
 - **MUST** record a hard-to-reverse decision as an ADR in `docs/adr/` in the same PR that makes it.
 - **MUST** list every edit to `docs/spec/`, `GLOSSARY.md` or an ADR in the PR body under **Spec changes**, one line each, so the owner approves it on purpose. A spec edit nobody listed is a finding.
+- **MUST NOT** drop or weaken an acceptance criterion, or a test case listed in `docs/spec/`, to fit the code. That is a change of scope, not a spec change: leave the doc as it is and ask on the issue. The reviewer reports such an edit as a finding even when it is listed.
 - **SHOULD** keep diffs small enough to review in one sitting. If a ticket turns out large, split it.

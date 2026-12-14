@@ -24,7 +24,18 @@ const API_MODULES = {
   config: [],
 };
 
-const apiBoundaries = Object.entries(API_MODULES).map(([module, allowed]) => {
+/**
+ * Fakes (fake-*.ts) are test doubles. tsconfig.build.json's exclude does not keep an imported file
+ * out of dist/, so this is the guardrail: only tests, scripts/ and the composition root may import
+ * one (and config still refuses TRACE_SOURCE=fake in production). It sits inside each module's rule
+ * because a second `no-restricted-imports` block would replace the boundary patterns, not add to them.
+ */
+const FAKES_PATTERN = {
+  group: ['**/fake-*'],
+  message: 'Only tests, scripts/ and compose.ts may import a fake (fake-*.ts).',
+};
+
+const apiBoundaries =Object.entries(API_MODULES).map(([module, allowed]) => {
   const forbidden = Object.keys(API_MODULES).filter(
     (other) => other !== module && other !== 'config' && !allowed.includes(other),
   );
@@ -35,10 +46,13 @@ const apiBoundaries = Object.entries(API_MODULES).map(([module, allowed]) => {
       'no-restricted-imports': [
         'error',
         {
-          patterns: forbidden.map((other) => ({
-            group: [`../${other}/*`],
-            message: `${module}/ may not import ${other}/ (architecture.md §3.1: ${module} depends on ${allowed.join(', ') || 'nothing'}).`,
-          })),
+          patterns: [
+            ...forbidden.map((other) => ({
+              group: [`../${other}/*`],
+              message: `${module}/ may not import ${other}/ (architecture.md §3.1: ${module} depends on ${allowed.join(', ') || 'nothing'}).`,
+            })),
+            FAKES_PATTERN,
+          ],
         },
       ],
     },
