@@ -1,5 +1,5 @@
-import type { Hop, TraceSummary } from '@voyager/contracts';
-import { hopCountText, toHopRow, totalRttText } from './route-text';
+import type { Destination, Hop, TraceSummary } from '@voyager/contracts';
+import { destinationLocationText, destinationNetworkText, hopCountText, toHopRow, totalRttText } from './route-text';
 
 const RTT = { minMs: 1.9, avgMs: 2.1, maxMs: 2.4, samples: 3 };
 
@@ -161,5 +161,31 @@ describe('totalRttText (FR-10)', () => {
 
   it('gives nothing when no Hop responded', () => {
     expect(totalRttText(summary({ totalRttMs: null }))).toBeNull();
+  });
+});
+
+describe('destinationNetworkText and destinationLocationText (FR-10)', () => {
+  const LONDON: Destination = {
+    ip: '81.2.69.142',
+    network: { asn: 20712, organisation: 'Andrews & Arnold Ltd' },
+    location: { city: 'London', country: 'GB', point: { lat: 51.5142, lng: -0.0931 }, accuracyRadiusKm: 10 },
+  };
+  const UNKNOWN: Destination = {
+    ip: '1.1.1.1',
+    network: { asn: null, organisation: null },
+    location: { city: null, country: null, point: null, accuracyRadiusKm: null },
+  };
+
+  it('gives the Destination\'s ASN and network owner', () => {
+    expect(destinationNetworkText(LONDON)).toBe('Destination network: AS20712 Andrews & Arnold Ltd');
+  });
+
+  it('gives the Destination\'s city and country, labelled approximate', () => {
+    expect(destinationLocationText(LONDON)).toBe('Destination location: London, GB (approximate)');
+  });
+
+  it('gives a dash for a Destination GeoLite2 knows nothing about', () => {
+    expect(destinationNetworkText(UNKNOWN)).toBe('Destination network: —');
+    expect(destinationLocationText(UNKNOWN)).toBe('Destination location: —');
   });
 });

@@ -1,4 +1,4 @@
-import type { GeoLocation, Hop, NetworkInfo, Placement, TraceSummary } from '@voyager/contracts';
+import type { Destination, GeoLocation, Hop, NetworkInfo, Placement, TraceSummary } from '@voyager/contracts';
 
 /** One row of the hop list, as text. */
 export interface HopRow {
@@ -104,4 +104,14 @@ export function totalRttText({ totalRttMs, destinationReached }: TraceSummary): 
   return destinationReached
     ? `Total RTT to destination: ${formatMs(totalRttMs)}`
     : `Total RTT at the last responding Hop: ${formatMs(totalRttMs)}`;
+}
+
+/** The Destination's ASN and network owner, from Enrichment (FR-10). */
+export function destinationNetworkText({ network }: Destination): string {
+  return `Destination network: ${networkText(network)}`;
+}
+
+/** The Destination's city and country, labelled approximate (FR-10, FR-18). */
+export function destinationLocationText({ location }: Destination): string {
+  return `Destination location: ${locationText(location)}`;
 }

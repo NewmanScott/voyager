@@ -52,4 +52,8 @@ test('an enriched Hop shows its approximate location, or why it is not placed on
   const destination = page.getByRole('region', { name: 'Hops' }).getByRole('row').nth(6);
   await expect(destination).toContainText('London, GB (approximate)');
   await expect(destination).toContainText('Not placed: implausible location for its round-trip time');
+  // FR-10: the Summary gives the Destination's approximate location too.
+  await expect(page.getByRole('region', { name: 'Summary' })).toContainText(
+    'Destination location: London, GB (approximate)',
+  );
 });
