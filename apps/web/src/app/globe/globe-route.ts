@@ -1,0 +1,211 @@
+import type { GeoPoint, Hop, Origin } from '@voyager/contracts';
+import { locationText } from '../panels/route-text';
+import type { ClientPhase } from '../trace/trace-store';
+
+/** What the globe is drawn from: the parts of the current Trace that have places. */
+export interface GlobeRouteInput {
+  phase: ClientPhase;
+  origin: Origin | null;
+  /** The IP being traced, so the Hop that is the Destination can be drawn as the Destination. */
+  destinationIp: string | null;
+  /** The Route so far, in TTL order. */
+  hops: readonly Hop[];
+}
+
+/**
+ * One marker on the globe: the Origin, a Placed Hop or the Destination (FR-15). The Destination is
+ * the Hop whose IP is the Destination's, drawn only when that Hop is Placed: a Route that never
+ * reached it has no Hop there to draw.
+ */
+export interface GlobeMarker {
+  id: string;
+  kind: 'origin' | 'hop' | 'destination';
+  /** The Hop's TTL position; `null` for the Origin. */
+  hopIndex: number | null;
+  lat: number;
+  lng: number;
+  colour: string;
+  /** Drawn faint until the Trace is `ready`. */
+  faint: boolean;
+  /** Says what the marker is and where, labelled approximate (FR-18). */
+  label: string;
+}
+
+/**
+ * An arc joining two consecutive markers. It is solid only between adjacent TTLs; over Hops that are
+ * not Placed (Unplaced, Silent or Internal) it is dashed, with a label saying how many (FR-15).
+ */
+export interface GlobeArc {
+  id: string;
+  toId: string;
+  startLat: number;
+  startLng: number;
+  endLat: number;
+  endLng: number;
+  /** The Hops between the two markers that are not drawn. */
+  hiddenHops: number;
+  dashed: boolean;
+  /** "N hops not shown" on a dashed arc; `null` on a solid one. */
+  label: string | null;
+  faint: boolean;
+}
+
+/** The "N hops not shown" label of a dashed arc, halfway along its great circle. */
+export interface GlobeLabel {
+  /** The id of the arc it labels. */
+  id: string;
+  text: string;
+  lat: number;
+  lng: number;
+  faint: boolean;
+}
+
+export interface GlobeRoute {
+  /** In Route order: the Origin, then Placed Hops in TTL order, the Destination last. */
+  markers: GlobeMarker[];
+  arcs: GlobeArc[];
+  /** One for each dashed arc, in Route order. */
+  labels: GlobeLabel[];
+}
+
+const ORIGIN_COLOUR = '#e5e7eb';
+
+/** The single-hue RTT scale: pale at 0 ms, deep at the Trace's largest average RTT. */
+const HUE = 28;
+const PALE_LIGHTNESS = 85;
+const DEEP_LIGHTNESS = 50;
+
+/** A Hop's colour on the RTT scale. `rtt.avg` is already cumulative from the Origin. */
+function rttColour(avgMs: number, largestAvgMs: number): string {
+  const share = largestAvgMs > 0 ? Math.min(Math.max(avgMs / largestAvgMs, 0), 1) : 0;
+  const lightness = PALE_LIGHTNESS - share * (PALE_LIGHTNESS - DEEP_LIGHTNESS);
+  return `hsl(${HUE} 100% ${lightness}%)`;
+}
+
+type RespondingHop = Extract<Hop, { kind: 'responding' }>;
+
+/** A Hop drawn as a marker, with its point. */
+interface DrawnHop {
+  hop: RespondingHop;
+  point: GeoPoint;
+  isDestination: boolean;
+}
+
+/**
+ * The Hops drawn as markers: Responding Hops with a city-level point that passed the plausibility
+ * check. The Destination can answer at several TTLs: only the first is drawn, so ids stay unique.
+ */
+function drawnHops(hops: readonly Hop[], destinationIp: string | null): DrawnHop[] {
+  const drawn: DrawnHop[] = [];
+  let destinationDrawn = false;
+  for (const hop of hops) {
+    if (hop.kind !== 'responding' || !hop.placement.placed || hop.location.point === null) continue;
+    const isDestination = hop.ip === destinationIp;
+    if (isDestination && destinationDrawn) continue;
+    destinationDrawn ||= isDestination;
+    drawn.push({ hop, point: hop.location.point, isDestination });
+  }
+  return drawn;
+}
+
+/** Maps the current Trace to globe markers and arcs. Pure: never guesses a position. */
+export function toGlobeRoute({ phase, origin, destinationIp, hops }: GlobeRouteInput): GlobeRoute {
+  const markers: GlobeMarker[] = [];
+  const faint = phase !== 'ready';
+  const point = origin?.location.point;
+  if (origin && point) {
+    markers.push({
+      id: 'origin',
+      kind: 'origin',
+      hopIndex: null,
+      lat: point.lat,
+      lng: point.lng,
+      colour: ORIGIN_COLOUR,
+      faint,
+      label: `Origin: ${locationText(origin.location)}`,
+    });
+  }
+  const drawn = drawnHops(hops, destinationIp);
+  // Only the Hops drawn set the scale: one that is not drawn can't wash out the colours.
+  const largestAvgMs = Math.max(0, ...drawn.map(({ hop }) => hop.rtt.avgMs));
+  for (const { hop, point: hopPoint, isDestination } of drawn) {
+    markers.push({
+      id: isDestination ? 'destination' : `hop-${hop.index}`,
+      kind: isDestination ? 'destination' : 'hop',
+      hopIndex: hop.index,
+      lat: hopPoint.lat,
+      lng: hopPoint.lng,
+      colour: rttColour(hop.rtt.avgMs, largestAvgMs),
+      faint,
+      label: `${isDestination ? `Destination (Hop ${hop.index})` : `Hop ${hop.index}`}: ${locationText(hop.location)}`,
+    });
+  }
+  const arcs = arcsBetween(markers, faint);
+  return { markers, arcs, labels: gapLabels(arcs) };
+}
+
+/** The Origin is TTL 0, before the first Hop. */
+function ttl(marker: GlobeMarker): number {
+  return marker.hopIndex ?? 0;
+}
+
+function arcsBetween(markers: readonly GlobeMarker[], faint: boolean): GlobeArc[] {
+  const arcs: GlobeArc[] = [];
+  let from: GlobeMarker | null = null;
+  for (const to of markers) {
+    if (from !== null) arcs.push(arcBetween(from, to, faint));
+    from = to;
+  }
+  return arcs;
+}
+
+function arcBetween(from: GlobeMarker, to: GlobeMarker, faint: boolean): GlobeArc {
+  const hiddenHops = ttl(to) - ttl(from) - 1;
+  return {
+    id: `${from.id}-${to.id}`,
+    toId: to.id,
+    startLat: from.lat,
+    startLng: from.lng,
+    endLat: to.lat,
+    endLng: to.lng,
+    hiddenHops,
+    dashed: hiddenHops > 0,
+    label: hiddenHops > 0 ? hopsNotShownText(hiddenHops) : null,
+    faint,
+  };
+}
+
+function gapLabels(arcs: readonly GlobeArc[]): GlobeLabel[] {
+  return arcs.flatMap((arc) => {
+    if (arc.label === null) return [];
+    const middle = greatCircleMidpoint({ lat: arc.startLat, lng: arc.startLng }, { lat: arc.endLat, lng: arc.endLng });
+    return [{ id: arc.id, text: arc.label, ...middle, faint: arc.faint }];
+  });
+}
+
+function hopsNotShownText(count: number): string {
+  return `${count} ${count === 1 ? 'hop' : 'hops'} not shown`;
+}
+
+const RADIANS = Math.PI / 180;
+
+function greatCircleMidpoint(a: GeoPoint, b: GeoPoint): GeoPoint {
+  const [lat1, lng1, lat2] = [a.lat * RADIANS, a.lng * RADIANS, b.lat * RADIANS];
+  const dLng = (b.lng - a.lng) * RADIANS;
+  const bx = Math.cos(lat2) * Math.cos(dLng);
+  const by = Math.cos(lat2) * Math.sin(dLng);
+  const lat = Math.atan2(Math.sin(lat1) + Math.sin(lat2), Math.sqrt((Math.cos(lat1) + bx) ** 2 + by ** 2));
+  const lng = lng1 + Math.atan2(by, Math.cos(lat1) + bx);
+  return { lat: lat / RADIANS, lng: lng / RADIANS };
+}
+
+/**
+ * The Route as text, for a browser without WebGL (FR-27): the marker labels in Route order, with
+ * "N hops not shown" between two markers wherever the globe would draw a dashed arc.
+ */
+export function routeOutline({ markers, arcs }: GlobeRoute): string[] {
+  return markers.flatMap((marker) => {
+    const gap = arcs.find((arc) => arc.toId === marker.id)?.label;
+    return gap ? [gap, marker.label] : [marker.label];
+  });
+}

@@ -30,6 +30,13 @@
 
   <app-phase-indicator [phase]="trace.phase()" />
 
+  <!-- FR-15: the main view. Placed markers appear as Enrichment places them, faint until ready. -->
+  @if (webGl) {
+    <app-globe-view [markers]="globeRoute().markers" [arcs]="globeRoute().arcs" [labels]="globeRoute().labels" />
+  } @else {
+    <app-globe-fallback [route]="globeRoute()" />
+  }
+
   @if (trace.failure(); as failure) {
     <app-failure-notice [failure]="failure" (action)="onFailureAction($event)" />
   }

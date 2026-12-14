@@ -2,11 +2,13 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { render, screen, within } from '@testing-library/angular';
-import type { DnsResult, Hop, HttpCheck, Trace, TraceSummary } from '@voyager/contracts';
+import type { DnsResult, Hop, HttpCheck, Origin, Trace, TraceSummary } from '@voyager/contracts';
 import { App } from '../app';
 import { EVENT_SOURCE_FACTORY, type EventSourceLike } from '../core/trace-stream';
 import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
+import { GLOBE_LIBRARY } from '../globe/globe-view';
+import { WEBGL_AVAILABLE } from '../globe/webgl';
 import { TraceStore } from './trace-store';
 
 const API = 'https://api.test';
@@ -78,10 +80,14 @@ function readyTrace(overrides: Partial<Trace> = {}): Trace {
   };
 }
 
-async function renderApp() {
+/** Renders the page. jsdom has no WebGL, so by default the globe's text fallback is shown (FR-27). */
+async function renderApp({ webGl = false } = {}) {
   FakeEventSource.instances.length = 0;
   const view = await render(App, {
     providers: [
+      { provide: WEBGL_AVAILABLE, useValue: webGl },
+      // globe.gl needs WebGL; the page tests only check that the globe is mounted.
+      { provide: GLOBE_LIBRARY, useValue: () => new Promise(() => undefined) },
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: API } },
@@ -524,5 +530,64 @@ describe('The HTTP Check panel (FR-10, #20)', () => {
 
     await submit(view, 'https://example.org/');
     expect(screen.queryByRole('region', { name: 'HTTP Check' })).toBeNull();
+  });
+});
+
+describe('The Route on the globe (FR-15, FR-27)', () => {
+  const ORIGIN: Origin = {
+    kind: 'probe',
+    label: 'Globalping probe, Ashburn, US (AS14618)',
+    network: { asn: 14618, organisation: 'Amazon.com, Inc.' },
+    location: { city: 'Ashburn', country: 'US', point: { lat: 39.04, lng: -77.49 }, accuracyRadiusKm: 20 },
+  };
+  const PLACED: Hop = {
+    index: 3,
+    kind: 'responding',
+    enriched: true,
+    ip: '52.93.28.155',
+    hostname: null,
+    rtt: { minMs: 1.8, avgMs: 2.1, maxMs: 2.6, samples: 3 },
+    lossPercent: 0,
+    network: { asn: null, organisation: null },
+    location: { city: 'Washington', country: 'US', point: { lat: 38.9, lng: -77.04 }, accuracyRadiusKm: 20 },
+    placement: { placed: true },
+  };
+
+  it('shows the globe, labelled approximate, when the browser has WebGL', async () => {
+    await renderApp({ webGl: true });
+
+    expect(screen.getByText('Locations are approximate.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Zoom in' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Route' })).toBeNull();
+  });
+
+  it('without WebGL, lists the Route as text from the Origin, with the Hops not shown, beside the hop list', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'tracing', at: AT });
+    send(view, stream, 'origin', ORIGIN);
+    send(view, stream, 'hop', { index: 1, kind: 'silent', enriched: false, lossPercent: 100 });
+    send(view, stream, 'hop', { index: 2, kind: 'silent', enriched: false, lossPercent: 100 });
+    send(view, stream, 'hop', PLACED);
+
+    const route = screen.getByRole('region', { name: 'Route' });
+    expect(within(route).getAllByRole('listitem').map((item) => item.textContent.trim())).toEqual([
+      'Origin: Ashburn, US (approximate)',
+      '2 hops not shown',
+      'Hop 3: Washington, US (approximate)',
+    ]);
+    expect(within(screen.getByRole('region', { name: 'Hops' })).getAllByRole('row')).toHaveLength(1 + 3);
+  });
+
+  it('takes the Origin from the completed Trace too, and forgets it on a new submission', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'ready', at: AT });
+    send(view, stream, 'completed', readyTrace({ origin: ORIGIN, hops: [PLACED] }));
+    const route = () => screen.getByRole('region', { name: 'Route' });
+    expect(route().textContent).toContain('Origin: Ashburn, US (approximate)');
+
+    await submit(view);
+    expect(route().textContent).not.toContain('Origin');
   });
 });

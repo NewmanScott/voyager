@@ -11,6 +11,7 @@ import {
   type DnsResult,
   type Hop,
   type HttpCheck,
+  type Origin,
   type Phase,
   type ProblemCode,
   type TraceEvent,
@@ -60,6 +61,7 @@ export class TraceStore {
   private readonly dnsSignal = signal<DnsResult | null>(null);
   /** The IPv4-literal Target of the followed Trace: its Destination, as no `dns` event will come. */
   private readonly literalDestinationSignal = signal<string | null>(null);
+  private readonly originSignal = signal<Origin | null>(null);
   private readonly warningsSignal = signal<readonly Warning[]>([]);
   /** The Route so far, in TTL order. */
   private readonly hopsSignal = signal<readonly Hop[]>([]);
@@ -70,6 +72,11 @@ export class TraceStore {
 
   readonly phase = this.phaseSignal.asReadonly();
   readonly dns = this.dnsSignal.asReadonly();
+  /**
+   * The Origin: the network location the Trace is measured from, a Globalping Probe or the API
+   * server when it traces locally. Set once the Trace Source has said.
+   */
+  readonly origin = this.originSignal.asReadonly();
   readonly warnings = this.warningsSignal.asReadonly();
   readonly hops = this.hopsSignal.asReadonly();
   /** Set once the Trace is `ready`. */
@@ -108,6 +115,7 @@ export class TraceStore {
     this.phaseSignal.set('submitting');
     this.dnsSignal.set(null);
     this.literalDestinationSignal.set(null);
+    this.originSignal.set(null);
     this.warningsSignal.set([]);
     this.hopsSignal.set([]);
     this.summarySignal.set(null);
@@ -174,12 +182,13 @@ export class TraceStore {
         this.httpCheckSignal.set(event.data);
         return;
       case 'origin':
-        // Shown by a later panel.
+        this.originSignal.set(event.data);
         return;
       case 'completed':
         this.stopListening();
         this.phaseSignal.set(event.data.phase);
         this.dnsSignal.set(event.data.dns);
+        this.originSignal.set(event.data.origin);
         this.warningsSignal.set(event.data.warnings);
         this.hopsSignal.set(event.data.hops);
         this.summarySignal.set(event.data.summary);

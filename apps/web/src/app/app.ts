@@ -7,6 +7,10 @@ import {
   viewChild,
 } from '@angular/core';
 import { HealthWarmup } from './core/health-warmup';
+import { GlobeFallback } from './globe/globe-fallback';
+import { toGlobeRoute } from './globe/globe-route';
+import { GlobeViewComponent } from './globe/globe-view';
+import { WEBGL_AVAILABLE } from './globe/webgl';
 import { DnsPanel } from './panels/dns-panel';
 import { FailureNotice } from './panels/failure-notice';
 import { HopList } from './panels/hop-list';
@@ -21,11 +25,31 @@ import { TraceStore } from './trace/trace-store';
   templateUrl: './app.html',
   styleUrl: './app.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PhaseIndicator, DnsPanel, FailureNotice, TraceSummaryPanel, HttpCheckPanel, HopList],
+  imports: [
+    PhaseIndicator,
+    DnsPanel,
+    FailureNotice,
+    TraceSummaryPanel,
+    HttpCheckPanel,
+    HopList,
+    GlobeViewComponent,
+    GlobeFallback,
+  ],
 })
 export class App {
   private readonly warmup = inject(HealthWarmup);
   protected readonly trace = inject(TraceStore);
+
+  /** Without WebGL the globe is replaced by a text route summary (FR-27). */
+  protected readonly webGl = inject(WEBGL_AVAILABLE);
+  protected readonly globeRoute = computed(() =>
+    toGlobeRoute({
+      phase: this.trace.phase(),
+      origin: this.trace.origin(),
+      destinationIp: this.trace.destination()?.ip ?? null,
+      hops: this.trace.hops(),
+    }),
+  );
 
   private readonly urlInput = viewChild.required<ElementRef<HTMLInputElement>>('urlInput');
 
