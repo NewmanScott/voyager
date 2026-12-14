@@ -87,6 +87,7 @@ export class App {
   );
 
   private readonly urlInput = viewChild.required<ElementRef<HTMLInputElement>>('urlInput');
+  private readonly globe = viewChild(GlobeViewComponent);
 
   private readonly state = this.warmup.state;
   protected readonly version = computed(() => {
@@ -103,6 +104,15 @@ export class App {
   protected select(selection: HopSelection | null): void {
     this.selectedHop.set(selection);
     if (typeof selection === 'number') this.focusedHopId.set({ hopId: selection });
+  }
+
+  /**
+   * A Hop picked in the hop list, far below the globe: when its popup opens on the globe, the globe
+   * scrolls into view so the Viewer sees it, on every pick (FR-14, #43). A marker click never scrolls.
+   */
+  protected onListSelect(selection: HopSelection | null): void {
+    this.select(selection);
+    if (selection !== null && this.popupOnGlobe()) this.globe()?.reveal();
   }
 
   protected onMarkerClick(marker: GlobeMarker): void {

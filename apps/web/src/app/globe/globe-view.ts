@@ -2,7 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  type ElementRef,
+  ElementRef,
   InjectionToken,
   ViewEncapsulation,
   afterNextRender,
@@ -132,6 +132,7 @@ export class GlobeViewComponent {
   protected readonly ZOOM_STEP = ZOOM_STEP;
   protected readonly BACKGROUND_COLOUR = BACKGROUND_COLOUR;
   protected readonly loadFailed = signal(false);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly globe = signal<GlobeInstance | null>(null);
   private readonly canvas = viewChild.required<ElementRef<HTMLElement>>('canvas');
   private readonly view = viewChild.required<ElementRef<HTMLElement>>('view');
@@ -204,6 +205,16 @@ export class GlobeViewComponent {
       if (globe === null || focused === undefined) return;
       globe.pointOfView({ lat: focused.lat, lng: focused.lng }, CAMERA_MS);
     });
+  }
+
+  /**
+   * Scrolls the globe into view, by as little as it takes, so a popup opened from the hop list far
+   * below can be seen (FR-14, #43). Smooth, unless the Viewer prefers reduced motion. Focus stays
+   * where it is (NFR-4).
+   */
+  reveal(): void {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.host.nativeElement.scrollIntoView({ block: 'nearest', behavior: reducedMotion ? 'auto' : 'smooth' });
   }
 
   /** Multiplies the camera altitude by `factor`: below 1 zooms in (FR-16). */

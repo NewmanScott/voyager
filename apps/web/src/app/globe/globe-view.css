@@ -100,7 +100,20 @@ app-globe-view {
   pointer-events: auto;
 }
 
+/*
+ * globe.gl centres each element on its point by its own size, so the anchor has none: the popup
+ * inside it would otherwise be shifted by half its size as well, out past the globe's edge.
+ */
+.globe-popup-anchor {
+  width: 0;
+  height: 0;
+}
+
 .globe-popup-anchor .globe-popup {
-  transform: translate(-50%, calc(-100% - 12px));
+  position: absolute;
+  left: 0;
+  bottom: 12px;
+  width: max-content;
+  transform: translateX(-50%);
 }
 

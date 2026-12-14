@@ -86,3 +86,62 @@ test('a Hop can be inspected from the hop list by keyboard, with why it is not o
   await page.keyboard.press('Space');
   await expect(page.getByRole('dialog', { name: 'Hop 4' })).toContainText('Silent: did not answer');
 });
+
+test('picking a Placed Hop from the hop list brings the globe into view, with its popup open (#43)', async ({ page }) => {
+  // Software-rendered WebGL (SwiftShader, as on a CI runner) keeps the page busy drawing the globe.
+  test.slow();
+  // No recorded Hop is placed by the GeoLite2 test databases, so the real stream is passed through
+  // with the Destination (Hop 6) placed in Washington, near the recording's Probe in Ashburn.
+  const placeDestination = (hop: unknown): unknown =>
+    typeof hop === 'object' && hop !== null && 'index' in hop && hop.index === 6 && 'enriched' in hop && hop.enriched
+      ? {
+          ...hop,
+          location: { city: 'Washington', country: 'US', point: { lat: 38.9, lng: -77.04 }, accuracyRadiusKm: 20 },
+          placement: { placed: true },
+        }
+      : hop;
+  await page.route(`${API_BASE_URL}/api/v1/traces/*/events`, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(/^event: (\w+)\ndata: (.*)$/gm, (_line, event: string, data: string) => {
+      const parsed: unknown = JSON.parse(data);
+      const changed =
+        event === 'hop'
+          ? placeDestination(parsed)
+          : event === 'completed' && typeof parsed === 'object' && parsed !== null && 'hops' in parsed && Array.isArray(parsed.hops)
+            ? { ...parsed, hops: parsed.hops.map(placeDestination) }
+            : parsed;
+      return `event: ${event}\ndata: ${JSON.stringify(changed)}`;
+    });
+    await route.fulfill({ response, body });
+  });
+
+  await page.goto('/');
+  const submit = page.getByRole('button', { name: 'Trace route' });
+  await expect(submit).toBeEnabled();
+  // The globe needs WebGL. A test browser without it (a CI runner with no GPU and no SwiftShader)
+  // should fail here, saying so, rather than time out on a popup that was never going to appear.
+  const noWebGl = 'This test needs WebGL in the test browser, but the page shows the no-WebGL fallback or no globe';
+  await expect(page.locator('app-globe-fallback'), noWebGl).toHaveCount(0);
+  // The globe slows every step, and the stream above only arrives once the whole Trace is recorded.
+  const slowGlobe = { timeout: 15_000 };
+  await page.getByLabel('Website URL').fill('http://1.1.1.1/');
+  await submit.click();
+  await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready', slowGlobe);
+
+  const globe = page.locator('app-globe-view');
+  await expect(globe.locator('canvas'), noWebGl).toBeAttached(slowGlobe);
+  const hopButton = page.getByRole('region', { name: 'Hops' }).getByRole('button', { name: 'Hop 6' });
+  await hopButton.scrollIntoViewIfNeeded();
+  await expect(globe).not.toBeInViewport();
+  await hopButton.focus();
+  await page.keyboard.press('Enter');
+
+  const popup = globe.getByRole('dialog', { name: 'Hop 6' });
+  await expect(popup).toBeInViewport({ ratio: 1, ...slowGlobe });
+  await expect(popup).toContainText('Washington, US', slowGlobe);
+  await expect(hopButton).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(popup).toBeHidden();
+  await expect(hopButton).toBeFocused();
+});
