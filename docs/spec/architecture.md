@@ -51,7 +51,7 @@ render.yaml            Render Blueprint for both services
 | `ip-policy/` | Classifies an IP as public or blocked (a pure function) | — |
 | `dns/` | Resolves A, AAAA and CNAME with TTLs, then picks the Destination | `ip-policy` |
 | `trace-sources/` | The `TraceSource` interface; `GlobalpingTraceSource` and `LocalTraceSource` | `ip-policy` (local) |
-| `enrichment/` | GeoLite2 lookup, the plausibility check, placement decisions | — |
+| `enrichment/` | Locating IPs in GeoLite2, the plausibility check, placement decisions | — |
 | `store/` | In-memory Trace map with TTL expiry and a subscriber list per Trace | — |
 | `limits/` | Per-IP and app-wide rate limits and concurrency slots | — |
 | `viewer/` | The Viewer's country (for the Probe) and Viewer Location, from the request IP | `enrichment` |
@@ -132,9 +132,9 @@ POST /traces
 ### 3.4 Enrichment and placement
 
 For each Responding Hop:
-1. Look up GeoLite2 City (location point, accuracy radius, city, country) and ASN (number, organisation).
+1. Locate its IP in GeoLite2 City (location point, accuracy radius, city, country) and ASN (number, organisation).
 2. **Plausibility check:** the largest possible distance is `maxKm = (rttMin_ms / 2) × 200 km/ms`, using light in fibre at about ⅔c, plus the accuracy radius. If the great-circle distance from the Origin is greater than `maxKm`, the placement is `{ placed: false, reason: 'implausible' }`. If the Origin has no point, the check is skipped.
-3. A Hop is placed only if it has a city-level point and passes the check. Country-only results give `reason: 'country-only'`. No result gives `reason: 'no-location'`.
+3. A Hop is placed only if it has a city-level point and passes the check. Country-only results give `reason: 'country-only'`, and so does a city with no point. No result gives `reason: 'no-location'`.
 
 - A country-level answer keeps only its country: GeoLite2's point for it is the country's centre, not the address, so `point` and `accuracyRadiusKm` are `null`. An implausible Hop keeps its location; it is only not placed.
 - Each Responding Hop is sent again as a `hop` event with the same `index` and `enriched: true`. If any Responding Hop is Unplaced, the Trace gets `ENRICHMENT_PARTIAL`.
@@ -195,7 +195,7 @@ src/app/
 | `GLOBALPING_API_URL` | `https://api.globalping.io/v1` | Optional; this is the default |
 | `GLOBALPING_TOKEN` | *(secret)* | Optional. Without it (or empty), Globalping is called unauthenticated, with lower limits. Never logged |
 | `DEFAULT_PROBE_LOCATION` | `Virginia+US` | Globalping `magic` location (terms join with `+`; a comma matches no Probe) |
-| `GEOLITE2_CITY_PATH` / `GEOLITE2_ASN_PATH` | `/data/GeoLite2-City.mmdb` | Optional; the defaults are where the image puts them (`/data/GeoLite2-City.mmdb`, `/data/GeoLite2-ASN.mmdb`). In production the API refuses to start if either is missing |
+| `GEOLITE2_CITY_PATH` / `GEOLITE2_ASN_PATH` | `/data/GeoLite2-City.mmdb` / `/data/GeoLite2-ASN.mmdb` | Optional; the defaults are where the image puts them. In production the API refuses to start if either is missing |
 | `TRACE_TIMEOUT_MS` | `60000` | |
 | `HTTP_CHECK_TIMEOUT_MS` | `10000` | The HTTP Check's own budget; past it the Trace is `ready` with `HTTP_CHECK_FAILED` |
 | `TRACE_TTL_SECONDS` | `600` | |
