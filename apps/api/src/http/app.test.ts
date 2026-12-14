@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { HealthResponse } from '@voyager/contracts';
 import type { Config } from '../config/config.js';
 import { composeApp } from '../compose.js';
+import { GEOLITE_TEST_PATHS } from '../enrichment/fake-geolite.js';
 
 const WEB_ORIGIN = 'https://voyager-web.onrender.com';
 
@@ -19,6 +20,7 @@ const config: Config = {
   apiHostname: 'voyager-api.example.net',
   traceSource: 'fake',
   globalping: { apiUrl: 'https://globalping.test/v1', token: null, defaultProbeLocation: 'Virginia+US' },
+  geolite: GEOLITE_TEST_PATHS,
 };
 
 let app: FastifyInstance | undefined;

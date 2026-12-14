@@ -3,7 +3,7 @@ import type { AllowedIp } from '../target/target.js';
 
 /**
  * The Hop counts, whether the Destination answered, and the total RTT: the average RTT of the
- * last Responding Hop (api.md §3, FR-10). Nothing is Placed until Enrichment (#21).
+ * last Responding Hop (api.md §3, FR-10). `placed` counts the Hops Enrichment placed.
  */
 export function summarise(hops: readonly Hop[], destinationIp: AllowedIp): TraceSummary {
   const responding = hops.filter((hop) => hop.kind === 'responding');
