@@ -27,11 +27,32 @@ function isPlausible(point: GeoPoint, accuracyRadiusKm: number | null, rttMinMs:
 }
 
 /**
- * Where a Responding Hop may be drawn (architecture.md §3.4). Placed only with a city-level point
- * that passes the latency vs location check from the Origin; the check is skipped when the Origin
- * has no point. Otherwise Unplaced, with the reason. Pure: no I/O.
+ * What RIPE IPmap says about one address, as placement reads it (architecture.md §3.4): its latency
+ * engine finds it anycast, or it has a city-level location backed by latency evidence, or nothing
+ * usable. `none` also stands for an IPmap that timed out, failed or is switched off.
  */
-export function place(location: GeoLocation, rttMinMs: number, origin: GeoPoint | null): Placement {
+export type IpmapAnswer = { kind: 'anycast' } | { kind: 'located'; location: GeoLocation } | { kind: 'none' };
+
+/** Every placement source's answer for one address, in the order they are tried. */
+export interface PlacementAnswers {
+  ipmap: IpmapAnswer;
+  /** GeoLite2 City's location: always known, if only as nothing. */
+  geolite: GeoLocation;
+}
+
+/** A Hop's location and whether it is drawn there. */
+export interface PlacedLocation {
+  location: GeoLocation;
+  placement: Placement;
+}
+
+type Verdict = { placed: true } | Extract<Placement, { placed: false }>;
+
+/**
+ * One source's location, checked: placed only with a city-level point that passes the latency vs
+ * location check from the Origin; the check is skipped when the Origin has no point.
+ */
+function check(location: GeoLocation, rttMinMs: number, origin: GeoPoint | null): Verdict {
   const { city, country, point, accuracyRadiusKm } = location;
   if (city === null || point === null) {
     return { placed: false, reason: city !== null || country !== null ? 'country-only' : 'no-location' };
@@ -40,4 +61,19 @@ export function place(location: GeoLocation, rttMinMs: number, origin: GeoPoint 
     return { placed: false, reason: 'implausible' };
   }
   return { placed: true };
+}
+
+/**
+ * Where a Responding Hop may be drawn (architecture.md §3.4). An anycast address is never placed.
+ * Otherwise each source is tried in order, RIPE IPmap then GeoLite2, and the first location that
+ * passes the check is used. If none does, the Hop keeps GeoLite2's location and is Unplaced with
+ * GeoLite2's reason. Pure: no I/O.
+ */
+export function placeHop({ ipmap, geolite }: PlacementAnswers, rttMinMs: number, origin: GeoPoint | null): PlacedLocation {
+  if (ipmap.kind === 'anycast') return { location: geolite, placement: { placed: false, reason: 'anycast' } };
+  if (ipmap.kind === 'located' && check(ipmap.location, rttMinMs, origin).placed) {
+    return { location: ipmap.location, placement: { placed: true, source: 'ipmap' } };
+  }
+  const verdict = check(geolite, rttMinMs, origin);
+  return { location: geolite, placement: verdict.placed ? { placed: true, source: 'geolite2' } : verdict };
 }

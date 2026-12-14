@@ -33,6 +33,7 @@ describe('loadConfig', () => {
       traceSource: 'globalping',
       globalping: { apiUrl: 'https://api.globalping.io/v1', token: null, defaultProbeLocation: 'Virginia+US' },
       geolite: { cityPath: '/srv/geo/City.mmdb', asnPath: '/srv/geo/ASN.mmdb' },
+      ipmap: { enabled: true },
     });
   });
 
@@ -52,7 +53,18 @@ describe('loadConfig', () => {
       globalping: { apiUrl: 'https://api.globalping.io/v1', token: null, defaultProbeLocation: 'Virginia+US' },
       // Where the Docker image puts them (apps/api/Dockerfile).
       geolite: { cityPath: '/data/GeoLite2-City.mmdb', asnPath: '/data/GeoLite2-ASN.mmdb' },
+      // RIPE IPmap places Hops unless switched off (#41).
+      ipmap: { enabled: true },
     });
+  });
+
+  it('switches RIPE IPmap off with IPMAP_ENABLED=false, with no code deployed', () => {
+    expect(loadConfig({ ...validEnv, IPMAP_ENABLED: 'false' }).ipmap.enabled).toBe(false);
+    expect(loadConfig({ ...validEnv, IPMAP_ENABLED: 'true' }).ipmap.enabled).toBe(true);
+  });
+
+  it('refuses an IPMAP_ENABLED that is not true or false', () => {
+    expect(() => loadConfig({ ...validEnv, IPMAP_ENABLED: 'yes' })).toThrow(/IPMAP_ENABLED/);
   });
 
   it('refuses an empty GeoLite2 path', () => {

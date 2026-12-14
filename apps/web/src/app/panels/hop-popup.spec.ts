@@ -5,7 +5,7 @@ import { hopDetails, originDetails, type HopDetails } from './route-text';
 
 const RTT = { minMs: 1.9, avgMs: 2.1, maxMs: 2.4, samples: 3 };
 
-function responding(placement: Placement = { placed: true }): Extract<Hop, { kind: 'responding' }> {
+function responding(placement: Placement = { placed: true, source: 'geolite2' }): Extract<Hop, { kind: 'responding' }> {
   return {
     index: 5,
     kind: 'responding',

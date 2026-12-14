@@ -23,14 +23,20 @@ test('submitting a Target streams its Route into the hop list until the Trace is
   await expect(rows.nth(4)).toContainText('No response');
   await expect(rows.nth(6)).toContainText('1.1.1.1');
   await expect(hops).not.toContainText('192.168.1.1');
-  // Enriched while `enriching`: no recorded Hop is in the GeoLite2 test databases.
-  await expect(rows.nth(6)).toContainText('Not placed: no location');
-  await expect(page.getByText('3 of 3 Responding Hops could not be placed on the globe')).toBeVisible();
+  // Enriched while `enriching`, from the recorded IPmap answers (#41): the two Hops in Ashburn are
+  // placed by IPmap, and 1.1.1.1 is anycast. No recorded Hop is in the GeoLite2 test databases.
+  await expect(rows.nth(3)).toContainText('Ashburn, US (approximate)');
+  await expect(rows.nth(3)).toContainText('Location: RIPE IPmap');
+  await expect(rows.nth(6)).toContainText('Anycast: served from many locations');
+  await expect(rows.nth(6)).toContainText('Not placed: anycast');
+  await expect(page.getByText('1 of 3 Responding Hops could not be placed on the globe')).toBeVisible();
 
   const summary = page.getByRole('region', { name: 'Summary' });
   await expect(summary).toContainText('6 Hops: 3 responding, 1 silent, 2 internal');
   await expect(summary).toContainText('Destination reached');
   await expect(summary).toContainText('Total RTT to destination: 3.6 ms');
+  await expect(summary).toContainText('Destination location: Anycast: served from many locations');
+  await expect(page.getByRole('contentinfo')).toContainText('RIPE IPmap');
 
   // From the same Probe as the Route (#20).
   const httpCheck = page.getByRole('region', { name: 'HTTP Check' });
@@ -75,7 +81,7 @@ test('a Hop can be inspected from the hop list by keyboard, with why it is not o
   await expect(popup).toBeVisible();
   await expect(popup).toBeInViewport({ ratio: 1 });
   await expect(popup).toContainText('Destination (Hop 6)');
-  await expect(popup).toContainText('Not placed: no location');
+  await expect(popup).toContainText('Not placed: anycast');
 
   await page.keyboard.press('Escape');
   await expect(popup).toBeHidden();
@@ -90,14 +96,14 @@ test('a Hop can be inspected from the hop list by keyboard, with why it is not o
 test('picking a Placed Hop from the hop list brings the globe into view, with its popup open (#43)', async ({ page }) => {
   // Software-rendered WebGL (SwiftShader, as on a CI runner) keeps the page busy drawing the globe.
   test.slow();
-  // No recorded Hop is placed by the GeoLite2 test databases, so the real stream is passed through
-  // with the Destination (Hop 6) placed in Washington, near the recording's Probe in Ashburn.
+  // 1.1.1.1 is anycast, so never placed: the real stream is passed through with the Destination
+  // (Hop 6) placed in Washington, near the recording's Probe in Ashburn.
   const placeDestination = (hop: unknown): unknown =>
     typeof hop === 'object' && hop !== null && 'index' in hop && hop.index === 6 && 'enriched' in hop && hop.enriched
       ? {
           ...hop,
           location: { city: 'Washington', country: 'US', point: { lat: 38.9, lng: -77.04 }, accuracyRadiusKm: 20 },
-          placement: { placed: true },
+          placement: { placed: true, source: 'geolite2' },
         }
       : hop;
   await page.route(`${API_BASE_URL}/api/v1/traces/*/events`, async (route) => {

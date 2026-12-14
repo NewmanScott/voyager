@@ -3,11 +3,14 @@ import type { GeoPoint, Hop } from '@voyager/contracts';
 import { enrichDestination, enrichHop } from './enrichment.js';
 import { GEOLITE_TEST_PATHS } from './fake-geolite.js';
 import { noGeoLite, openGeoLite } from './geolite.js';
+import type { IpmapAnswer } from './placement.js';
 
 const geo = await openGeoLite(GEOLITE_TEST_PATHS);
 
 /** London, where the test database puts 81.2.69.142. */
 const LONDON: GeoPoint = { lat: 51.5142, lng: -0.0931 };
+
+const NO_IPMAP: IpmapAnswer = { kind: 'none' };
 
 function respondingHop(ip: string, minMs: number): Extract<Hop, { kind: 'responding' }> {
   return {
@@ -26,39 +29,56 @@ function respondingHop(ip: string, minMs: number): Extract<Hop, { kind: 'respond
 
 describe('enrichHop', () => {
   it('adds the network and location and places a Hop whose RTT allows its distance', () => {
-    expect(enrichHop(respondingHop('89.160.20.128', 14), geo, LONDON)).toEqual({
+    expect(enrichHop(respondingHop('89.160.20.128', 14), geo, NO_IPMAP, LONDON)).toEqual({
       ...respondingHop('89.160.20.128', 14),
       enriched: true,
       network: { asn: 29518, organisation: 'Bredband2 AB' },
       location: { city: 'Linköping', country: 'SE', point: { lat: 58.4167, lng: 15.6167 }, accuracyRadiusKm: 76 },
-      placement: { placed: true },
+      placement: { placed: true, source: 'geolite2' },
     });
   });
 
   it('keeps the location of a Hop too far for its RTT, but does not place it', () => {
-    const hop = enrichHop(respondingHop('89.160.20.128', 2), geo, LONDON);
+    const hop = enrichHop(respondingHop('89.160.20.128', 2), geo, NO_IPMAP, LONDON);
     expect(hop.location.city).toBe('Linköping');
     expect(hop.placement).toEqual({ placed: false, reason: 'implausible' });
   });
 
   it('does not place a Hop located only to a country', () => {
-    const hop = enrichHop(respondingHop('67.43.156.1', 2), geo, LONDON);
+    const hop = enrichHop(respondingHop('67.43.156.1', 2), geo, NO_IPMAP, LONDON);
     expect(hop).toMatchObject({ enriched: true, network: { asn: 35908 }, location: { country: 'BT', point: null } });
     expect(hop.placement).toEqual({ placed: false, reason: 'country-only' });
   });
 
   it('does not place a Hop GeoLite2 knows nothing about', () => {
-    const hop = enrichHop(respondingHop('1.1.1.1', 2), geo, LONDON);
+    const hop = enrichHop(respondingHop('1.1.1.1', 2), geo, NO_IPMAP, LONDON);
     expect(hop).toMatchObject({ enriched: true, network: { asn: null, organisation: null } });
     expect(hop.placement).toEqual({ placed: false, reason: 'no-location' });
   });
 
   it('places a city-level Hop without the check when the Origin has no point', () => {
-    expect(enrichHop(respondingHop('216.160.83.57', 1), geo, null).placement).toEqual({ placed: true });
+    expect(enrichHop(respondingHop('216.160.83.57', 1), geo, NO_IPMAP, null).placement).toEqual({ placed: true, source: 'geolite2' });
+  });
+
+  it("places a Hop where RIPE IPmap puts it, keeping GeoLite2's network", () => {
+    const paris = { city: 'Paris', country: 'FR', point: { lat: 48.8566, lng: 2.3522 }, accuracyRadiusKm: 12 };
+    const hop = enrichHop(respondingHop('89.160.20.128', 14), geo, { kind: 'located', location: paris }, LONDON);
+    expect(hop).toMatchObject({
+      network: { asn: 29518, organisation: 'Bredband2 AB' },
+      location: paris,
+      placement: { placed: true, source: 'ipmap' },
+    });
+  });
+
+  it('does not place an anycast Hop', () => {
+    expect(enrichHop(respondingHop('89.160.20.128', 14), geo, { kind: 'anycast' }, LONDON).placement).toEqual({
+      placed: false,
+      reason: 'anycast',
+    });
   });
 
   it('places no Hop without the databases', () => {
-    expect(enrichHop(respondingHop('81.2.69.142', 50), noGeoLite, LONDON)).toMatchObject({
+    expect(enrichHop(respondingHop('81.2.69.142', 50), noGeoLite, NO_IPMAP, LONDON)).toMatchObject({
       enriched: true,
       placement: { placed: false, reason: 'no-location' },
     });
@@ -71,11 +91,23 @@ describe('enrichDestination', () => {
       ip: '89.160.20.128',
       network: { asn: null, organisation: null },
       location: { city: null, country: null, point: null, accuracyRadiusKm: null },
+      anycast: false,
     };
-    expect(enrichDestination(destination, geo)).toEqual({
+    expect(enrichDestination(destination, geo, NO_IPMAP)).toEqual({
       ip: '89.160.20.128',
       network: { asn: 29518, organisation: 'Bredband2 AB' },
       location: { city: 'Linköping', country: 'SE', point: { lat: 58.4167, lng: 15.6167 }, accuracyRadiusKm: 76 },
+      anycast: false,
     });
+  });
+
+  it('labels an anycast Destination anycast', () => {
+    const destination = {
+      ip: '89.160.20.128',
+      network: { asn: null, organisation: null },
+      location: { city: null, country: null, point: null, accuracyRadiusKm: null },
+      anycast: false,
+    };
+    expect(enrichDestination(destination, geo, { kind: 'anycast' }).anycast).toBe(true);
   });
 });

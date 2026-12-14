@@ -21,6 +21,7 @@ const config: Config = {
   traceSource: 'fake',
   globalping: { apiUrl: 'https://globalping.test/v1', token: null, defaultProbeLocation: 'Virginia+US' },
   geolite: GEOLITE_TEST_PATHS,
+  ipmap: { enabled: false },
 };
 
 let app: FastifyInstance | undefined;

@@ -39,6 +39,7 @@ export const WarningCode = z.enum([
   'MULTIPLE_DESTINATIONS',
   'HOST_OVERRIDE_UNSUPPORTED',
   'TRACE_TRUNCATED',
+  'IPMAP_UNAVAILABLE',
 ]);
 export type WarningCode = z.infer<typeof WarningCode>;
 
@@ -88,6 +89,8 @@ export const Destination = z.object({
   ip: z.string(),
   network: NetworkInfo,
   location: GeoLocation,
+  /** Announced from many places at once (GLOSSARY: Anycast), so it has no one location. */
+  anycast: z.boolean(),
 });
 export type Destination = z.infer<typeof Destination>;
 
@@ -107,11 +110,15 @@ export const Rtt = z.object({
 });
 export type Rtt = z.infer<typeof Rtt>;
 
+/** Where a Placed Hop's location came from (architecture.md §3.4): RIPE IPmap or GeoLite2 City. */
+export const PlacementSource = z.enum(['ipmap', 'geolite2']);
+export type PlacementSource = z.infer<typeof PlacementSource>;
+
 export const Placement = z.discriminatedUnion('placed', [
-  z.object({ placed: z.literal(true) }),
+  z.object({ placed: z.literal(true), source: PlacementSource }),
   z.object({
     placed: z.literal(false),
-    reason: z.enum(['pending', 'no-location', 'country-only', 'implausible']),
+    reason: z.enum(['pending', 'no-location', 'country-only', 'implausible', 'anycast']),
   }),
 ]);
 export type Placement = z.infer<typeof Placement>;

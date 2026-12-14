@@ -63,6 +63,8 @@ const EnvSchema = z.object({
   // GeoLite2 City and ASN. The defaults are where the Docker image puts them (apps/api/Dockerfile).
   GEOLITE2_CITY_PATH: z.string().trim().min(1).default('/data/GeoLite2-City.mmdb'),
   GEOLITE2_ASN_PATH: z.string().trim().min(1).default('/data/GeoLite2-ASN.mmdb'),
+  // RIPE IPmap, the first placement source (ADR-0006). `false` switches it off with no code deployed.
+  IPMAP_ENABLED: z.enum(['true', 'false']).default('true'),
 }).refine((env) => !(env.NODE_ENV === 'production' && env.TRACE_SOURCE === 'fake'), {
   // A played-back Route shown as a real one would misrepresent it (ADR-0002).
   path: ['TRACE_SOURCE'],
@@ -96,6 +98,8 @@ const ConfigSchema = EnvSchema.transform((env) => ({
   },
   /** The GeoLite2 databases Enrichment reads. In production the API refuses to start without them. */
   geolite: { cityPath: env.GEOLITE2_CITY_PATH, asnPath: env.GEOLITE2_ASN_PATH },
+  /** Whether Enrichment asks RIPE IPmap before GeoLite2 (ADR-0006). */
+  ipmap: { enabled: env.IPMAP_ENABLED === 'true' },
 }));
 
 export type Config = z.output<typeof ConfigSchema>;

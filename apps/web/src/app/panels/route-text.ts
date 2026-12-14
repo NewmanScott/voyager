@@ -1,4 +1,4 @@
-import type { Destination, GeoLocation, Hop, NetworkInfo, Origin, Placement, Rtt, TraceSummary } from '@voyager/contracts';
+import type { Destination, GeoLocation, Hop, NetworkInfo, Origin, Placement, PlacementSource, Rtt, TraceSummary } from '@voyager/contracts';
 import type { HopSelection } from '../trace/selection';
 
 /** One row of the hop list, as text. */
@@ -13,6 +13,8 @@ export interface HopRow {
   location: string;
   /** Why a Responding Hop is not drawn on the globe (FR-13); `null` when it is, or is not yet enriched. */
   unplacedReason: string | null;
+  /** Where a Placed Hop's location came from, such as "Location: RIPE IPmap"; `null` for any other Hop. */
+  locationSource: string | null;
   rtt: string;
   loss: string;
 }
@@ -43,10 +45,31 @@ const UNPLACED_REASONS = {
   'no-location': 'Not placed: no location',
   'country-only': 'Not placed: country only',
   implausible: 'Not placed: implausible location for its round-trip time',
+  anycast: 'Not placed: anycast',
 } as const;
 
 function unplacedReasonText(placement: Placement): string | null {
   return placement.placed ? null : UNPLACED_REASONS[placement.reason];
+}
+
+/** An anycast address is announced from many places at once, so no one city is shown for it. */
+const ANYCAST = 'Anycast: served from many locations';
+
+const PLACEMENT_SOURCES: Record<PlacementSource, string> = {
+  ipmap: 'Location: RIPE IPmap',
+  geolite2: 'Location: GeoLite2',
+};
+
+/** Which source placed a Hop (#41); `null` for a Hop that is not placed. */
+function locationSourceText(placement: Placement): string | null {
+  return placement.placed ? PLACEMENT_SOURCES[placement.source] : null;
+}
+
+/** A Responding Hop's location, once Enrichment has had its say. */
+function hopLocationText(hop: Extract<Hop, { kind: 'responding' }>): string {
+  if (!hop.enriched) return 'Not located yet';
+  if (!hop.placement.placed && hop.placement.reason === 'anycast') return ANYCAST;
+  return locationText(hop.location);
 }
 
 /** FR-12: an Internal Hop shows only its latency; a Silent Hop has no address and no RTT. */
@@ -59,8 +82,9 @@ export function toHopRow(hop: Hop): HopRow {
         address: hop.ip,
         hostname: hop.hostname ?? NONE,
         network: networkText(hop.network),
-        location: hop.enriched ? locationText(hop.location) : 'Not located yet',
+        location: hopLocationText(hop),
         unplacedReason: unplacedReasonText(hop.placement),
+        locationSource: locationSourceText(hop.placement),
         rtt: formatMs(hop.rtt.avgMs),
         loss: formatPercent(hop.lossPercent),
       };
@@ -73,6 +97,7 @@ export function toHopRow(hop: Hop): HopRow {
         network: NONE,
         location: NONE,
         unplacedReason: null,
+        locationSource: null,
         rtt: NONE,
         loss: formatPercent(hop.lossPercent),
       };
@@ -85,6 +110,7 @@ export function toHopRow(hop: Hop): HopRow {
         network: NONE,
         location: NONE,
         unplacedReason: null,
+        locationSource: null,
         rtt: hop.rtt === null ? NONE : formatMs(hop.rtt.avgMs),
         loss: NONE,
       };
@@ -98,6 +124,8 @@ export interface HopDetails {
   /** Its heading, which also says when the Hop is the Destination. */
   title: string;
   fields: readonly { label: string; value: string }[];
+  /** Where its location came from, such as "Location: RIPE IPmap"; `null` unless it is a Placed Hop. */
+  source: string | null;
   /** Why it is not on the globe; `null` when it is, or before Enrichment has had its say. */
   reason: string | null;
 }
@@ -134,6 +162,7 @@ export function hopDetails(hop: Hop, destinationIp: string | null): HopDetails {
       { label: 'RTT min / avg / max', value: rttRangeText(hop.kind === 'silent' ? null : hop.rtt) },
       { label: 'Loss', value: row.loss },
     ],
+    source: row.locationSource,
     reason: notOnGlobeReason(hop),
   };
 }
@@ -148,6 +177,7 @@ export function originDetails({ label, network, location }: Origin): HopDetails 
       { label: 'Network', value: networkText(network) },
       { label: 'Location', value: locationText(location) },
     ],
+    source: null,
     reason: null,
   };
 }
@@ -189,7 +219,7 @@ export function destinationNetworkText({ network }: Destination): string {
   return `Destination network: ${networkText(network)}`;
 }
 
-/** The Destination's city and country, labelled approximate (FR-10, FR-18). */
-export function destinationLocationText({ location }: Destination): string {
-  return `Destination location: ${locationText(location)}`;
+/** The Destination's city and country, labelled approximate (FR-10, FR-18), or that it is anycast (#41). */
+export function destinationLocationText({ location, anycast }: Destination): string {
+  return `Destination location: ${anycast ? ANYCAST : locationText(location)}`;
 }

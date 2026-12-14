@@ -1,64 +1,126 @@
 import { describe, expect, it } from 'vitest';
 import type { GeoLocation, GeoPoint } from '@voyager/contracts';
-import { place } from './placement.js';
+import { placeHop, type IpmapAnswer } from './placement.js';
 
 /** One degree of longitude along the equator on a sphere of radius 6371 km: 2π × 6371 / 360. */
 const KM_PER_DEGREE_AT_EQUATOR = 111.19492664455873;
 
 const ORIGIN: GeoPoint = { lat: 0, lng: 0 };
 
+/** IPmap knows nothing about the address, so only GeoLite2's location is checked. */
+const NO_IPMAP: IpmapAnswer = { kind: 'none' };
+
+function geoliteOnly(location: GeoLocation, rttMinMs: number, origin: GeoPoint | null) {
+  return placeHop({ ipmap: NO_IPMAP, geolite: location }, rttMinMs, origin).placement;
+}
+
 /** A city-level location due east of the Origin, `km` away along the equator. */
 function cityAt(km: number, accuracyRadiusKm: number | null): GeoLocation {
   return { city: 'Testville', country: 'GQ', point: { lat: 0, lng: km / KM_PER_DEGREE_AT_EQUATOR }, accuracyRadiusKm };
 }
 
-describe('place: the latency vs location check', () => {
+describe('placeHop: the latency vs location check', () => {
   // rttMin 10 ms: a one-way 5 ms at 200 km/ms is 1000 km, plus a 50 km accuracy radius: 1050 km.
   it('places a Hop just inside the distance its RTT allows', () => {
-    expect(place(cityAt(1049, 50), 10, ORIGIN)).toEqual({ placed: true });
+    expect(geoliteOnly(cityAt(1049, 50), 10, ORIGIN)).toEqual({ placed: true, source: 'geolite2' });
   });
 
   it('rejects a Hop just outside the distance its RTT allows as implausible', () => {
-    expect(place(cityAt(1051, 50), 10, ORIGIN)).toEqual({ placed: false, reason: 'implausible' });
+    expect(geoliteOnly(cityAt(1051, 50), 10, ORIGIN)).toEqual({ placed: false, reason: 'implausible' });
   });
 
   it('adds the accuracy radius to the distance allowed', () => {
     // 1049 km is inside 1000 + 50, but outside 1000 with no radius.
-    expect(place(cityAt(1049, null), 10, ORIGIN)).toEqual({ placed: false, reason: 'implausible' });
-    expect(place(cityAt(999, null), 10, ORIGIN)).toEqual({ placed: true });
+    expect(geoliteOnly(cityAt(1049, null), 10, ORIGIN)).toEqual({ placed: false, reason: 'implausible' });
+    expect(geoliteOnly(cityAt(999, null), 10, ORIGIN)).toEqual({ placed: true, source: 'geolite2' });
   });
 
   it('measures great-circle distance, not degrees', () => {
     // London to Linköping is about 1300 km: plausible at 14 ms (1400 km), implausible at 12 ms (1200 km).
     const linkoping: GeoLocation = { city: 'Linköping', country: 'SE', point: { lat: 58.4167, lng: 15.6167 }, accuracyRadiusKm: 0 };
     const london: GeoPoint = { lat: 51.5142, lng: -0.0931 };
-    expect(place(linkoping, 14, london)).toEqual({ placed: true });
-    expect(place(linkoping, 12, london)).toEqual({ placed: false, reason: 'implausible' });
+    expect(geoliteOnly(linkoping, 14, london)).toEqual({ placed: true, source: 'geolite2' });
+    expect(geoliteOnly(linkoping, 12, london)).toEqual({ placed: false, reason: 'implausible' });
   });
 
   it('skips the check when the Origin has no point', () => {
-    expect(place(cityAt(15_000, 10), 1, null)).toEqual({ placed: true });
+    expect(geoliteOnly(cityAt(15_000, 10), 1, null)).toEqual({ placed: true, source: 'geolite2' });
   });
 });
 
-describe('place: the reason a Hop is not placed', () => {
+describe('placeHop: the reason a Hop is not placed', () => {
   it('is no-location when GeoLite2 knows nothing about the address', () => {
     const nothing: GeoLocation = { city: null, country: null, point: null, accuracyRadiusKm: null };
-    expect(place(nothing, 10, ORIGIN)).toEqual({ placed: false, reason: 'no-location' });
+    expect(geoliteOnly(nothing, 10, ORIGIN)).toEqual({ placed: false, reason: 'no-location' });
   });
 
   it('is country-only when GeoLite2 knows the country but no city', () => {
     const country: GeoLocation = { city: null, country: 'BT', point: null, accuracyRadiusKm: null };
-    expect(place(country, 10, ORIGIN)).toEqual({ placed: false, reason: 'country-only' });
+    expect(geoliteOnly(country, 10, ORIGIN)).toEqual({ placed: false, reason: 'country-only' });
   });
 
   it('is country-only for a city without a point, since it cannot be drawn', () => {
     const noPoint: GeoLocation = { city: 'London', country: 'GB', point: null, accuracyRadiusKm: null };
-    expect(place(noPoint, 10, ORIGIN)).toEqual({ placed: false, reason: 'country-only' });
+    expect(geoliteOnly(noPoint, 10, ORIGIN)).toEqual({ placed: false, reason: 'country-only' });
   });
 
   it('is no-location for a point with no city and no country', () => {
     const bare: GeoLocation = { city: null, country: null, point: { lat: 1, lng: 1 }, accuracyRadiusKm: 100 };
-    expect(place(bare, 10, ORIGIN)).toEqual({ placed: false, reason: 'no-location' });
+    expect(geoliteOnly(bare, 10, ORIGIN)).toEqual({ placed: false, reason: 'no-location' });
+  });
+});
+
+describe('placeHop: RIPE IPmap first, then GeoLite2 (architecture.md §3.4)', () => {
+  /** 500 km east of the Origin: GeoLite2's answer. */
+  const GEOLITE = cityAt(500, 50);
+  /** 300 km east of the Origin, with IPmap's latency radius of 10 km. */
+  const IPMAP_CITY: GeoLocation = { ...cityAt(300, 10), city: 'Ipmapville' };
+
+  it('places a Hop where IPmap puts it, when the RTT allows it, and keeps that location', () => {
+    // 10 ms allows 1000 km: both sources are plausible, and IPmap comes first.
+    expect(placeHop({ ipmap: { kind: 'located', location: IPMAP_CITY }, geolite: GEOLITE }, 10, ORIGIN)).toEqual({
+      location: IPMAP_CITY,
+      placement: { placed: true, source: 'ipmap' },
+    });
+  });
+
+  it("falls through to GeoLite2 when IPmap's location is implausible", () => {
+    // 4 ms allows 400 km + the radius: IPmap 2000 km away is not credible, GeoLite2 at 300 km is.
+    const farIpmap: GeoLocation = { ...cityAt(2000, 10), city: 'Faraway' };
+    const nearGeolite = cityAt(300, 50);
+    expect(placeHop({ ipmap: { kind: 'located', location: farIpmap }, geolite: nearGeolite }, 4, ORIGIN)).toEqual({
+      location: nearGeolite,
+      placement: { placed: true, source: 'geolite2' },
+    });
+  });
+
+  it("gives GeoLite2's reason when neither source is credible", () => {
+    const farIpmap: GeoLocation = { ...cityAt(2000, 10), city: 'Faraway' };
+    const countryOnly: GeoLocation = { city: null, country: 'GQ', point: null, accuracyRadiusKm: null };
+    expect(placeHop({ ipmap: { kind: 'located', location: farIpmap }, geolite: countryOnly }, 4, ORIGIN)).toEqual({
+      location: countryOnly,
+      placement: { placed: false, reason: 'country-only' },
+    });
+  });
+
+  it('uses GeoLite2 when IPmap has no answer: empty, timed out, failed or switched off', () => {
+    expect(placeHop({ ipmap: { kind: 'none' }, geolite: GEOLITE }, 10, ORIGIN)).toEqual({
+      location: GEOLITE,
+      placement: { placed: true, source: 'geolite2' },
+    });
+  });
+
+  it('never places an anycast address, even where GeoLite2 has a credible city', () => {
+    expect(placeHop({ ipmap: { kind: 'anycast' }, geolite: GEOLITE }, 10, ORIGIN)).toEqual({
+      location: GEOLITE,
+      placement: { placed: false, reason: 'anycast' },
+    });
+  });
+
+  it("places an IPmap location without the check when the Origin has no point", () => {
+    expect(placeHop({ ipmap: { kind: 'located', location: IPMAP_CITY }, geolite: GEOLITE }, 1, null).placement).toEqual({
+      placed: true,
+      source: 'ipmap',
+    });
   });
 });
