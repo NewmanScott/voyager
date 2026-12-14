@@ -13,8 +13,8 @@
   "scripts": {
     "build:contracts": "npm run build -w @voyager/contracts",
     "dev": "npm run build:contracts && concurrently -k -n contracts,api,web -c gray,blue,magenta \"npm:dev -w @voyager/contracts\" \"npm:dev -w @voyager/api\" \"npm:dev -w @voyager/web\"",
-    "lint": "npm run build:contracts && eslint .",
-    "typecheck": "npm run build:contracts && npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run build:contracts && npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present"
   },
