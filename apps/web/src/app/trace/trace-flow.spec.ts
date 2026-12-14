@@ -451,6 +451,22 @@ describe('The Trace summary (FR-10)', () => {
     expect(within(summary).getByText('Total RTT to destination: 3.6 ms')).toBeTruthy();
   });
 
+  it("shows the Destination's network and approximate location", async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'ready', at: AT });
+    const destination = {
+      ip: '93.184.215.14',
+      network: { asn: 15133, organisation: 'Edgecast Inc.' },
+      location: { city: 'Los Angeles', country: 'US', point: { lat: 34.05, lng: -118.24 }, accuracyRadiusKm: 20 },
+    };
+    send(view, stream, 'completed', readyTrace({ hops: HOPS, summary: SUMMARY, destination }));
+
+    const summary = screen.getByRole('region', { name: 'Summary' });
+    expect(within(summary).getByText('Destination network: AS15133 Edgecast Inc.')).toBeTruthy();
+    expect(within(summary).getByText('Destination location: Los Angeles, US (approximate)')).toBeTruthy();
+  });
+
   it('does not label the total RTT "to destination" when the Destination was not reached', async () => {
     const view = await renderApp();
     const stream = await submit(view);

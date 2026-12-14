@@ -57,7 +57,7 @@
   }
 
   @if (trace.summary(); as summary) {
-    <app-trace-summary [summary]="summary" />
+    <app-trace-summary [summary]="summary" [destination]="trace.enrichedDestination()" />
   }
 
   <!-- FR-10: from the same Probe as the Route (ADR-0003). -->

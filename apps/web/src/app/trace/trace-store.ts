@@ -7,6 +7,7 @@ import {
   Problem,
   TRACES_ROUTE,
   checkTargetUrl,
+  type Destination,
   type DnsResult,
   type Hop,
   type HttpCheck,
@@ -63,6 +64,7 @@ export class TraceStore {
   /** The Route so far, in TTL order. */
   private readonly hopsSignal = signal<readonly Hop[]>([]);
   private readonly summarySignal = signal<TraceSummary | null>(null);
+  private readonly enrichedDestinationSignal = signal<Destination | null>(null);
   private readonly httpCheckSignal = signal<HttpCheck | null>(null);
   private readonly failureSignal = signal<FailureExplanation | null>(null);
 
@@ -72,6 +74,8 @@ export class TraceStore {
   readonly hops = this.hopsSignal.asReadonly();
   /** Set once the Trace is `ready`. */
   readonly summary = this.summarySignal.asReadonly();
+  /** The Destination with its network and location from Enrichment. Set once the Trace is `ready`. */
+  readonly enrichedDestination = this.enrichedDestinationSignal.asReadonly();
   /** Set once the HTTP Check settles. */
   readonly httpCheck = this.httpCheckSignal.asReadonly();
   readonly failure = this.failureSignal.asReadonly();
@@ -107,6 +111,7 @@ export class TraceStore {
     this.warningsSignal.set([]);
     this.hopsSignal.set([]);
     this.summarySignal.set(null);
+    this.enrichedDestinationSignal.set(null);
     this.httpCheckSignal.set(null);
     this.failureSignal.set(null);
 
@@ -178,6 +183,7 @@ export class TraceStore {
         this.warningsSignal.set(event.data.warnings);
         this.hopsSignal.set(event.data.hops);
         this.summarySignal.set(event.data.summary);
+        this.enrichedDestinationSignal.set(event.data.destination);
         this.httpCheckSignal.set(event.data.httpCheck);
         return;
       case 'failed':

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { GEOLITE_TEST_PATHS } from '../apps/api/src/enrichment/fake-geolite';
 import { API_BASE_URL, API_PORT, WEB_PORT } from './servers';
 
 /**
@@ -29,8 +30,8 @@ export default defineConfig({
         NODE_ENV: 'test',
         TRACE_SOURCE: 'fake',
         // MaxMind's test databases (made-up locations; apps/api/test-data/geolite2/README.md).
-        GEOLITE2_CITY_PATH: 'test-data/geolite2/GeoLite2-City-Test.mmdb',
-        GEOLITE2_ASN_PATH: 'test-data/geolite2/GeoLite2-ASN-Test.mmdb',
+        GEOLITE2_CITY_PATH: GEOLITE_TEST_PATHS.cityPath,
+        GEOLITE2_ASN_PATH: GEOLITE_TEST_PATHS.asnPath,
         LOG_LEVEL: 'warn',
       },
       reuseExistingServer: false,

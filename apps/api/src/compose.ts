@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Config } from './config/config.js';
 import { createDns, type DnsClient } from './dns/dns.js';
-import { GeoLiteUnavailable, noGeoLite, openGeoLite, type GeoLookup } from './enrichment/enrichment.js';
+import { GeoLiteUnavailable, noGeoLite, openGeoLite, type GeoDatabase } from './enrichment/enrichment.js';
 import { buildApp } from './http/app.js';
 import { TraceStore } from './store/store.js';
 import { FakeTraceSource, loadRecording } from './trace-sources/fake-trace-source.js';
@@ -35,7 +35,7 @@ export interface ComposeOptions {
  * GeoLite2 City and ASN from the configured paths. In production a missing database stops the API
  * from starting; in development Enrichment goes on without it, and `missing` says why.
  */
-async function geoLite(config: Config): Promise<{ geo: GeoLookup; missing: GeoLiteUnavailable | null }> {
+async function geoLite(config: Config): Promise<{ geo: GeoDatabase; missing: GeoLiteUnavailable | null }> {
   try {
     return { geo: await openGeoLite(config.geolite), missing: null };
   } catch (error) {
