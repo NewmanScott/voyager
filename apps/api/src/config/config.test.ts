@@ -31,6 +31,7 @@ describe('loadConfig', () => {
       traceTtlMs: 300_000,
       apiHostname: 'voyager-api-6zan.onrender.com',
       traceSource: 'globalping',
+      fakeRecording: 'reachable',
       globalping: { apiUrl: 'https://api.globalping.io/v1', token: null, defaultProbeLocation: 'Virginia+US' },
       geolite: { cityPath: '/srv/geo/City.mmdb', asnPath: '/srv/geo/ASN.mmdb' },
       ipmap: { enabled: true },
@@ -50,6 +51,7 @@ describe('loadConfig', () => {
       traceTtlMs: 600_000,
       apiHostname: null,
       traceSource: 'globalping',
+      fakeRecording: 'reachable',
       globalping: { apiUrl: 'https://api.globalping.io/v1', token: null, defaultProbeLocation: 'Virginia+US' },
       // Where the Docker image puts them (apps/api/Dockerfile).
       geolite: { cityPath: '/data/GeoLite2-City.mmdb', asnPath: '/data/GeoLite2-ASN.mmdb' },
@@ -80,6 +82,15 @@ describe('loadConfig', () => {
     for (const NODE_ENV of ['development', 'test']) {
       expect(loadConfig({ ...validEnv, NODE_ENV, TRACE_SOURCE: 'fake' }).traceSource, NODE_ENV).toBe('fake');
     }
+  });
+
+  it('reads FAKE_RECORDING, the recording the fake Trace Source plays back', () => {
+    expect(loadConfig({ ...validEnv, NODE_ENV: 'development', TRACE_SOURCE: 'fake', FAKE_RECORDING: 'origin-doubtful' }).fakeRecording).toBe('origin-doubtful');
+  });
+
+  it('refuses a FAKE_RECORDING that is not a plain recording name', () => {
+    expect(() => loadConfig({ ...validEnv, FAKE_RECORDING: '../../.env' })).toThrow(/FAKE_RECORDING/);
+    expect(() => loadConfig({ ...validEnv, FAKE_RECORDING: '' })).toThrow(/FAKE_RECORDING/);
   });
 
   it('refuses the fake Trace Source in production, where it would misrepresent every Route', () => {

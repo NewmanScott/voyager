@@ -1,5 +1,5 @@
 {
-  "description": "Written by hand, not recorded: RIPE IPmap answers in the /locate/all shape of spike-hops.json, for the addresses of the Trace Source recordings, so the fake Trace Source places Hops offline. One Hop in Ashburn with latency evidence; 206.126.236.37 unknown, so its hostname places it (#44); 1.1.1.1 (a Destination the e2e tests trace) anycast, as it really is, with a best guess of Sydney that must be ignored; 93.184.215.14 unknown; 66.28.4.142, a Cogent backbone Hop (be3150.rcr71.buf03.atlas.cogentco.com) from a live Trace to example.com from Buffalo, which IPmap calls anycast: its hostname places it in Buffalo, since only the Destination can be anycast (#49).",
+  "description": "Written by hand, not recorded, except the origin-doubtful answers: RIPE IPmap answers in the /locate/all shape of spike-hops.json, for the addresses of the Trace Source recordings, so the fake Trace Source places Hops offline. One Hop in Ashburn with latency evidence; 206.126.236.37 unknown, so its hostname places it (#44); 1.1.1.1 (a Destination the e2e tests trace) anycast, as it really is, with a best guess of Sydney that must be ignored; 93.184.215.14 unknown; 66.28.4.142, a Cogent backbone Hop (be3150.rcr71.buf03.atlas.cogentco.com) from a live Trace to example.com from Buffalo, which IPmap calls anycast: its hostname places it in Buffalo, since only the Destination can be anycast (#49). For origin-doubtful (#54), recorded from the live IPmap on 2026-12-14, keeping only the fields Voyager reads: the GTT Hops 207.162.198.189 and 213.200.113.46 and the Destination 104.20.23.154 anycast, so the GTT Hops are placed by their hostnames (#49); 173.205.47.11, 141.101.73.110 and 141.101.73.157 in Chicago, with latency evidence.",
   "response": {
     "status": 200,
     "body": {
@@ -81,6 +81,45 @@
           "score": 40,
           "geofeed": null,
           "alternatives": []
+        },
+        "173.205.47.11": {
+          "cityName": "Chicago",
+          "countryCodeAlpha2": "US",
+          "latitude": 41.85003,
+          "longitude": -87.65005,
+          "contributions": {
+            "latency": {
+              "radius": {
+                "maxDistanceMetres": 30978
+              }
+            }
+          }
+        },
+        "141.101.73.110": {
+          "cityName": "Chicago",
+          "countryCodeAlpha2": "US",
+          "latitude": 41.85003,
+          "longitude": -87.65005,
+          "contributions": {
+            "latency": {
+              "radius": {
+                "maxDistanceMetres": 23883
+              }
+            }
+          }
+        },
+        "141.101.73.157": {
+          "cityName": "Chicago",
+          "countryCodeAlpha2": "US",
+          "latitude": 41.85003,
+          "longitude": -87.65005,
+          "contributions": {
+            "latency": {
+              "radius": {
+                "maxDistanceMetres": 95434
+              }
+            }
+          }
         }
       },
       "metadata": {
@@ -328,6 +367,48 @@
                 "empty": false,
                 "metadata": {},
                 "scoreFactor": 2
+              }
+            },
+            "207.162.198.189": {
+              "latency": {
+                "metadata": {
+                  "anycast": true
+                }
+              }
+            },
+            "213.200.113.46": {
+              "latency": {
+                "metadata": {
+                  "anycast": true
+                }
+              }
+            },
+            "173.205.47.11": {
+              "latency": {
+                "metadata": {
+                  "anycast": false
+                }
+              }
+            },
+            "141.101.73.110": {
+              "latency": {
+                "metadata": {
+                  "anycast": false
+                }
+              }
+            },
+            "141.101.73.157": {
+              "latency": {
+                "metadata": {
+                  "anycast": false
+                }
+              }
+            },
+            "104.20.23.154": {
+              "latency": {
+                "metadata": {
+                  "anycast": true
+                }
               }
             }
           }

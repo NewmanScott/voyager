@@ -46,6 +46,12 @@ const EnvSchema = z.object({
   // `fake` plays back recorded fixtures, for tests and offline work; it is never a fallback
   // (ADR-0002). `local` is not built (ADR-0002), so it is refused here.
   TRACE_SOURCE: TraceSourceKind.exclude(['local']).default('globalping'),
+  // Which recording (packages/contracts/fixtures/recordings/<name>.json) the fake plays back. A
+  // plain name only, so it can never point outside that folder.
+  FAKE_RECORDING: z
+    .string()
+    .regex(/^[a-z0-9-]+$/, { error: 'must be a recording name such as reachable' })
+    .default('reachable'),
   GLOBALPING_API_URL: apiUrl.default('https://api.globalping.io/v1'),
   // Optional secret: without it Globalping is called unauthenticated, with lower limits. Empty
   // (as in .env.example) means unset.
@@ -89,6 +95,8 @@ const ConfigSchema = EnvSchema.transform((env) => ({
   apiHostname: env.API_HOSTNAME ?? env.RENDER_EXTERNAL_HOSTNAME ?? null,
   /** Which Trace Source discovers every Route (ADR-0002). */
   traceSource: env.TRACE_SOURCE,
+  /** The recording `TRACE_SOURCE=fake` plays back. */
+  fakeRecording: env.FAKE_RECORDING,
   /** How `GlobalpingTraceSource` reaches Globalping and where it measures from by default. */
   globalping: {
     apiUrl: env.GLOBALPING_API_URL,
