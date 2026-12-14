@@ -186,7 +186,7 @@ interface Warning { code: WarningCode; message: string; at: string }
 | `PROBE_LOCATION_FALLBACK` | No Probe was found in the Viewer's country; `DEFAULT_PROBE_LOCATION` was used instead. |
 | `MULTIPLE_DESTINATIONS` | DNS returned several usable IPv4 addresses; only one was traced. |
 | `HOST_OVERRIDE_UNSUPPORTED` | The HTTP Check had to let the Probe resolve the hostname itself, so it may have hit a different IP. |
-| `TRACE_TRUNCATED` | The Trace stopped at the timeout or at `MAX_HOPS` before finishing. |
+| `TRACE_TRUNCATED` | The Trace stopped at the timeout, at `MAX_HOPS`, or because the Trace Source failed after the first Hop, before finishing. |
 
 ## 5. Failure codes
 
@@ -218,7 +218,7 @@ interface Warning { code: WarningCode; message: string; at: string }
 | `DNS_FAILURE` | The resolver errored or timed out |
 | `NO_IPV4` | Only AAAA records (IPv6 is out of MVP scope) |
 | `BLOCKED_DESTINATION` | Every resolved IPv4 address is blocked |
-| `TRACE_SOURCE_UNAVAILABLE` | Globalping error, quota reached, or no Probe available |
+| `TRACE_SOURCE_UNAVAILABLE` | Globalping error, quota reached, or no Probe available, before any Hop arrived (after one, the Trace is `ready` with `TRACE_TRUNCATED`) |
 | `TRACE_TIMEOUT` | No Hop arrived before `TRACE_TIMEOUT_MS` |
 | `INTERNAL` | Unexpected error; no details exposed |
 

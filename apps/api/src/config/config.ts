@@ -15,6 +15,12 @@ const hostname = z
     error: 'must be a bare hostname such as voyager-api.onrender.com',
   });
 
+/** An http(s) URL, without a trailing slash so paths can be appended. */
+const apiUrl = z
+  .string()
+  .refine((value) => parseHttpUrl(value) !== undefined, { error: 'must be an http(s) URL such as https://api.globalping.io/v1' })
+  .transform((value) => value.replace(/\/+$/, ''));
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -39,6 +45,20 @@ const EnvSchema = z.object({
   // `fake` plays back recorded fixtures, for tests and offline work; it is never a fallback
   // (ADR-0002). `local` is not built (ADR-0002), so it is refused here.
   TRACE_SOURCE: TraceSourceKind.exclude(['local']).default('globalping'),
+  GLOBALPING_API_URL: apiUrl.default('https://api.globalping.io/v1'),
+  // Optional secret: without it Globalping is called unauthenticated, with lower limits. Empty
+  // (as in .env.example) means unset.
+  GLOBALPING_TOKEN: z
+    .string()
+    .optional()
+    .transform((value) => (value === undefined || value.trim() === '' ? null : value.trim())),
+  // A Globalping `magic` location. Terms join with `+`: a comma matches no Probe (spike 0001).
+  DEFAULT_PROBE_LOCATION: z
+    .string()
+    .trim()
+    .min(1)
+    .refine((value) => !value.includes(','), { error: 'join terms with + (e.g. Virginia+US); a comma matches no Probe' })
+    .default('Virginia+US'),
 }).refine((env) => !(env.NODE_ENV === 'production' && env.TRACE_SOURCE === 'fake'), {
   // A played-back Route shown as a real one would misrepresent it (ADR-0002).
   path: ['TRACE_SOURCE'],
@@ -61,6 +81,13 @@ const ConfigSchema = EnvSchema.transform((env) => ({
   apiHostname: env.API_HOSTNAME ?? env.RENDER_EXTERNAL_HOSTNAME ?? null,
   /** Which Trace Source discovers every Route (ADR-0002). */
   traceSource: env.TRACE_SOURCE,
+  /** How `GlobalpingTraceSource` reaches Globalping and where it measures from by default. */
+  globalping: {
+    apiUrl: env.GLOBALPING_API_URL,
+    /** A secret: never logged. */
+    token: env.GLOBALPING_TOKEN,
+    defaultProbeLocation: env.DEFAULT_PROBE_LOCATION,
+  },
 }));
 
 export type Config = z.output<typeof ConfigSchema>;
