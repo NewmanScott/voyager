@@ -101,18 +101,22 @@ function newTrace(id: string, target: Target, createdAt: string): Trace {
 /** Records `next` as the Trace's snapshot and appends `event` to its log. */
 type RecordEvent = (next: Trace, event: TraceEvent) => void;
 
-/** `promise`'s value, or `null` once `signal` aborts first. */
+/**
+ * `promise`'s value, or `null` if `signal` aborts before it settles. A value it already has wins,
+ * even over a signal that has already aborted; a rejection is passed on to the caller.
+ */
 function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | null> {
-  if (signal.aborted) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    const onAbort = () => {
+  let onAbort = () => {};
+  const aborted = new Promise<null>((resolve) => {
+    onAbort = () => {
       resolve(null);
     };
-    signal.addEventListener('abort', onAbort, { once: true });
-    void promise.then((value) => {
-      signal.removeEventListener('abort', onAbort);
-      resolve(value);
-    });
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  });
+  // `promise` comes first, so when both have settled already it wins the race.
+  return Promise.race([promise, aborted]).finally(() => {
+    signal.removeEventListener('abort', onAbort);
   });
 }
 
