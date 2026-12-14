@@ -235,7 +235,7 @@ export class Traces {
         log.info('Trace stopped by shutdown');
       } else if (error instanceof TraceSourceUnavailable) {
         log.warn({ err: error, source: trace.source }, 'Trace Source unavailable');
-        this.fail(trace, 'TRACE_SOURCE_UNAVAILABLE', record, log);
+        this.fail(trace, error.code, record, log);
       } else {
         // A bug, not a resolver answer (dns turns those into codes): logged, never exposed.
         log.error({ err: error }, 'Trace crashed');
@@ -262,7 +262,8 @@ export class Traces {
     log: FastifyBaseLogger,
   ): Promise<TraceSummary> {
     const { traceSource } = this.options;
-    const tracingAt = this.options.now().toISOString();
+    const tracingStarted = this.options.now();
+    const tracingAt = tracingStarted.toISOString();
     record({ ...current(), phase: 'tracing', source: traceSource.kind }, { event: 'phase', data: { phase: 'tracing', at: tracingAt } });
 
     const { target } = current();
@@ -299,7 +300,8 @@ export class Traces {
     }
 
     const summary = summarise(current().hops, destinationIp);
-    log.info({ phase: 'tracing', source: traceSource.kind, hops: summary.hopCount.total, truncated }, 'Route traced');
+    const durationMs = this.options.now().getTime() - tracingStarted.getTime();
+    log.info({ phase: 'tracing', durationMs, source: traceSource.kind, hops: summary.hopCount.total, truncated }, 'Route traced');
     const warnings: [WarningCode, string][] = [];
     if (truncated) {
       warnings.push(['TRACE_TRUNCATED', `The Trace stopped after ${this.options.traceTimeoutMs / 1000} s, before the Route was complete.`]);

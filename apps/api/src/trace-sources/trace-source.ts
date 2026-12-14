@@ -1,4 +1,4 @@
-import type { Hop, HttpCheck, Origin, RawHop, TraceSourceKind } from '@voyager/contracts';
+import type { FailureCode, Hop, HttpCheck, Origin, RawHop, TraceSourceKind } from '@voyager/contracts';
 import { classify, type AllowedIp } from '../ip-policy/ip-policy.js';
 
 /** What a Trace Source needs to measure one Trace (architecture.md §3.2). */
@@ -31,6 +31,7 @@ export interface TraceSource {
 /** The configured Trace Source can't measure this Trace: it fails with `TRACE_SOURCE_UNAVAILABLE`. */
 export class TraceSourceUnavailable extends Error {
   override readonly name = 'TraceSourceUnavailable';
+  readonly code: FailureCode = 'TRACE_SOURCE_UNAVAILABLE';
 }
 
 /**
