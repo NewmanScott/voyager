@@ -28,6 +28,9 @@ export default defineConfig({
         // Explicit, so a NODE_ENV=production in the shell can't make the API refuse the fake.
         NODE_ENV: 'test',
         TRACE_SOURCE: 'fake',
+        // MaxMind's test databases (made-up locations; apps/api/test-data/geolite2/README.md).
+        GEOLITE2_CITY_PATH: 'test-data/geolite2/GeoLite2-City-Test.mmdb',
+        GEOLITE2_ASN_PATH: 'test-data/geolite2/GeoLite2-ASN-Test.mmdb',
         LOG_LEVEL: 'warn',
       },
       reuseExistingServer: false,
