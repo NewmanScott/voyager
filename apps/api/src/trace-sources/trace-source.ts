@@ -1,8 +1,6 @@
 import type { Hop, HttpCheck, Origin, RawHop, TraceSourceKind } from '@voyager/contracts';
 import { classify, type AllowedIp } from '../ip-policy/ip-policy.js';
 
-export type { RawHop } from '@voyager/contracts';
-
 /** What a Trace Source needs to measure one Trace (architecture.md §3.2). */
 export interface TraceSourceRequest {
   /** Already approved by ip-policy. A Trace Source never resolves the hostname itself. */

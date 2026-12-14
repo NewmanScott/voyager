@@ -8,6 +8,11 @@
       "source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./recordings": {
+      "source": "./src/recordings.ts",
+      "types": "./dist/recordings.d.ts",
+      "default": "./dist/recordings.js"
     }
   },
   "files": ["dist"],

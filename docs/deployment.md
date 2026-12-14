@@ -47,8 +47,7 @@ Nothing environment-specific is in the code: the API checks its environment with
 | `TRACE_TTL_SECONDS` | optional | `600` | A finished Trace is kept this long, then answers `404`. The default is `600` (10 minutes) |
 | `RENDER_EXTERNAL_HOSTNAME` | Render | `voyager-api-6zan.onrender.com` | The API's public hostname, refused as a Target (security.md §3.7) |
 | `API_HOSTNAME` | optional | `api.example.com` | Overrides `RENDER_EXTERNAL_HOSTNAME`, e.g. for a custom domain. A bare hostname: no scheme, port or path |
-
-| `TRACE_SOURCE` | optional | `globalping` | The default. `fake` plays back a recorded Route instead (no network), for checking the flow before the Globalping source exists (#19). Until then, `globalping` fails every Trace with `TRACE_SOURCE_UNAVAILABLE` |
+| `TRACE_SOURCE` | `render.yaml` | `globalping` | The only value allowed in production: the API refuses to start with `fake` when `NODE_ENV=production` (ADR-0002). `fake` plays back a recorded Route with no network, for development and tests only. Until #19, `globalping` fails every Trace with `TRACE_SOURCE_UNAVAILABLE` |
 
 Later milestones add `GLOBALPING_API_URL`, `GLOBALPING_TOKEN` (secret), `DEFAULT_PROBE_LOCATION` (`Virginia+US`), the GeoLite2 paths, the HTTP Check timeout, rate limits and the `MAXMIND_LICENSE_KEY` build secret, as listed in [architecture.md §5](./spec/architecture.md#environment-variables). None is needed yet.
 

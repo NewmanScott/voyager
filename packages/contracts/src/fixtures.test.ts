@@ -1,8 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { RECORDINGS_DIR as RECORDINGS } from './recordings.js';
 import { TraceRecording } from './trace-recording.js';
-
-const RECORDINGS = new URL('../fixtures/recordings/', import.meta.url);
 
 describe('the shared fixtures (testing.md §3)', () => {
   const files = readdirSync(RECORDINGS).filter((name) => name.endsWith('.json'));

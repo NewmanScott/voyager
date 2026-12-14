@@ -1,4 +1,4 @@
-import { parseHttpUrl } from '@voyager/contracts';
+import { parseHttpUrl, TraceSourceKind } from '@voyager/contracts';
 import { z } from 'zod';
 
 const exactOrigin = z
@@ -36,8 +36,13 @@ const EnvSchema = z.object({
   TRACE_TTL_SECONDS: z.coerce.number().int().positive().default(600),
   API_HOSTNAME: hostname.optional(),
   RENDER_EXTERNAL_HOSTNAME: hostname.optional(),
-  // `fake` plays back recorded fixtures, for offline work; it is never a fallback (ADR-0002).
-  TRACE_SOURCE: z.enum(['globalping', 'fake']).default('globalping'),
+  // `fake` plays back recorded fixtures, for tests and offline work; it is never a fallback
+  // (ADR-0002). `local` is not built (ADR-0002), so it is refused here.
+  TRACE_SOURCE: TraceSourceKind.exclude(['local']).default('globalping'),
+}).refine((env) => !(env.NODE_ENV === 'production' && env.TRACE_SOURCE === 'fake'), {
+  // A played-back Route shown as a real one would misrepresent it (ADR-0002).
+  path: ['TRACE_SOURCE'],
+  error: 'fake is for development and tests only, never production',
 });
 
 const ConfigSchema = EnvSchema.transform((env) => ({
