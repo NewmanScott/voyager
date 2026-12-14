@@ -54,7 +54,7 @@ render.yaml            Render Blueprint for both services
 | `enrichment/` | GeoLite2 lookup, the plausibility check, placement decisions | — |
 | `store/` | In-memory Trace map with TTL expiry and a subscriber list per Trace | — |
 | `limits/` | Per-IP and app-wide rate limits and concurrency slots | — |
-| `viewer/` | Viewer Location from the request IP | `enrichment` |
+| `viewer/` | The Viewer's country (for the Probe) and Viewer Location, from the request IP | `enrichment` |
 | `config/` | Loads and checks environment variables with Zod at startup (fails fast) | — |
 
 The composition root (`apps/api/src/compose.ts`) is the only place allowed to import every module, to wire them.
@@ -76,16 +76,19 @@ interface TraceSource {
 }
 
 interface TraceRun {
-  origin: Promise<Origin>;
+  origin: Promise<{ origin: Origin; warnings: SourceWarning[] }>; // e.g. PROBE_LOCATION_FALLBACK
   hops: AsyncIterable<RawHop>;            // in TTL order; may arrive all at once
-  httpCheck: Promise<RawHttpCheck>;       // settles independently of hops
+  httpCheck: Promise<HttpCheck | null>;   // settles independently of hops; null if none is run
 }
 ```
 
 - **`GlobalpingTraceSource`:**
-  - Creates two measurements on the same Probe: `mtr` against `destinationIp`, then `http` against `destinationIp` with `request.host = hostname`. The second uses Globalping's `locations: <first measurement id>` to reuse the same Probe.
-  - Polls each measurement no faster than every 500 ms, using ETag.
-  - Asks for a Probe in `viewerCountry`, then falls back to `DEFAULT_PROBE_LOCATION` with the Warning `PROBE_LOCATION_FALLBACK`.
+  - Creates two measurements on the same Probe: `mtr` against `destinationIp`, then `http` against `destinationIp` with `request.host = hostname`. The second uses Globalping's `locations: <first measurement id>` to reuse the same Probe. (#19 runs the `mtr` only; `httpCheck` is `null` until #20.)
+  - Polls each measurement waiting 500 ms after each response, sending the last `ETag` as `If-None-Match`. The Trace's `AbortSignal` cancels the requests and the wait.
+  - Asks for a Probe in `viewerCountry` (`locations: [{ country }]`). If the country is unknown or Globalping answers `422 no_probes_found`, it asks for `DEFAULT_PROBE_LOCATION` (`[{ magic }]`) and raises `PROBE_LOCATION_FALLBACK`.
+  - The Origin comes from the first poll's Probe (city, country, ASN, network, city coordinates; no accuracy radius). The Hops arrive all at once when the measurement finishes; RTTs are computed from the individual replies.
+  - Globalping reports one address per TTL (its Probe keeps the last responder when several answer), so a Hop never lists other responders. The `_gateway` name mtr gives the first Hop is not reverse DNS and is dropped.
+  - A Globalping error, a `429` (rate limit or quota), no Probe at `DEFAULT_PROBE_LOCATION`, an unreachable API or an unexpected response make the run unavailable (`TRACE_SOURCE_UNAVAILABLE`). A Probe whose `mtr` ends `failed` or `offline` still yields the Hops it found first.
 - **`LocalTraceSource`** (switched on only if the spike passes; **it failed**, see [spike 0001](../spikes/0001-render-network-feasibility.md), so this source is not built in the MVP):
   - Runs `traceroute -U -n -q 3 -m 30 -w 2 <ip>` with `execFile` (never a shell), with the IP as the only variable argument. It parses each line as it streams in.
   - Runs the HTTP Check with the pinned HTTP client ([security.md](./security.md) §5).
@@ -101,8 +104,9 @@ POST /traces
  ├─ target.parse(url)                → 400 problem if invalid
  ├─ store.create(trace{phase:resolving}) → 202 {traceId}
  └─ async runTrace(trace):
+     (POST)     viewer country ← lookup(request.ip via TRUST_PROXY_HOPS); null until GeoLite2 (#21)
      resolving  dns.resolve(hostname) → pick the first A record that ip-policy allows
-     tracing    source.start(...)     → emit origin, emit hop* as they arrive (raw, unenriched)
+     tracing    source.start(...)     → emit origin (+ its warnings), emit hop* as they arrive (raw, unenriched)
                                          httpCheck runs at the same time
                                          once the Route ends: emit warning* (TRACE_TRUNCATED,
                                          DESTINATION_NOT_REACHED), not only at ready (#18)
@@ -115,6 +119,7 @@ POST /traces
 
 - An `AbortController` per Trace enforces `TRACE_TIMEOUT_MS` (60 s) and `DELETE` cancellation.
 - If the timeout fires after at least one Hop has arrived, the Trace moves on to `enriching` with `DESTINATION_NOT_REACHED`. If it fires before any Hop, the Trace fails with `TRACE_TIMEOUT`.
+- The same holds when the Trace Source fails (`TRACE_SOURCE_UNAVAILABLE`) after at least one Hop: the Trace is `ready` with the Hops so far, `TRACE_TRUNCATED` and `DESTINATION_NOT_REACHED`, because `failed` is only for when there is nothing honest to show (PRD principle 4). Before any Hop, it fails with `TRACE_SOURCE_UNAVAILABLE`.
 
 ### 3.4 Enrichment and placement
 
@@ -174,8 +179,8 @@ src/app/
 | `CORS_ALLOWED_ORIGINS` | `https://voyager-web.onrender.com` | Comma-separated exact origins |
 | `TRUST_PROXY_HOPS` | `3` | How many proxy hops to trust when reading `X-Forwarded-For`: Render's sidecar, Render internal, Cloudflare edge ([spike 0001](../spikes/0001-render-network-feasibility.md)) |
 | `TRACE_SOURCE` | `globalping` | `globalping` (default) or `fake` (development and tests only: refused when `NODE_ENV=production`). `local` is not built (spike 0001) |
-| `GLOBALPING_API_URL` | `https://api.globalping.io/v1` | |
-| `GLOBALPING_TOKEN` | *(secret)* | |
+| `GLOBALPING_API_URL` | `https://api.globalping.io/v1` | Optional; this is the default |
+| `GLOBALPING_TOKEN` | *(secret)* | Optional. Without it (or empty), Globalping is called unauthenticated, with lower limits. Never logged |
 | `DEFAULT_PROBE_LOCATION` | `Virginia+US` | Globalping `magic` location (terms join with `+`; a comma matches no Probe) |
 | `GEOLITE2_CITY_PATH` / `GEOLITE2_ASN_PATH` | `/data/GeoLite2-City.mmdb` | |
 | `TRACE_TIMEOUT_MS` | `60000` | |

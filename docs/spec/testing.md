@@ -8,17 +8,17 @@
 |---|---|---|---|
 | Unit | Vitest | Pure modules on both sides | Yes |
 | API integration | Vitest + Fastify `inject` | Routes, the Trace lifecycle and SSE, using a `FakeTraceSource` | Yes |
-| Adapter contract | Vitest + recorded fixtures | `GlobalpingTraceSource` against recorded Globalping responses (with `undici` MockAgent) | Yes |
+| Adapter contract | Vitest + recorded fixtures | `GlobalpingTraceSource` against recorded Globalping responses (an injected `fetch` replays them; no new dependency) | Yes |
 | Component | Vitest + Angular Testing Library | Panels, forms, `TraceStore`, the globe adapter's inputs and events (globe.gl mocked) | Yes |
 | End-to-end | Playwright | The main flow against the API with `TRACE_SOURCE=fake`, which plays back the recorded fixtures over real SSE (`npm run e2e`, its own CI job) | Yes |
-| Live smoke test | Node script | One real Trace through the deployed API (example.com) | Manual / after deploy, never blocks a merge |
+| Live smoke test | Node script | One real Trace through the deployed API (example.com); `npm run smoke:globalping` runs one real `mtr` through `GlobalpingTraceSource` and can re-record the fixtures | Manual / after deploy, never blocks a merge |
 
 ## 2. Must-have unit coverage
 
 - **`ip-policy`:** every blocked range at its edges (first and last address, one outside), IPv4-mapped IPv6, and malformed input (blocked).
 - **`target`:** every URL rule, the punycode case, adding a scheme to a bare host, and rejected suffixes.
 - **`dns` selection:** mixed allowed and blocked records, AAAA only, CNAME chains, a timeout.
-- **Parsers:** Globalping `mtr` result → `RawHop[]`, including `*` hops, several IPs at one TTL (load balancing: the first responder is kept and the others listed), and hops redacted as internal. Local `traceroute` lines, if that source is built.
+- **Parsers:** Globalping `mtr` result → `RawHop[]`, including `*` hops and hops redacted as internal. Globalping reports one address per TTL (its Probe keeps the last responder under load balancing), so there are no other responders to list. Local `traceroute` lines, if that source is built.
 - **Enrichment:** placement decisions for each reason, and the plausibility check (a boundary just inside and just outside the allowed distance, and an Origin without a point).
 - **Phase state machine:** every allowed transition, illegal transitions throw, timeout before and after the first Hop, cancellation.
 - **Limits:** windows, concurrency release on every terminal path (including errors and aborts), and `Retry-After` values.
@@ -27,8 +27,8 @@
 
 ## 3. Fixtures
 
-- `packages/contracts/fixtures/` holds recorded Globalping runs (they are public) for several cases: a reachable destination, one that's not reached, mostly silent hops, a destination behind a CDN, and no Probe available.
-- `fixtures/recordings/` holds Routes in the shared Hop model (`TraceRecording`), as the `FakeTraceSource` plays them back. For now they are hand-written, not captured: Destinations use documentation IPs (RFC 5737) or example.com's, hostnames end in `.example`, and the transit Hops are illustrative public and private addresses. The raw Globalping responses the adapter tests parse arrive with the Globalping source (#19).
+- `packages/contracts/fixtures/globalping/` holds recorded Globalping runs (they are public), recorded by hand with `npm run smoke:globalping -- <ip> --record <name>`: each file is the request and response bodies and ETags of one run, never headers or the token. Cases: `reachable` (default location), `viewer-country` (a Probe in the Viewer's country), `no-probe-in-country` (`422 no_probes_found`, then the default location) and `not-reached` (mostly Silent Hops). Quota, server errors and failed `mtr` results are built in the tests from these bodies.
+- `fixtures/recordings/` holds Routes in the shared Hop model (`TraceRecording`), as the `FakeTraceSource` plays them back. For now they are hand-written, not captured: Destinations use documentation IPs (RFC 5737) or example.com's, hostnames end in `.example`, and the transit Hops are illustrative public and private addresses. The raw Globalping responses the adapter tests parse are in `fixtures/globalping/` (above).
 - The same fixtures feed the API integration and adapter tests, the Playwright run (through the `FakeTraceSource`), and offline development of the frontend.
 - The fixtures are checked against the contracts schemas in a test, so a schema change that breaks a fixture fails CI.
 
