@@ -56,7 +56,16 @@
     </section>
   }
 
+  @if (trace.summary(); as summary) {
+    <app-trace-summary [summary]="summary" />
+  }
+
   @if (trace.dns(); as dns) {
     <app-dns-panel [dns]="dns" />
+  }
+
+  <!-- FR-6: Hops appear as they are discovered, during tracing. -->
+  @if (trace.hops().length > 0) {
+    <app-hop-list [hops]="trace.hops()" />
   }
 </main>

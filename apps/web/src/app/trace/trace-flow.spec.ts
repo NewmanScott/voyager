@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { render, screen, within } from '@testing-library/angular';
-import type { DnsResult, Trace } from '@voyager/contracts';
+import type { DnsResult, Hop, Trace, TraceSummary } from '@voyager/contracts';
 import { App } from '../app';
 import { EVENT_SOURCE_FACTORY, type EventSourceLike } from '../core/trace-stream';
 import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
@@ -341,5 +341,117 @@ describe('Checking a Target in the browser before sending it (FR-2)', () => {
     typeUrl('http://1.1.1.1');
 
     expect(view.http.expectOne(`${API}/api/v1/traces`).request.body).toEqual({ url: 'http://1.1.1.1/' });
+  });
+});
+
+const RTT = (avgMs: number) => ({ minMs: avgMs - 0.2, avgMs, maxMs: avgMs + 0.3, samples: 3 });
+const NO_NETWORK = { asn: null, organisation: null };
+const NO_LOCATION = { city: null, country: null, point: null, accuracyRadiusKm: null };
+const HOPS: Hop[] = [
+  { index: 1, kind: 'internal', enriched: false, rtt: RTT(0.5) },
+  {
+    index: 2, kind: 'responding', enriched: false, ip: '52.93.28.155', hostname: null, rtt: RTT(2.1),
+    lossPercent: 0, network: NO_NETWORK, location: NO_LOCATION, placement: { placed: false, reason: 'pending' },
+  },
+  { index: 3, kind: 'silent', enriched: false, lossPercent: 100 },
+  {
+    index: 4, kind: 'responding', enriched: false, ip: '93.184.215.14', hostname: 'edge.example.net', rtt: RTT(3.6),
+    lossPercent: 33.3, network: NO_NETWORK, location: NO_LOCATION, placement: { placed: false, reason: 'pending' },
+  },
+];
+
+/** The text of each cell, row by row, in the hop list. */
+function hopRows(): string[][] {
+  const list = screen.getByRole('region', { name: 'Hops' });
+  return within(list)
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent.trim()));
+}
+
+describe('The hop list (FR-6, FR-11, FR-12)', () => {
+  it('lists each Hop as it arrives during tracing, in TTL order', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'tracing', at: AT });
+    send(view, stream, 'hop', HOPS[2]);
+    send(view, stream, 'hop', HOPS[0]);
+
+    expect(hopRows().map((cells) => cells[0])).toEqual(['1', '3']);
+    send(view, stream, 'hop', HOPS[1]);
+    expect(hopRows().map((cells) => cells[0])).toEqual(['1', '2', '3']);
+  });
+
+  it('shows Responding Hops with IP, hostname, RTT and loss; Silent as "No response"; Internal as "Internal hop" with latency only', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'tracing', at: AT });
+    for (const hop of HOPS) send(view, stream, 'hop', hop);
+
+    expect(hopRows()).toEqual([
+      ['1', 'Internal hop', '—', '0.5 ms', '—'],
+      ['2', '52.93.28.155', '—', '2.1 ms', '0 %'],
+      ['3', 'No response', '—', '—', '100 %'],
+      ['4', '93.184.215.14', 'edge.example.net', '3.6 ms', '33.3 %'],
+    ]);
+  });
+
+  it('replaces a Hop sent again with the same index', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'hop', HOPS[1]);
+    send(view, stream, 'hop', { ...HOPS[1], enriched: true, hostname: 'renamed.example.net' });
+
+    expect(hopRows()).toEqual([['2', '52.93.28.155', 'renamed.example.net', '2.1 ms', '0 %']]);
+  });
+
+  it('keeps the Route of the completed Trace', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'ready', at: AT });
+    send(view, stream, 'completed', readyTrace({ hops: HOPS }));
+
+    expect(hopRows().map((cells) => cells[1])).toEqual(['Internal hop', '52.93.28.155', 'No response', '93.184.215.14']);
+  });
+});
+
+describe('The Trace summary (FR-10)', () => {
+  const SUMMARY: TraceSummary = {
+    hopCount: { total: 4, responding: 2, silent: 1, internal: 1, placed: 0 },
+    destinationReached: true,
+    totalRttMs: 3.6,
+  };
+
+  it('shows the Hop counts, that the Destination was reached, and the total RTT to destination', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'ready', at: AT });
+    send(view, stream, 'completed', readyTrace({ hops: HOPS, summary: SUMMARY }));
+
+    const summary = screen.getByRole('region', { name: 'Summary' });
+    expect(within(summary).getByText('4 Hops: 2 responding, 1 silent, 1 internal')).toBeTruthy();
+    expect(within(summary).getByText('Destination reached')).toBeTruthy();
+    expect(within(summary).getByText('Total RTT to destination: 3.6 ms')).toBeTruthy();
+  });
+
+  it('does not label the total RTT "to destination" when the Destination was not reached', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'ready', at: AT });
+    send(view, stream, 'completed', readyTrace({ hops: HOPS, summary: { ...SUMMARY, destinationReached: false } }));
+
+    const summary = screen.getByRole('region', { name: 'Summary' });
+    expect(within(summary).getByText('Destination not reached')).toBeTruthy();
+    expect(within(summary).getByText('Total RTT at the last responding Hop: 3.6 ms')).toBeTruthy();
+    expect(summary.textContent).not.toContain('to destination');
+  });
+
+  it('is not shown before the Trace is ready', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'tracing', at: AT });
+    send(view, stream, 'hop', HOPS[0]);
+
+    expect(screen.queryByRole('region', { name: 'Summary' })).toBeNull();
   });
 });

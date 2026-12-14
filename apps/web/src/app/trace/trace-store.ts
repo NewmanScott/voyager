@@ -8,9 +8,11 @@ import {
   TRACES_ROUTE,
   checkTargetUrl,
   type DnsResult,
+  type Hop,
   type Phase,
   type ProblemCode,
   type TraceEvent,
+  type TraceSummary,
   type Warning,
 } from '@voyager/contracts';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
@@ -36,6 +38,11 @@ export interface DestinationView {
   foundBy: 'dns' | 'ipLiteral';
 }
 
+/** `hops` with `hop` added in TTL order, replacing a Hop with the same index (an enriched update). */
+function withHop(hops: readonly Hop[], hop: Hop): readonly Hop[] {
+  return [...hops.filter((known) => known.index !== hop.index), hop].sort((a, b) => a.index - b.index);
+}
+
 const RUNNING: readonly ClientPhase[] = ['submitting', 'resolving', 'tracing', 'enriching'];
 
 /** The current Trace as signals. The only part of the app that talks to the Trace endpoints. */
@@ -52,11 +59,17 @@ export class TraceStore {
   /** The IPv4-literal Target of the followed Trace: its Destination, as no `dns` event will come. */
   private readonly literalDestinationSignal = signal<string | null>(null);
   private readonly warningsSignal = signal<readonly Warning[]>([]);
+  /** The Route so far, in TTL order. */
+  private readonly hopsSignal = signal<readonly Hop[]>([]);
+  private readonly summarySignal = signal<TraceSummary | null>(null);
   private readonly failureSignal = signal<FailureExplanation | null>(null);
 
   readonly phase = this.phaseSignal.asReadonly();
   readonly dns = this.dnsSignal.asReadonly();
   readonly warnings = this.warningsSignal.asReadonly();
+  readonly hops = this.hopsSignal.asReadonly();
+  /** Set once the Trace is `ready`. */
+  readonly summary = this.summarySignal.asReadonly();
   readonly failure = this.failureSignal.asReadonly();
   readonly destination = computed((): DestinationView | null => {
     const dns = this.dnsSignal();
@@ -88,6 +101,8 @@ export class TraceStore {
     this.dnsSignal.set(null);
     this.literalDestinationSignal.set(null);
     this.warningsSignal.set([]);
+    this.hopsSignal.set([]);
+    this.summarySignal.set(null);
     this.failureSignal.set(null);
 
     const checked = checkTargetUrl(url, { apiHostname: this.apiHostname });
@@ -142,11 +157,20 @@ export class TraceStore {
       case 'warning':
         this.warningsSignal.update((warnings) => [...warnings, event.data]);
         return;
+      case 'hop':
+        this.hopsSignal.update((hops) => withHop(hops, event.data));
+        return;
+      case 'origin':
+      case 'httpCheck':
+        // Shown by later panels (#19, #20).
+        return;
       case 'completed':
         this.stopListening();
         this.phaseSignal.set(event.data.phase);
         this.dnsSignal.set(event.data.dns);
         this.warningsSignal.set(event.data.warnings);
+        this.hopsSignal.set(event.data.hops);
+        this.summarySignal.set(event.data.summary);
         return;
       case 'failed':
         this.fail({ ...FAILURE_EXPLANATIONS[event.data.code], detail: event.data.message });
