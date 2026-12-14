@@ -96,7 +96,7 @@ In the default Globalping configuration, the API makes no HTTP request to Target
 - 5xx responses carry only `code: INTERNAL` and a request ID. Stack traces are logged, never returned.
 - `/health` returns only the status and the git SHA.
 - Headers: `@fastify/helmet` defaults. CORS allows only the exact origins in `CORS_ALLOWED_ORIGINS`, with methods `GET, POST, DELETE` and no credentials.
-- Secrets (`GLOBALPING_TOKEN`, `MAXMIND_LICENSE_KEY`, the deploy hook) are kept only in Render and GitHub secrets. The license key is a Docker build secret and is never stored in an image layer.
+- Secrets (`GLOBALPING_TOKEN`, the MaxMind account in the `GeoIP.conf` secret file, the deploy hook `RENDER_DEPLOY_HOOK_URL`) are kept only in Render and GitHub secrets. `GeoIP.conf` is a Render secret file mounted as a Docker build secret into the one `RUN` that downloads GeoLite2, so it is never stored in an image layer or passed as a build arg; `.dockerignore` keeps any local copy out of the build context.
 
 ## 9. Privacy and logging
 
