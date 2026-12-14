@@ -116,7 +116,7 @@ export class TraceStore {
         this.warningsSignal.set(event.data.warnings);
         return;
       case 'failed':
-        this.fail(FAILURE_EXPLANATIONS[event.data.code]);
+        this.fail({ ...FAILURE_EXPLANATIONS[event.data.code], detail: event.data.message });
         return;
     }
   }

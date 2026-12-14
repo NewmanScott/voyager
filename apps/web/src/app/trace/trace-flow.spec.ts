@@ -209,7 +209,7 @@ describe('A failed Trace (FR-8)', () => {
     ['NO_IPV4', /only IPv6/i, 'Try another URL'],
     ['BLOCKED_DESTINATION', /private or reserved/i, 'Try another URL'],
     ['INTERNAL', /went wrong on the measurement server/i, 'Try again'],
-  ])('explains %s and offers an action', async (code, explanation, action) => {
+  ])('explains %s, adds the server message as detail, and offers an action', async (code, explanation, action) => {
     const view = await renderApp();
     const stream = await submit(view);
     send(view, stream, 'phase', { phase: 'failed', at: AT });
@@ -218,6 +218,7 @@ describe('A failed Trace (FR-8)', () => {
     expect(phaseAnnouncement().textContent).toContain('Failed');
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toMatch(explanation);
+    expect(within(alert).getByText('server message')).toBeTruthy();
     expect(within(alert).getByRole('button', { name: action })).toBeTruthy();
     expect(stream.closed).toBe(true);
   });
