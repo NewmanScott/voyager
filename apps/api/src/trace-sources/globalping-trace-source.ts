@@ -101,9 +101,8 @@ const toMs = (value: number) => Math.round(value * 1000) / 1000;
 
 /**
  * One mtr hop as the Hop at TTL `index`. The RTTs come from the individual replies: Globalping's
- * own `stats.avg` is rounded to 0.1 ms and can exceed `stats.max`. Globalping reports one address
- * per TTL (its Probe keeps the last responder when several answer, as under load balancing), so
- * there are no other responders to list.
+ * own `stats.avg` is rounded to 0.1 ms and can exceed `stats.max`. Globalping's mtr JSON has one
+ * address per TTL, so there are no other responders to list.
  */
 function toRawHop(hop: MtrHop, index: number): RawHop {
   const rtts = replyRtts(hop);

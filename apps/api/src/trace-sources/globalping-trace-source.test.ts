@@ -17,6 +17,7 @@ const REACHABLE = await loadGlobalpingExchanges('reachable');
 const VIEWER_COUNTRY = await loadGlobalpingExchanges('viewer-country');
 const NO_PROBE_IN_COUNTRY = await loadGlobalpingExchanges('no-probe-in-country');
 const NOT_REACHED = await loadGlobalpingExchanges('not-reached');
+const BEHIND_CDN = await loadGlobalpingExchanges('behind-cdn');
 
 /** The recorded run's requests, as the fake receives them with no token. */
 const recordedRequests = (exchanges: readonly GlobalpingExchange[]) =>
@@ -264,6 +265,18 @@ describe('GlobalpingTraceSource: parsing the recorded Route', () => {
     expect(hops).toHaveLength(17);
     expect(hops.filter((hop) => hop.kind === 'silent').map((hop) => hop.index)).toEqual([3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17]);
     expect(hops.at(-2)).toMatchObject({ index: 16, kind: 'responding', ip: '51.10.5.2' });
+  });
+
+  it('reaches a Destination on a CDN edge in four Hops', async () => {
+    const run = start(source(BEHIND_CDN.exchanges).traceSource, { destination: '146.75.29.57' });
+    const hops = await collect(run.hops);
+
+    expect(hops.map((hop) => (hop.kind === 'responding' ? [hop.ip, hop.hostname] : hop.kind))).toEqual([
+      ['140.91.196.154', null],
+      ['103.244.50.203', null],
+      ['103.244.50.202', null],
+      ['146.75.29.57', null],
+    ]);
   });
 
   it('yields the Hops a failed mtr found, then is unavailable', async () => {
