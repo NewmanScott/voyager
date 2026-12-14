@@ -458,7 +458,7 @@ export class Traces {
     if (checked.doubtful) {
       const statedCity = origin.location.city ?? origin.label;
       log.info({ phase: 'enriching', origin: origin.label, referenceCity: checked.city, radiusKm: Math.round(checked.radiusKm) }, 'Origin location doubtful');
-      const message = `The Probe's stated location (${statedCity}) doesn't match its route; Hops were checked against ${checked.city ?? 'the nearest Hop'} instead.`;
+      const message = `The Probe's stated location (${statedCity}) doesn't match its Route; Hops were checked against ${checked.city ?? 'the nearest Hop'} instead.`;
       this.warn(current, 'ORIGIN_LOCATION_DOUBTFUL', message, record);
     }
     return { point: checked.point, radiusKm: checked.radiusKm };

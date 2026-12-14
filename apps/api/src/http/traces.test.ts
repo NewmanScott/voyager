@@ -1273,7 +1273,7 @@ describe('enriching the Route (#21)', () => {
       ]);
       expect(snapshot.summary?.hopCount.placed).toBe(5);
       expect(snapshot.warnings.map((w) => [w.code, w.message])).toEqual([
-        ['ORIGIN_LOCATION_DOUBTFUL', "The Probe's stated location (Los Angeles) doesn't match its route; Hops were checked against Chicago instead."],
+        ['ORIGIN_LOCATION_DOUBTFUL', "The Probe's stated location (Los Angeles) doesn't match its Route; Hops were checked against Chicago instead."],
         ['ENRICHMENT_PARTIAL', '1 of 6 Responding Hops could not be placed on the globe: they have no credible city-level location.'],
       ]);
     });
