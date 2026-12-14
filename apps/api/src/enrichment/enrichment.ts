@@ -9,27 +9,28 @@ export type { IpmapAnswer } from './placement.js';
 
 type RespondingHop = Extract<Hop, { kind: 'responding' }>;
 
-/** IPmap with no usable answer: how an anycast answer for any Hop but the Destination's is read. */
-const NO_IPMAP_ANSWER: IpmapAnswer = { kind: 'none' };
+/** What enrichment needs to know about the whole Trace, the same for each of its Hops. */
+export interface TraceContext {
+  /** The Origin's point, or `null` when it has none: the latency vs location check is then skipped. */
+  origin: GeoPoint | null;
+  /**
+   * The Destination's IP. A plain string: `enrichment` imports no other module (architecture.md
+   * §3.1), so it cannot take `ip-policy`'s `AllowedIp`.
+   */
+  destinationIp: string;
+}
 
 /**
  * A Responding Hop with its GeoLite2 network, and its location and placement from the first source
- * whose city-level point its RTT allows from `origin`: RIPE IPmap, the city code in its hostname,
- * then GeoLite2 (architecture.md §3.4). Only the Destination can be anycast: the Destination Hop
- * (the one whose IP is `destinationIp`) is never placed when IPmap finds it anycast, while for any
- * other Hop that answer counts as no IPmap answer (#49). Silent and Internal Hops are never
- * enriched, so only a Responding Hop is accepted.
+ * whose city-level point its RTT allows from the Origin: RIPE IPmap, the city code in its hostname,
+ * then GeoLite2 (architecture.md §3.4). The Hop whose IP is the Destination's is the Destination Hop,
+ * the only one that can be anycast (#49). Silent and Internal Hops are never enriched, so only a
+ * Responding Hop is accepted.
  */
-export function enrichHop(
-  hop: RespondingHop,
-  geo: GeoDatabase,
-  ipmap: IpmapAnswer,
-  origin: GeoPoint | null,
-  destinationIp: string,
-): RespondingHop {
+export function enrichHop(hop: RespondingHop, geo: GeoDatabase, ipmap: IpmapAnswer, { origin, destinationIp }: TraceContext): RespondingHop {
   const { network, location: geolite } = geo.locate(hop.ip);
-  const answer = ipmap.kind === 'anycast' && hop.ip !== destinationIp ? NO_IPMAP_ANSWER : ipmap;
-  const { location, placement } = placeHop({ ipmap: answer, hostname: hostnameLocation(hop.hostname), geolite }, hop.rtt.minMs, origin);
+  const answers = { ipmap, hostname: hostnameLocation(hop.hostname), geolite };
+  const { location, placement } = placeHop(answers, { rttMinMs: hop.rtt.minMs, isDestinationHop: hop.ip === destinationIp }, origin);
   return { ...hop, enriched: true, network, location, placement };
 }
 
