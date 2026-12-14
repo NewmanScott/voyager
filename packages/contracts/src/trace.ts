@@ -40,6 +40,7 @@ export const WarningCode = z.enum([
   'HOST_OVERRIDE_UNSUPPORTED',
   'TRACE_TRUNCATED',
   'IPMAP_UNAVAILABLE',
+  'ORIGIN_LOCATION_DOUBTFUL',
 ]);
 export type WarningCode = z.infer<typeof WarningCode>;
 
