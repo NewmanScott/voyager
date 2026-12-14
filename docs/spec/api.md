@@ -88,7 +88,7 @@ interface Trace {
   createdAt: string;
   finishedAt: string | null;
   expiresAt: string | null;           // set once finished
-  source: 'globalping' | 'local' | null; // null until a Trace Source has run
+  source: 'globalping' | 'local' | 'fake' | null; // null until a Trace Source has run; fake plays back recordings
   dns: DnsResult | null;
   destination: Destination | null;
   origin: Origin | null;

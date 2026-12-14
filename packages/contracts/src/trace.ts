@@ -165,6 +165,10 @@ export const Target = z.object({
 });
 export type Target = z.infer<typeof Target>;
 
+/** Which Trace Source discovers a Route. `fake` plays back recorded fixtures, for offline work (ADR-0002). */
+export const TraceSourceKind = z.enum(['globalping', 'local', 'fake']);
+export type TraceSourceKind = z.infer<typeof TraceSourceKind>;
+
 /** A Trace snapshot (api.md §3). */
 export const Trace = z.object({
   id: z.uuid(),
@@ -174,8 +178,8 @@ export const Trace = z.object({
   finishedAt: Timestamp.nullable(),
   /** Set once the Trace has finished. */
   expiresAt: Timestamp.nullable(),
-  /** The Trace Source that discovered the Route; `null` until one has run. */
-  source: z.enum(['globalping', 'local']).nullable(),
+  /** The Trace Source that discovered the Route; `null` until one has run. `fake` plays back recordings. */
+  source: TraceSourceKind.nullable(),
   dns: DnsResult.nullable(),
   destination: Destination.nullable(),
   origin: Origin.nullable(),

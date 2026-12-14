@@ -63,7 +63,7 @@ The composition root (`apps/api/src/compose.ts`) is the only place allowed to im
 
 ```ts
 interface TraceSource {
-  readonly kind: 'globalping' | 'local';
+  readonly kind: 'globalping' | 'local' | 'fake';
   /** Picks an Origin and starts measuring. Must not resolve hostnames itself. */
   start(req: {
     destinationIp: string;      // already approved by ip-policy
@@ -90,6 +90,7 @@ interface TraceRun {
   - Runs `traceroute -U -n -q 3 -m 30 -w 2 <ip>` with `execFile` (never a shell), with the IP as the only variable argument. It parses each line as it streams in.
   - Runs the HTTP Check with the pinned HTTP client ([security.md](./security.md) §5).
   - Its Origin is the API server, located through GeoLite2 on its own public IP.
+- **`FakeTraceSource`** (`TRACE_SOURCE=fake`): plays back a recording from `packages/contracts/fixtures/recordings/` with no network access, for tests, offline work and the end-to-end test. The recorded Destination is swapped for the one being traced. Selected only by configuration.
 - Fallback across sources is forbidden ([ADR-0002](../adr/0002-globalping-default-trace-source-no-silent-fallback.md)).
 
 ### 3.3 Trace lifecycle
@@ -170,7 +171,7 @@ src/app/
 | `PORT` | `10000` | Set by Render |
 | `CORS_ALLOWED_ORIGINS` | `https://voyager-web.onrender.com` | Comma-separated exact origins |
 | `TRUST_PROXY_HOPS` | `3` | How many proxy hops to trust when reading `X-Forwarded-For`: Render's sidecar, Render internal, Cloudflare edge ([spike 0001](../spikes/0001-render-network-feasibility.md)) |
-| `TRACE_SOURCE` | `globalping` | `globalping` or `local` |
+| `TRACE_SOURCE` | `globalping` | `globalping` (default) or `fake`. `local` is not built (spike 0001) |
 | `GLOBALPING_API_URL` | `https://api.globalping.io/v1` | |
 | `GLOBALPING_TOKEN` | *(secret)* | |
 | `DEFAULT_PROBE_LOCATION` | `Virginia+US` | Globalping `magic` location (terms join with `+`; a comma matches no Probe) |

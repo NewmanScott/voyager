@@ -11,6 +11,7 @@ const validEnv = {
   TRACE_TIMEOUT_MS: '45000',
   TRACE_TTL_SECONDS: '300',
   RENDER_EXTERNAL_HOSTNAME: 'voyager-api-6zan.onrender.com',
+  TRACE_SOURCE: 'fake',
 };
 
 describe('loadConfig', () => {
@@ -25,6 +26,7 @@ describe('loadConfig', () => {
       traceTimeoutMs: 45000,
       traceTtlMs: 300_000,
       apiHostname: 'voyager-api-6zan.onrender.com',
+      traceSource: 'fake',
     });
   });
 
@@ -39,7 +41,12 @@ describe('loadConfig', () => {
       traceTimeoutMs: 60_000,
       traceTtlMs: 600_000,
       apiHostname: null,
+      traceSource: 'globalping',
     });
+  });
+
+  it('refuses a TRACE_SOURCE it does not know', () => {
+    expect(() => loadConfig({ ...validEnv, TRACE_SOURCE: 'local' })).toThrow(/TRACE_SOURCE/);
   });
 
   it("prefers API_HOSTNAME over RENDER_EXTERNAL_HOSTNAME for the API's own hostname", () => {

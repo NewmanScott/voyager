@@ -1,0 +1,25 @@
+{
+  "description": "A Route where most routers don't answer, from a Globalping probe in London, GB. The Destination answers at the end.",
+  "destinationIp": "198.51.100.7",
+  "origin": {
+    "kind": "probe",
+    "label": "Globalping probe, London, GB (AS20473)",
+    "network": { "asn": 20473, "organisation": "The Constant Company, LLC" },
+    "location": { "city": "London", "country": "GB", "point": { "lat": 51.51, "lng": -0.13 }, "accuracyRadiusKm": 50 }
+  },
+  "hops": [
+    { "index": 1, "kind": "silent", "lossPercent": 100 },
+    { "index": 2, "kind": "silent", "lossPercent": 100 },
+    { "index": 3, "kind": "responding", "ip": "62.115.123.12", "hostname": null, "rtt": { "minMs": 1.0, "avgMs": 1.2, "maxMs": 1.5, "samples": 3 }, "lossPercent": 66.7 },
+    { "index": 4, "kind": "silent", "lossPercent": 100 },
+    { "index": 5, "kind": "silent", "lossPercent": 100 },
+    { "index": 6, "kind": "responding", "ip": "198.51.100.7", "hostname": null, "rtt": { "minMs": 74.2, "avgMs": 75.0, "maxMs": 76.3, "samples": 3 }, "lossPercent": 0 }
+  ],
+  "httpCheck": {
+    "outcome": "ok",
+    "statusCode": 200,
+    "redirectLocation": null,
+    "timings": { "totalMs": 310, "dnsMs": null, "tcpMs": 75, "tlsMs": 151, "firstByteMs": 230, "downloadMs": 5 },
+    "protocol": "HTTP/2"
+  }
+}
