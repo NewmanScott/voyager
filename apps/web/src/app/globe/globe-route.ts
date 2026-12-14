@@ -37,7 +37,6 @@ export interface GlobeMarker {
  */
 export interface GlobeArc {
   id: string;
-  fromId: string;
   toId: string;
   startLat: number;
   startLng: number;
@@ -48,9 +47,16 @@ export interface GlobeArc {
   dashed: boolean;
   /** "N hops not shown" on a dashed arc; `null` on a solid one. */
   label: string | null;
-  /** Halfway along the great circle, where the label goes. */
-  labelLat: number;
-  labelLng: number;
+  faint: boolean;
+}
+
+/** The "N hops not shown" label of a dashed arc, halfway along its great circle. */
+export interface GlobeLabel {
+  /** The id of the arc it labels. */
+  id: string;
+  text: string;
+  lat: number;
+  lng: number;
   faint: boolean;
 }
 
@@ -58,6 +64,8 @@ export interface GlobeRoute {
   /** In Route order: the Origin, then Placed Hops in TTL order, the Destination last. */
   markers: GlobeMarker[];
   arcs: GlobeArc[];
+  /** One for each dashed arc, in Route order. */
+  labels: GlobeLabel[];
 }
 
 const ORIGIN_COLOUR = '#e5e7eb';
@@ -132,7 +140,8 @@ export function toGlobeRoute({ phase, origin, destinationIp, hops }: GlobeRouteI
       label: `${isDestination ? `Destination (Hop ${hop.index})` : `Hop ${hop.index}`}: ${locationText(hop.location)}`,
     });
   }
-  return { markers, arcs: arcsBetween(markers, faint) };
+  const arcs = arcsBetween(markers, faint);
+  return { markers, arcs, labels: gapLabels(arcs) };
 }
 
 /** The Origin is TTL 0, before the first Hop. */
@@ -152,10 +161,8 @@ function arcsBetween(markers: readonly GlobeMarker[], faint: boolean): GlobeArc[
 
 function arcBetween(from: GlobeMarker, to: GlobeMarker, faint: boolean): GlobeArc {
   const hiddenHops = ttl(to) - ttl(from) - 1;
-  const middle = greatCircleMidpoint(from, to);
   return {
     id: `${from.id}-${to.id}`,
-    fromId: from.id,
     toId: to.id,
     startLat: from.lat,
     startLng: from.lng,
@@ -164,10 +171,16 @@ function arcBetween(from: GlobeMarker, to: GlobeMarker, faint: boolean): GlobeAr
     hiddenHops,
     dashed: hiddenHops > 0,
     label: hiddenHops > 0 ? hopsNotShownText(hiddenHops) : null,
-    labelLat: middle.lat,
-    labelLng: middle.lng,
     faint,
   };
+}
+
+function gapLabels(arcs: readonly GlobeArc[]): GlobeLabel[] {
+  return arcs.flatMap((arc) => {
+    if (arc.label === null) return [];
+    const middle = greatCircleMidpoint({ lat: arc.startLat, lng: arc.startLng }, { lat: arc.endLat, lng: arc.endLng });
+    return [{ id: arc.id, text: arc.label, ...middle, faint: arc.faint }];
+  });
 }
 
 function hopsNotShownText(count: number): string {
@@ -176,7 +189,7 @@ function hopsNotShownText(count: number): string {
 
 const RADIANS = Math.PI / 180;
 
-function greatCircleMidpoint(a: GlobeMarker, b: GlobeMarker): { lat: number; lng: number } {
+function greatCircleMidpoint(a: GeoPoint, b: GeoPoint): GeoPoint {
   const [lat1, lng1, lat2] = [a.lat * RADIANS, a.lng * RADIANS, b.lat * RADIANS];
   const dLng = (b.lng - a.lng) * RADIANS;
   const bx = Math.cos(lat2) * Math.cos(dLng);

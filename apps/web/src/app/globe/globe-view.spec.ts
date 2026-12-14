@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/angular';
 import type { GlobeInstance } from 'globe.gl';
 import { GLOBE_LIBRARY, GlobeViewComponent, type GlobeLibrary } from './globe-view';
-import type { GlobeArc, GlobeMarker } from './globe-route';
+import type { GlobeArc, GlobeLabel, GlobeMarker } from './globe-route';
 
 type Call = [method: string, args: unknown[]];
 
@@ -71,7 +71,6 @@ const HOP: GlobeMarker = {
 };
 const GAP: GlobeArc = {
   id: 'origin-hop-4',
-  fromId: 'origin',
   toId: 'hop-4',
   startLat: 39.04,
   startLng: -77.49,
@@ -80,23 +79,22 @@ const GAP: GlobeArc = {
   hiddenHops: 3,
   dashed: true,
   label: '3 hops not shown',
-  labelLat: 50,
-  labelLng: -40,
   faint: true,
 };
+const LABEL: GlobeLabel = { id: 'origin-hop-4', text: '3 hops not shown', lat: 50, lng: -40, faint: false };
 const SOLID: GlobeArc = { ...GAP, id: 'solid', hiddenHops: 0, dashed: false, label: null, faint: false };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function renderGlobe(
-  inputs: { markers?: GlobeMarker[]; arcs?: GlobeArc[]; focusedHopId?: number | null } = {},
+  inputs: { markers?: GlobeMarker[]; arcs?: GlobeArc[]; labels?: GlobeLabel[]; focusedHopId?: number | null } = {},
   load: () => Promise<GlobeLibrary> = () => Promise.resolve(libraryOf()),
 ) {
   FakeGlobe.instances.length = 0;
   const markerClick = vi.fn<(marker: GlobeMarker) => void>();
   const markerHover = vi.fn<(marker: GlobeMarker | null) => void>();
   const view = await render(GlobeViewComponent, {
-    inputs: { markers: [ORIGIN, HOP], arcs: [GAP], focusedHopId: null, ...inputs },
+    inputs: { markers: [ORIGIN, HOP], arcs: [GAP], labels: [LABEL], focusedHopId: null, ...inputs },
     on: { markerClick, markerHover },
     providers: [{ provide: GLOBE_LIBRARY, useValue: load }],
   });
@@ -121,7 +119,7 @@ describe('GlobeViewComponent (ADR-0001)', () => {
     expect(globe()?.last('polygonsData')).toEqual([LAND]);
   });
 
-  it('places a marker for each marker and a label for each dashed arc, at their points', async () => {
+  it('places each marker and each gap label at its point', async () => {
     const { globe } = await renderGlobe();
     const fake = globe();
     if (!fake) throw new Error('no globe');
@@ -137,6 +135,15 @@ describe('GlobeViewComponent (ADR-0001)', () => {
     ]);
     expect(htmlElementAt(fake, 1).getAttribute('aria-label')).toBe('Hop 4: London, GB (approximate)');
     expect(htmlElementAt(fake, 2).textContent).toBe('3 hops not shown');
+  });
+
+  it('draws faint gap labels faint, like the markers and arcs', async () => {
+    const { globe } = await renderGlobe({ labels: [LABEL, { ...LABEL, id: 'hop-4-hop-9', faint: true }] });
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+
+    expect(htmlElementAt(fake, 2).classList).not.toContain('globe-gap-label--faint');
+    expect(htmlElementAt(fake, 3).classList).toContain('globe-gap-label--faint');
   });
 
   it('gives each kind of marker its own shape, and draws faint markers faint', async () => {
@@ -171,7 +178,7 @@ describe('GlobeViewComponent (ADR-0001)', () => {
   it('passes new markers and arcs to the same globe', async () => {
     const { globe, rerender, detectChanges } = await renderGlobe();
 
-    await rerender({ partialUpdate: true, inputs: { markers: [ORIGIN], arcs: [] } });
+    await rerender({ partialUpdate: true, inputs: { markers: [ORIGIN], arcs: [], labels: [] } });
     detectChanges();
 
     expect(FakeGlobe.instances).toHaveLength(1);

@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 import type { GlobeInstance } from 'globe.gl';
 import { z } from 'zod';
-import type { GlobeArc, GlobeMarker } from './globe-route';
+import type { GlobeArc, GlobeLabel, GlobeMarker } from './globe-route';
 
 /** globe.gl's constructor and the land it draws, loaded together on demand. */
 export interface GlobeLibrary {
@@ -48,17 +48,18 @@ export const GLOBE_LIBRARY = new InjectionToken<() => Promise<GlobeLibrary>>('GL
 });
 
 /** One HTML element on the globe: a marker, or the "N hops not shown" label of a dashed arc. */
-type Placement = { marker: GlobeMarker; lat: number; lng: number } | { gap: string; lat: number; lng: number };
+type GlobeElement = { marker: GlobeMarker } | { gap: GlobeLabel };
 
 /** globe.gl hands each accessor back one of the objects it was given, typed only as `object`. */
 const ofArc =
   <T>(read: (arc: GlobeArc) => T) =>
   (arc: object): T =>
     read(arc as GlobeArc);
-const ofPlacement =
-  <T>(read: (placement: Placement) => T) =>
-  (placement: object): T =>
-    read(placement as Placement);
+const ofElement =
+  <T>(read: (element: GlobeElement) => T) =>
+  (element: object): T =>
+    read(element as GlobeElement);
+const pointOf = (element: GlobeElement): GlobeMarker | GlobeLabel => ('gap' in element ? element.gap : element.marker);
 
 const ZOOM_STEP = 0.7;
 const MIN_ALTITUDE = 0.3;
@@ -95,6 +96,8 @@ const FAINT_ARC_COLOUR = 'rgba(255, 170, 80, 0.35)';
 export class GlobeViewComponent {
   readonly markers = input.required<readonly GlobeMarker[]>();
   readonly arcs = input.required<readonly GlobeArc[]>();
+  /** The "N hops not shown" labels of the dashed arcs. */
+  readonly labels = input.required<readonly GlobeLabel[]>();
   /** The Hop (by TTL position) the camera points at. */
   readonly focusedHopId = input<number | null>(null);
   readonly markerClick = output<GlobeMarker>();
@@ -138,11 +141,11 @@ export class GlobeViewComponent {
     effect(() => {
       const globe = this.globe();
       if (globe === null) return;
-      const placements: Placement[] = [
-        ...this.markers().map((marker) => ({ marker, lat: marker.lat, lng: marker.lng })),
-        ...this.arcs().flatMap((arc) => (arc.label === null ? [] : [{ gap: arc.label, lat: arc.labelLat, lng: arc.labelLng }])),
+      const elements: GlobeElement[] = [
+        ...this.markers().map((marker) => ({ marker })),
+        ...this.labels().map((gap) => ({ gap })),
       ];
-      globe.htmlElementsData(placements).arcsData([...this.arcs()]);
+      globe.htmlElementsData(elements).arcsData([...this.arcs()]);
     });
 
     // A new Route starts out of sight as often as not: turn to its first marker once it appears.
@@ -183,9 +186,9 @@ export class GlobeViewComponent {
       .polygonSideColor(() => 'rgba(0, 0, 0, 0)')
       .polygonStrokeColor(() => '#4f7d70')
       .polygonAltitude(0.004)
-      .htmlLat(ofPlacement((placement) => placement.lat))
-      .htmlLng(ofPlacement((placement) => placement.lng))
-      .htmlElement(ofPlacement((placement) => this.element(placement)))
+      .htmlLat(ofElement((element) => pointOf(element).lat))
+      .htmlLng(ofElement((element) => pointOf(element).lng))
+      .htmlElement(ofElement((element) => this.element(element)))
       .arcStartLat(ofArc((arc) => arc.startLat))
       .arcStartLng(ofArc((arc) => arc.startLng))
       .arcEndLat(ofArc((arc) => arc.endLat))
@@ -198,14 +201,16 @@ export class GlobeViewComponent {
   }
 
   /** The HTML element globe.gl places for a marker or a gap label. */
-  private element(placement: Placement): HTMLElement {
-    if ('gap' in placement) {
+  private element(globeElement: GlobeElement): HTMLElement {
+    if ('gap' in globeElement) {
+      const { gap } = globeElement;
       const label = document.createElement('span');
       label.className = 'globe-gap-label';
-      label.textContent = placement.gap;
+      if (gap.faint) label.classList.add('globe-gap-label--faint');
+      label.textContent = gap.text;
       return label;
     }
-    const { marker } = placement;
+    const { marker } = globeElement;
     const element = document.createElement('button');
     element.type = 'button';
     // The hop list is the keyboard path (#24), so the markers stay out of the tab order.

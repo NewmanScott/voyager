@@ -158,11 +158,7 @@ describe('toGlobeRoute: arcs (FR-15)', () => {
   it('joins consecutive Placed markers from the Origin to the Destination', () => {
     const hops = [responding(1, 1), responding(2, 2), responding(3, 4, { ip: '203.0.113.9' })];
     const arcs = toGlobeRoute(input({ hops })).arcs;
-    expect(arcs.map((arc) => [arc.fromId, arc.toId])).toEqual([
-      ['origin', 'hop-1'],
-      ['hop-1', 'hop-2'],
-      ['hop-2', 'destination'],
-    ]);
+    expect(arcs.map((arc) => arc.id)).toEqual(['origin-hop-1', 'hop-1-hop-2', 'hop-2-destination']);
     expect(arcs[0]).toMatchObject({ startLat: 39.04, startLng: -77.49, endLat: 38.9, endLng: -77.04 });
   });
 
@@ -187,14 +183,16 @@ describe('toGlobeRoute: arcs (FR-15)', () => {
     ]);
   });
 
-  it('puts a gap label halfway along the great circle between the two markers', () => {
+  it('labels each dashed arc halfway along the great circle between its two markers', () => {
     const equator = { ...ASHBURN, location: { ...ASHBURN.location, point: { lat: 0, lng: 0 } } };
-    const hop = responding(3, 1, {
+    const far = responding(3, 1, {
       location: { city: 'Somewhere', country: 'ID', point: { lat: 0, lng: 90 }, accuracyRadiusKm: 20 },
     });
-    const [arc] = toGlobeRoute(input({ origin: equator, hops: [hop] })).arcs;
-    expect(arc?.labelLat).toBeCloseTo(0);
-    expect(arc?.labelLng).toBeCloseTo(45);
+    const { labels } = toGlobeRoute(input({ origin: equator, hops: [far, responding(4, 2)] }));
+    expect(labels).toHaveLength(1);
+    expect(labels[0]).toMatchObject({ id: 'origin-hop-3', text: '2 hops not shown' });
+    expect(labels[0]?.lat).toBeCloseTo(0);
+    expect(labels[0]?.lng).toBeCloseTo(45);
   });
 
   it('draws no arc to a Hop before the first marker, and none without two markers', () => {
@@ -205,6 +203,12 @@ describe('toGlobeRoute: arcs (FR-15)', () => {
   it('draws arcs faint until the Trace is ready', () => {
     const [arc] = toGlobeRoute(input({ phase: 'enriching', hops: [responding(1, 1)] })).arcs;
     expect(arc?.faint).toBe(true);
+  });
+
+  it('draws gap labels faint until the Trace is ready', () => {
+    const hops = [silent(1), responding(2, 1)];
+    expect(toGlobeRoute(input({ phase: 'tracing', hops })).labels.map((label) => label.faint)).toEqual([true]);
+    expect(toGlobeRoute(input({ phase: 'ready', hops })).labels.map((label) => label.faint)).toEqual([false]);
   });
 });
 

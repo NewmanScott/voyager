@@ -73,7 +73,8 @@ app-globe-view {
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
-.globe-marker--faint {
+.globe-marker--faint,
+.globe-gap-label--faint {
   opacity: 0.4;
 }
 
