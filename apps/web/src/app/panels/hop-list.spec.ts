@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/angular';
 import type { Hop } from '@voyager/contracts';
-import type { HopSelection } from '../globe/globe-route';
+import type { HopSelection } from '../trace/selection';
 import { HopList } from './hop-list';
 
 const RTT = { minMs: 1.9, avgMs: 2.1, maxMs: 2.4, samples: 3 };

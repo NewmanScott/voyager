@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import type { Hop } from '@voyager/contracts';
-import type { HopSelection } from '../globe/globe-route';
-import { HopPopup, KEEPS_POPUP } from './hop-popup';
+import { type HopSelection, KEEPS_POPUP } from '../trace/selection';
+import { HopPopup } from './hop-popup';
 import { hopDetails, toHopRow } from './route-text';
 
 /**

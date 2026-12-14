@@ -1,14 +1,10 @@
 import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output } from '@angular/core';
+import { KEEPS_POPUP } from '../trace/selection';
 import type { HopDetails } from './route-text';
 
 /** A click this far (px) from where the mouse went down was a drag, such as rotating the globe. */
 const DRAG_PX = 5;
 
-/**
- * Marks where a click leaves the popup open: the hop list and the globe markers, where a click picks a
- * Hop and so switches the popup instead.
- */
-export const KEEPS_POPUP = 'data-keeps-popup';
 
 /**
  * The popup of one Hop, or the Origin (FR-17): lays out the text from `hopDetails` or `originDetails`.

@@ -1,9 +1,7 @@
 import type { GeoPoint, Hop, Origin } from '@voyager/contracts';
 import { locationText } from '../panels/route-text';
+import type { HopSelection } from '../trace/selection';
 import type { ClientPhase } from '../trace/trace-store';
-
-/** A Hop of the Route by its TTL position, or the Origin: what the Viewer can highlight or inspect. */
-export type HopSelection = number | 'origin';
 
 /** What the globe is drawn from: the parts of the current Trace that have places. */
 export interface GlobeRouteInput {

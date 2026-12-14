@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 import type { GlobeInstance } from 'globe.gl';
 import { z } from 'zod';
-import { KEEPS_POPUP } from '../panels/hop-popup';
+import { KEEPS_POPUP } from '../trace/selection';
 import type { GlobeArc, GlobeLabel, GlobeMarker } from './globe-route';
 
 /** globe.gl's constructor and the land it draws, loaded together on demand. */

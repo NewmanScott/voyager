@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/angular';
 import type { GlobeInstance } from 'globe.gl';
-import { KEEPS_POPUP } from '../panels/hop-popup';
 import { GLOBE_LIBRARY, GlobeViewComponent, type GlobeLibrary } from './globe-view';
+import { KEEPS_POPUP } from '../trace/selection';
 import type { GlobeArc, GlobeLabel, GlobeMarker } from './globe-route';
 
 type Call = [method: string, args: unknown[]];

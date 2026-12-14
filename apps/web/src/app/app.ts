@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { HealthWarmup } from './core/health-warmup';
 import { GlobeFallback } from './globe/globe-fallback';
-import { type GlobeMarker, type HopSelection, toGlobeRoute } from './globe/globe-route';
+import { type GlobeMarker, toGlobeRoute } from './globe/globe-route';
 import { GlobeViewComponent } from './globe/globe-view';
 import { WEBGL_AVAILABLE } from './globe/webgl';
 import { DnsPanel } from './panels/dns-panel';
@@ -21,6 +21,7 @@ import { PhaseIndicator } from './panels/phase-indicator';
 import { hopDetails, originDetails } from './panels/route-text';
 import { TraceSummaryPanel } from './panels/trace-summary';
 import type { FailureAction } from './trace/failure-messages';
+import type { HopSelection } from './trace/selection';
 import { TraceStore } from './trace/trace-store';
 
 @Component({
