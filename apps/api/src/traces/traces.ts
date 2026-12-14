@@ -7,6 +7,7 @@ import type {
   FailureCode,
   HttpCheck,
   Phase,
+  PlacementSource,
   Target,
   TargetProblemCode,
   Trace,
@@ -16,7 +17,7 @@ import type {
   WarningCode,
 } from '@voyager/contracts';
 import type { Dns, DnsFailureCode } from '../dns/dns.js';
-import { enrichDestination, enrichHop, type GeoDatabase, type Ipmap, type IpmapAnswer, type IpmapLookup } from '../enrichment/enrichment.js';
+import { enrichDestination, enrichHop, ipmapAnswer, type GeoDatabase, type Ipmap, type IpmapLookup } from '../enrichment/enrichment.js';
 import type { EventListener, TraceStore } from '../store/store.js';
 import { parseTarget, type AllowedIp, type DestinationLookup } from '../target/target.js';
 import {
@@ -162,13 +163,6 @@ function unenrichedDestination(destinationIp: AllowedIp): Destination {
     location: { city: null, country: null, point: null, accuracyRadiusKm: null },
     anycast: false,
   };
-}
-
-const NO_IPMAP_ANSWER: IpmapAnswer = { kind: 'none' };
-
-/** IPmap's answer for `ip`; nothing when IPmap was unavailable. */
-function ipmapAnswer(lookup: IpmapLookup, ip: string): IpmapAnswer {
-  return lookup.ok ? (lookup.answers.get(ip) ?? NO_IPMAP_ANSWER) : NO_IPMAP_ANSWER;
 }
 
 /**
@@ -414,7 +408,7 @@ export class Traces {
     }
     const responding = current().hops.filter((hop) => hop.kind === 'responding');
     const unplaced = responding.filter((hop) => !hop.placement.placed).length;
-    const placedBy = (source: string) => responding.filter((hop) => hop.placement.placed && hop.placement.source === source).length;
+    const placedBy = (source: PlacementSource) => responding.filter((hop) => hop.placement.placed && hop.placement.source === source).length;
     log.info(
       { phase: 'enriching', responding: responding.length, unplaced, placedByIpmap: placedBy('ipmap'), placedByGeolite2: placedBy('geolite2') },
       'Route enriched',

@@ -14,10 +14,18 @@ export interface Ipmap {
   locate(ips: readonly string[], signal: AbortSignal): Promise<IpmapLookup>;
 }
 
+/** IPmap has no answer for an address, or could not be asked. */
+const NONE: IpmapAnswer = { kind: 'none' };
+
 /** IPmap switched off (`IPMAP_ENABLED=false`): knows nothing, and is never unavailable. */
 export const noIpmap: Ipmap = {
-  locate: (ips) => Promise.resolve({ ok: true, answers: new Map(ips.map((ip) => [ip, { kind: 'none' } as const])) }),
+  locate: (ips) => Promise.resolve({ ok: true, answers: new Map(ips.map((ip) => [ip, NONE])) }),
 };
+
+/** The answer `lookup` holds for `ip`: `none` when it has none, or when IPmap was unavailable. */
+export function ipmapAnswer(lookup: IpmapLookup, ip: string): IpmapAnswer {
+  return lookup.ok ? (lookup.answers.get(ip) ?? NONE) : NONE;
+}
 
 export interface IpmapOptions {
   fetch: typeof fetch;
@@ -62,8 +70,6 @@ export const LocateAllResponse = z
   })
   .loose();
 export type LocateAllResponse = z.infer<typeof LocateAllResponse>;
-
-const NONE: IpmapAnswer = { kind: 'none' };
 
 function answerFor(ip: string, { data, metadata }: LocateAllResponse): IpmapAnswer {
   const engine = LatencyEngine.safeParse(metadata.service.contributions[ip]);
