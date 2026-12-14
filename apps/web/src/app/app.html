@@ -40,8 +40,8 @@
       (markerClick)="onMarkerClick($event)"
       (markerHover)="onMarkerHover($event)"
     >
-      <!-- FR-17: attached to the selected marker, or pinned to the corner for a Hop with no marker. -->
-      @if (popupDetails(); as details) {
+      <!-- FR-17: attached to the selected marker. A Hop with no marker has its popup in the hop list. -->
+      @if (popupOnGlobe() && popupDetails(); as details) {
         <app-hop-popup [details]="details" (closed)="selectedHop.set(null)" />
       }
     </app-globe-view>
@@ -90,13 +90,13 @@
 
   <!-- FR-6: Hops appear as they are discovered, during tracing. -->
   @if (trace.hops().length > 0) {
-    <!-- FR-14: linked to the globe both ways. Without WebGL the popup opens under its row (FR-27). -->
+    <!-- FR-14: linked to the globe both ways. A Hop with no marker, or any Hop without WebGL (FR-27), has its popup under its row. -->
     <app-hop-list
       [hops]="trace.hops()"
       [destinationIp]="destinationIp()"
       [(highlightedHop)]="highlightedHop"
       [(selectedHop)]="selectedHop"
-      [inlinePopup]="!webGl"
+      [inlinePopup]="!popupOnGlobe()"
     />
   }
 </main>

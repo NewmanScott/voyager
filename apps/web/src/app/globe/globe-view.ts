@@ -80,7 +80,8 @@ const BACKGROUND_COLOUR = '#0b1020';
  * The globe (FR-15, FR-16, FR-18): a thin adapter over globe.gl (ADR-0001). It draws the markers and
  * arcs it is given and reports clicks and hovers; the mapping from the Trace is done in
  * `toGlobeRoute`. The popup it is given as content is attached to the selected marker, so it turns
- * with the globe (FR-17); a Hop with no marker has it pinned to the corner instead.
+ * with the globe (FR-17). With no marker selected it is hidden: a Hop with no marker has its popup in
+ * the hop list, never at a guessed place on the globe.
  */
 @Component({
   selector: 'app-globe-view',
@@ -91,7 +92,7 @@ const BACKGROUND_COLOUR = '#0b1020';
   template: `
     <div #view class="globe-view">
       <div #canvas class="globe-canvas"></div>
-      <div #popup class="globe-popup globe-popup--pinned"><ng-content /></div>
+      <div #popup class="globe-popup" hidden><ng-content /></div>
       <div class="globe-zoom">
         <button type="button" aria-label="Zoom in" (click)="zoom(ZOOM_STEP)">+</button>
         <button type="button" aria-label="Zoom out" (click)="zoom(1 / ZOOM_STEP)">−</button>
@@ -161,7 +162,7 @@ export class GlobeViewComponent {
         ...this.labels().map((gap) => ({ gap })),
         ...(selected === undefined ? [] : [{ popupAt: selected }]),
       ];
-      if (selected === undefined) this.pinPopup();
+      if (selected === undefined) this.parkPopup();
       globe.htmlElementsData(elements).arcsData([...this.arcs()]);
     });
 
@@ -217,10 +218,10 @@ export class GlobeViewComponent {
       .arcLabel(ofArc((arc) => arc.label ?? ''));
   }
 
-  /** Puts the popup back in the corner of the globe, out of globe.gl's hands. */
-  private pinPopup(): void {
+  /** Takes the popup back out of globe.gl's hands, hidden, until a marker is selected again. */
+  private parkPopup(): void {
     const popup = this.popup().nativeElement;
-    popup.classList.add('globe-popup--pinned');
+    popup.hidden = true;
     this.view().nativeElement.appendChild(popup);
   }
 
@@ -231,7 +232,7 @@ export class GlobeViewComponent {
       const anchor = document.createElement('div');
       anchor.className = 'globe-popup-anchor';
       const popup = this.popup().nativeElement;
-      popup.classList.remove('globe-popup--pinned');
+      popup.hidden = false;
       anchor.appendChild(popup);
       return anchor;
     }

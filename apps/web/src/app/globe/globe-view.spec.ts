@@ -251,22 +251,21 @@ describe('GlobeViewComponent (ADR-0001)', () => {
     expect(htmlElementAt(globe, 2).textContent).toContain('Popup of Hop 4');
   });
 
-  it('pins the popup of a Hop with no marker to the corner of the globe, never at a guessed place', async () => {
+  it('shows no popup while no marker is selected: a Hop with no marker has its popup in the hop list', async () => {
     const { globe, container } = await renderWithPopup([ORIGIN, HOP]);
 
     expect(globe.last('htmlElementsData')?.[0]).toHaveLength(2);
-    const pinned = container.querySelector('.globe-view > .globe-popup--pinned');
-    expect(pinned?.textContent).toContain('Popup of Hop 4');
+    expect(container.querySelector<HTMLElement>('.globe-popup')?.hidden).toBe(true);
   });
 
-  it('pins the popup again when its Hop no longer has a marker', async () => {
+  it('hides the popup again when its Hop no longer has a marker', async () => {
     const { globe, container, rerender, detectChanges } = await renderWithPopup([ORIGIN, { ...HOP, selected: true }]);
-    htmlElementAt(globe, 2);
+    expect(htmlElementAt(globe, 2).querySelector<HTMLElement>('.globe-popup')?.hidden).toBe(false);
 
     await rerender({ componentProperties: { markers: [ORIGIN, HOP] } });
     detectChanges();
 
-    expect(container.querySelector('.globe-view > .globe-popup--pinned')?.textContent).toContain('Popup of Hop 4');
+    expect(container.querySelector<HTMLElement>('.globe-view > .globe-popup')?.hidden).toBe(true);
   });
 
   it('points the camera at the focused Hop', async () => {

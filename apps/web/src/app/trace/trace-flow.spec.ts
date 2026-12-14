@@ -533,26 +533,26 @@ describe('The HTTP Check panel (FR-10, #20)', () => {
   });
 });
 
-describe('The Route on the globe (FR-15, FR-27)', () => {
-  const ORIGIN: Origin = {
-    kind: 'probe',
-    label: 'Globalping probe, Ashburn, US (AS14618)',
-    network: { asn: 14618, organisation: 'Amazon.com, Inc.' },
-    location: { city: 'Ashburn', country: 'US', point: { lat: 39.04, lng: -77.49 }, accuracyRadiusKm: 20 },
-  };
-  const PLACED: Hop = {
-    index: 3,
-    kind: 'responding',
-    enriched: true,
-    ip: '52.93.28.155',
-    hostname: null,
-    rtt: { minMs: 1.8, avgMs: 2.1, maxMs: 2.6, samples: 3 },
-    lossPercent: 0,
-    network: { asn: null, organisation: null },
-    location: { city: 'Washington', country: 'US', point: { lat: 38.9, lng: -77.04 }, accuracyRadiusKm: 20 },
-    placement: { placed: true },
-  };
+const ORIGIN: Origin = {
+  kind: 'probe',
+  label: 'Globalping probe, Ashburn, US (AS14618)',
+  network: { asn: 14618, organisation: 'Amazon.com, Inc.' },
+  location: { city: 'Ashburn', country: 'US', point: { lat: 39.04, lng: -77.49 }, accuracyRadiusKm: 20 },
+};
+const PLACED: Hop = {
+  index: 3,
+  kind: 'responding',
+  enriched: true,
+  ip: '52.93.28.155',
+  hostname: null,
+  rtt: { minMs: 1.8, avgMs: 2.1, maxMs: 2.6, samples: 3 },
+  lossPercent: 0,
+  network: { asn: null, organisation: null },
+  location: { city: 'Washington', country: 'US', point: { lat: 38.9, lng: -77.04 }, accuracyRadiusKm: 20 },
+  placement: { placed: true },
+};
 
+describe('The Route on the globe (FR-15, FR-27)', () => {
   it('shows the globe, labelled approximate, when the browser has WebGL', async () => {
     await renderApp({ webGl: true });
 
@@ -618,7 +618,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
   const hopButton = (name: string) =>
     within(screen.getByRole('region', { name: 'Hops' })).getByRole('button', { name });
 
-  it('opens an Unplaced Hop from its row, pinned on the globe, saying why it is not on the globe', async () => {
+  it('opens an Unplaced Hop under its row in the hop list, never on the globe, saying why it is not there', async () => {
     const view = await tracedRoute(true);
 
     hopButton('Hop 2').click();
@@ -627,7 +627,24 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     const dialog = screen.getByRole('dialog', { name: 'Hop 2' });
     expect(dialog.textContent).toContain('1.8 / 2.1 / 2.6 ms');
     expect(dialog.textContent).toContain('Not placed: country only');
+    expect(dialog.closest('.globe-view')).toBeNull();
+    expect(dialog.closest('tr')?.previousElementSibling).toBe(hopButton('Hop 2').closest('tr'));
+  });
+
+  it("opens a Placed Hop's popup on the globe, at its marker", async () => {
+    const view = await tracedRoute(true);
+    const stream = FakeEventSource.instances.at(-1);
+    if (!stream) throw new Error('no event stream');
+    send(view, stream, 'origin', ORIGIN);
+    send(view, stream, 'hop', PLACED);
+
+    hopButton('Hop 3').click();
+    view.detectChanges();
+
+    // globe.gl never loads here, so the popup waits, hidden, for the anchor at its marker.
+    const dialog = screen.getByRole('dialog', { name: 'Hop 3', hidden: true });
     expect(dialog.closest('.globe-view')).not.toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Hops' })).queryByRole('dialog')).toBeNull();
   });
 
   it('keeps one popup open: picking another Hop switches to it', async () => {

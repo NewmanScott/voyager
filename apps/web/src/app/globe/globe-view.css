@@ -95,22 +95,12 @@ app-globe-view {
   outline-offset: 2px;
 }
 
-/* The popup: above its marker, or pinned to the corner for a Hop with no marker (FR-17). */
+/* The popup, above its marker (FR-17). */
 .globe-popup {
   pointer-events: auto;
-}
-
-.globe-popup:empty {
-  display: none;
 }
 
 .globe-popup-anchor .globe-popup {
   transform: translate(-50%, calc(-100% - 12px));
 }
 
-.globe-popup--pinned {
-  position: absolute;
-  top: 0.75rem;
-  left: 0.75rem;
-  z-index: 1;
-}

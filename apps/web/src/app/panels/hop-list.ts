@@ -138,12 +138,15 @@ export class HopList {
   /** The Hop whose popup is open (FR-17). */
   readonly selectedHop = input<HopSelection | null>(null);
   readonly selectedHopChange = output<HopSelection | null>();
-  /** Without WebGL there is no globe to hold the popup, so it opens under its row (FR-27). */
+  /**
+   * The popup opens under its row when the globe has no marker to hold it: for a Hop with no marker,
+   * or for any Hop without WebGL (FR-27).
+   */
   readonly inlinePopup = input(false);
 
   protected readonly rows = computed(() => this.hops().map(toHopRow));
 
-  /** The popup shown in the list, without WebGL. */
+  /** The popup shown in the list, when the globe can't hold it. */
   protected readonly inlineDetails = computed(() =>
     this.inlinePopup()
       ? selectionDetails(this.selectedHop(), { origin: null, hops: this.hops(), destinationIp: this.destinationIp() })

@@ -64,6 +64,14 @@ export class App {
     }),
   );
 
+  /**
+   * Whether the open popup sits on the globe, at its marker (FR-17). A Hop with no marker (Unplaced,
+   * Silent or Internal) has its popup under its row in the hop list instead, as without WebGL (FR-27).
+   */
+  protected readonly popupOnGlobe = computed(
+    () => this.webGl && this.globeRoute().markers.some((marker) => marker.selected),
+  );
+
   /** The camera turns to the Hop whose popup is open (FR-14). */
   protected readonly focusedHopId = computed(() => {
     const selected = this.selectedHop();
