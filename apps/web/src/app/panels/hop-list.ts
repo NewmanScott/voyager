@@ -63,6 +63,9 @@ import { selectionDetails, toHopRow } from './route-text';
               <td>{{ row.network }}</td>
               <td>
                 {{ row.location }}
+                @if (row.locationSource; as source) {
+                  <span class="source">{{ source }}</span>
+                }
                 @if (row.unplacedReason; as reason) {
                   <span class="unplaced">{{ reason }}</span>
                 }
@@ -92,6 +95,11 @@ import { selectionDetails, toHopRow } from './route-text';
       text-align: left;
       padding: 0.25rem 0.5rem;
       border-bottom: 1px solid #ddd;
+    }
+    .source {
+      display: block;
+      font-size: 0.85em;
+      color: #555;
     }
     .unplaced {
       display: block;

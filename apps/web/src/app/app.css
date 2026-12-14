@@ -40,3 +40,9 @@
   padding: 0.25rem 0.75rem;
   font-size: 0.9em;
 }
+
+.credits {
+  margin-top: 2rem;
+  font-size: 0.8rem;
+  color: #555;
+}

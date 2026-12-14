@@ -7,6 +7,7 @@ import type {
   FailureCode,
   HttpCheck,
   Phase,
+  PlacementSource,
   Target,
   TargetProblemCode,
   Trace,
@@ -16,7 +17,7 @@ import type {
   WarningCode,
 } from '@voyager/contracts';
 import type { Dns, DnsFailureCode } from '../dns/dns.js';
-import { enrichDestination, enrichHop, type GeoDatabase } from '../enrichment/enrichment.js';
+import { enrichDestination, enrichHop, ipmapAnswer, type GeoDatabase, type Ipmap, type IpmapLookup } from '../enrichment/enrichment.js';
 import type { EventListener, TraceStore } from '../store/store.js';
 import { parseTarget, type AllowedIp, type DestinationLookup } from '../target/target.js';
 import {
@@ -39,6 +40,8 @@ export interface TracesOptions {
   traceSource: TraceSource;
   /** GeoLite2 City and ASN, for Enrichment. */
   geo: GeoDatabase;
+  /** RIPE IPmap, the first placement source (ADR-0006); `noIpmap` when switched off. */
+  ipmap: Ipmap;
   now: () => Date;
   /** Every Trace is aborted after this long (`TRACE_TIMEOUT_MS`). */
   traceTimeoutMs: number;
@@ -158,6 +161,7 @@ function unenrichedDestination(destinationIp: AllowedIp): Destination {
     ip: destinationIp,
     network: { asn: null, organisation: null },
     location: { city: null, country: null, point: null, accuracyRadiusKm: null },
+    anycast: false,
   };
 }
 
@@ -352,11 +356,19 @@ export class Traces {
         this.warn(current, 'DESTINATION_NOT_REACHED', `The Route ended before ${destinationIp} answered. Many hosts filter traceroute.`, record);
       }
 
+      // One IPmap request for the whole Route, awaited before GeoLite2 is read (architecture.md §3.4).
+      const lookup = this.locateWithIpmap(current(), destinationIp, signal, log);
       const enrichingAt = this.options.now().toISOString();
+      const ipmap = await lookup;
+      // `enriching` is sent once IPmap has answered, so it carries the enriched Destination.
       const { destination } = current();
-      const enrichedDestination = destination === null ? null : enrichDestination(destination, this.options.geo);
+      const enrichedDestination =
+        destination === null ? null : enrichDestination(destination, this.options.geo, ipmapAnswer(ipmap, destination.ip));
       record({ ...current(), phase: 'enriching', destination: enrichedDestination }, { event: 'phase', data: { phase: 'enriching', at: enrichingAt } });
-      this.enrich(current, record, log);
+      if (!ipmap.ok && !signal.aborted) {
+        this.warn(current, 'IPMAP_UNAVAILABLE', 'RIPE IPmap could not be reached, so Hops were placed with GeoLite2 alone.', record);
+      }
+      this.enrich(current, ipmap, record, log);
       const settled = await httpCheck;
       if (settled !== null) this.recordHttpCheck(current, settled, record, log);
       if (signal.reason instanceof Shutdown) throw signal.reason;
@@ -368,20 +380,39 @@ export class Traces {
   }
 
   /**
+   * Asks RIPE IPmap about the Destination and every Responding Hop, in one batch. Only these
+   * addresses are sent: Internal Hops are redacted already, and the Viewer's IP is never among
+   * them (security.md §9). Never rejects: an IPmap that fails or times out is unavailable.
+   */
+  private async locateWithIpmap(trace: Trace, destinationIp: AllowedIp, signal: AbortSignal, log: FastifyBaseLogger): Promise<IpmapLookup> {
+    const ips = [...new Set([destinationIp, ...trace.hops.flatMap((hop) => (hop.kind === 'responding' ? [hop.ip] : []))])];
+    const started = performance.now();
+    const lookup = await this.options.ipmap.locate(ips, signal);
+    const durationMs = Math.round(performance.now() - started);
+    if (lookup.ok) log.info({ phase: 'enriching', durationMs, addresses: lookup.answers.size }, 'IPmap answered');
+    else log.warn({ phase: 'enriching', durationMs, err: lookup.error }, 'IPmap unavailable');
+    return lookup;
+  }
+
+  /**
    * Enriches every Responding Hop and sends it again under the same index (architecture.md §3.4).
    * Internal and Silent Hops are never enriched. Raises `ENRICHMENT_PARTIAL` if any is left Unplaced.
    */
-  private enrich(current: () => Trace, record: RecordEvent, log: FastifyBaseLogger): void {
+  private enrich(current: () => Trace, ipmap: IpmapLookup, record: RecordEvent, log: FastifyBaseLogger): void {
     const originPoint = current().origin?.location.point ?? null;
     for (const hop of current().hops) {
       if (hop.kind !== 'responding') continue;
-      const enriched = enrichHop(hop, this.options.geo, originPoint);
+      const enriched = enrichHop(hop, this.options.geo, ipmapAnswer(ipmap, hop.ip), originPoint);
       const hops = current().hops.map((known) => (known.index === hop.index ? enriched : known));
       record({ ...current(), hops }, { event: 'hop', data: enriched });
     }
     const responding = current().hops.filter((hop) => hop.kind === 'responding');
     const unplaced = responding.filter((hop) => !hop.placement.placed).length;
-    log.info({ phase: 'enriching', responding: responding.length, unplaced }, 'Route enriched');
+    const placedBy = (source: PlacementSource) => responding.filter((hop) => hop.placement.placed && hop.placement.source === source).length;
+    log.info(
+      { phase: 'enriching', responding: responding.length, unplaced, placedByIpmap: placedBy('ipmap'), placedByGeolite2: placedBy('geolite2') },
+      'Route enriched',
+    );
     if (unplaced > 0) {
       const noun = responding.length === 1 ? 'Hop' : 'Hops';
       const message = `${unplaced} of ${responding.length} Responding ${noun} could not be placed on the globe: they have no credible city-level location.`;

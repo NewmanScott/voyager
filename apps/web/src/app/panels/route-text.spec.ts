@@ -35,6 +35,7 @@ describe('toHopRow (FR-12)', () => {
       network: '—',
       location: 'Not located yet',
       unplacedReason: null,
+      locationSource: null,
       rtt: '2.1 ms',
       loss: '33.3 %',
     });
@@ -66,6 +67,7 @@ describe('toHopRow (FR-12)', () => {
       network: '—',
       location: '—',
       unplacedReason: null,
+      locationSource: null,
       rtt: '—',
       loss: '100 %',
     });
@@ -80,6 +82,7 @@ describe('toHopRow (FR-12)', () => {
       network: '—',
       location: '—',
       unplacedReason: null,
+      locationSource: null,
       rtt: '2.1 ms',
       loss: '—',
     });
@@ -99,7 +102,7 @@ describe('toHopRow: an enriched Responding Hop (FR-12, FR-13, FR-18)', () => {
       lossPercent: 0,
       network: { asn: 29518, organisation: 'Bredband2 AB' },
       location: { city: 'Linköping', country: 'SE', point: { lat: 58.4, lng: 15.6 }, accuracyRadiusKm: 76 },
-      placement: { placed: true },
+      placement: { placed: true, source: 'geolite2' },
       ...overrides,
     };
   }
@@ -112,6 +115,20 @@ describe('toHopRow: an enriched Responding Hop (FR-12, FR-13, FR-18)', () => {
 
   it("shows a Placed Hop's city and country, labelled approximate", () => {
     expect(toHopRow(enriched({}))).toMatchObject({ location: 'Linköping, SE (approximate)', unplacedReason: null });
+  });
+
+  it('says where a Placed Hop\'s location came from (#41)', () => {
+    expect(toHopRow(enriched({})).locationSource).toBe('Location: GeoLite2');
+    expect(toHopRow(enriched({ placement: { placed: true, source: 'ipmap' } })).locationSource).toBe('Location: RIPE IPmap');
+    expect(toHopRow(enriched({ placement: { placed: false, reason: 'implausible' } })).locationSource).toBeNull();
+  });
+
+  it('shows an anycast Hop as served from many locations, marked as not placed (#41)', () => {
+    expect(toHopRow(enriched({ placement: { placed: false, reason: 'anycast' } }))).toMatchObject({
+      location: 'Anycast: served from many locations',
+      unplacedReason: 'Not placed: anycast',
+      locationSource: null,
+    });
   });
 
   it('marks a Hop with no location as not placed', () => {
@@ -178,11 +195,13 @@ describe('destinationNetworkText and destinationLocationText (FR-10)', () => {
     ip: '81.2.69.142',
     network: { asn: 20712, organisation: 'Andrews & Arnold Ltd' },
     location: { city: 'London', country: 'GB', point: { lat: 51.5142, lng: -0.0931 }, accuracyRadiusKm: 10 },
+    anycast: false,
   };
   const UNKNOWN: Destination = {
     ip: '1.1.1.1',
     network: { asn: null, organisation: null },
     location: { city: null, country: null, point: null, accuracyRadiusKm: null },
+    anycast: false,
   };
 
   it('gives the Destination\'s ASN and network owner', () => {
@@ -197,6 +216,10 @@ describe('destinationNetworkText and destinationLocationText (FR-10)', () => {
     expect(destinationNetworkText(UNKNOWN)).toBe('Destination network: —');
     expect(destinationLocationText(UNKNOWN)).toBe('Destination location: —');
   });
+
+  it('labels an anycast Destination as served from many locations, with no city (#41)', () => {
+    expect(destinationLocationText({ ...LONDON, anycast: true })).toBe('Destination location: Anycast: served from many locations');
+  });
 });
 
 describe('hopDetails: the popup of a Hop (FR-17)', () => {
@@ -210,7 +233,7 @@ describe('hopDetails: the popup of a Hop (FR-17)', () => {
     lossPercent: 0,
     network: { asn: 29518, organisation: 'Bredband2 AB' },
     location: { city: 'Linköping', country: 'SE', point: { lat: 58.4, lng: 15.6 }, accuracyRadiusKm: 76 },
-    placement: { placed: true },
+    placement: { placed: true, source: 'geolite2' },
   };
 
   it('shows a Placed Hop with the fields of its row, its RTT min/avg/max and no reason', () => {
@@ -225,7 +248,16 @@ describe('hopDetails: the popup of a Hop (FR-17)', () => {
         { label: 'RTT min / avg / max', value: '1.9 / 2.1 / 2.4 ms' },
         { label: 'Loss', value: '0 %' },
       ],
+      source: 'Location: GeoLite2',
       reason: null,
+    });
+  });
+
+  it('says where a Placed Hop\'s location came from (#41)', () => {
+    expect(hopDetails({ ...placed, placement: { placed: true, source: 'ipmap' } }, null).source).toBe('Location: RIPE IPmap');
+    expect(hopDetails({ ...placed, placement: { placed: false, reason: 'anycast' } }, null)).toMatchObject({
+      source: null,
+      reason: 'Not placed: anycast',
     });
   });
 
@@ -250,6 +282,7 @@ describe('hopDetails: the popup of a Hop (FR-17)', () => {
         { label: 'RTT min / avg / max', value: '—' },
         { label: 'Loss', value: '100 %' },
       ],
+      source: null,
       reason: 'Silent: did not answer',
     });
   });
@@ -282,6 +315,7 @@ describe('originDetails: the popup of the Origin (FR-17)', () => {
         { label: 'Network', value: 'AS14618 Amazon.com, Inc.' },
         { label: 'Location', value: 'Ashburn, US (approximate)' },
       ],
+      source: null,
       reason: null,
     });
   });

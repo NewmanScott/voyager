@@ -30,6 +30,9 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]:not([contenteditable="fal
           <dd>{{ field.value }}</dd>
         }
       </dl>
+      @if (details().source; as source) {
+        <p class="source">{{ source }}</p>
+      }
       @if (details().reason; as reason) {
         <p class="reason">{{ reason }}</p>
       }
@@ -63,6 +66,10 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]:not([contenteditable="fal
     dd {
       margin: 0;
       overflow-wrap: anywhere;
+    }
+    .source {
+      margin: 0.375rem 0 0;
+      color: #555;
     }
     .reason {
       margin: 0.375rem 0 0;

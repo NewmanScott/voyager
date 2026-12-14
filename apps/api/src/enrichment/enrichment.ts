@@ -1,27 +1,29 @@
 import type { Destination, GeoPoint, Hop } from '@voyager/contracts';
 import type { GeoDatabase } from './geolite.js';
-import { place } from './placement.js';
+import { placeHop, type IpmapAnswer } from './placement.js';
 
 export { GeoLiteUnavailable, noGeoLite, openGeoLite, type GeoDatabase } from './geolite.js';
+export { createIpmap, ipmapAnswer, noIpmap, type Ipmap, type IpmapLookup } from './ipmap.js';
+export type { IpmapAnswer } from './placement.js';
 
 type RespondingHop = Extract<Hop, { kind: 'responding' }>;
 
-/** `subject` with the GeoLite2 network and location of its IP. */
-function located<T extends { ip: string }>(subject: T, geo: GeoDatabase): T {
-  return { ...subject, ...geo.locate(subject.ip) };
+/**
+ * A Responding Hop with its GeoLite2 network, and its location and placement from the first source
+ * whose city-level point its RTT allows from `origin`: RIPE IPmap, then GeoLite2 (architecture.md
+ * §3.4). An anycast Hop is never placed. Silent and Internal Hops are never enriched, so only a
+ * Responding Hop is accepted.
+ */
+export function enrichHop(hop: RespondingHop, geo: GeoDatabase, ipmap: IpmapAnswer, origin: GeoPoint | null): RespondingHop {
+  const { network, location: geolite } = geo.locate(hop.ip);
+  const { location, placement } = placeHop({ ipmap, geolite }, hop.rtt.minMs, origin);
+  return { ...hop, enriched: true, network, location, placement };
 }
 
 /**
- * A Responding Hop with its GeoLite2 network and location, and its placement: placed only with a
- * city-level point its RTT allows from `origin` (architecture.md §3.4). Silent and Internal Hops are
- * never enriched, so only a Responding Hop is accepted.
+ * The Destination with its GeoLite2 network and location, labelled anycast when IPmap finds it so.
+ * It is always shown, so it has no placement.
  */
-export function enrichHop(hop: RespondingHop, geo: GeoDatabase, origin: GeoPoint | null): RespondingHop {
-  const enriched = located(hop, geo);
-  return { ...enriched, enriched: true, placement: place(enriched.location, hop.rtt.minMs, origin) };
-}
-
-/** The Destination with its GeoLite2 network and location. It is always shown, so it has no placement. */
-export function enrichDestination(destination: Destination, geo: GeoDatabase): Destination {
-  return located(destination, geo);
+export function enrichDestination(destination: Destination, geo: GeoDatabase, ipmap: IpmapAnswer): Destination {
+  return { ...destination, ...geo.locate(destination.ip), anycast: ipmap.kind === 'anycast' };
 }

@@ -10,3 +10,10 @@ export const RECORDINGS_DIR = new URL('../fixtures/recordings/', import.meta.url
  * `<name>.json` files of request/response exchanges, replayed by the Globalping contract tests.
  */
 export const GLOBALPING_EXCHANGES_DIR = new URL('../fixtures/globalping/', import.meta.url);
+
+/**
+ * RIPE IPmap `/locate/all` responses (architecture.md §3.4): `<name>.json`, each one response body
+ * with a description. `spike-hops.json` was recorded by hand from the live API; the others are
+ * written for the Trace Source recordings' addresses, in the same shape, for offline work.
+ */
+export const IPMAP_RECORDINGS_DIR = new URL('../fixtures/ipmap/', import.meta.url);

@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { CreateTraceResponse, Trace, TraceEvent, type RawHop, type TraceRecording } from '@voyager/contracts';
@@ -11,6 +11,7 @@ import {
   type FakeZoneEntry,
 } from '../dns/fake-dns-client.js';
 import { composeApp, type ComposeOptions } from '../compose.js';
+import type { Ipmap, IpmapAnswer } from '../enrichment/enrichment.js';
 import { GEOLITE_TEST_PATHS } from '../enrichment/fake-geolite.js';
 import { FakeTraceSource, loadRecording, type FakeTraceSourceOptions } from '../trace-sources/fake-trace-source.js';
 import {
@@ -38,6 +39,8 @@ const config: Config = {
   globalping: { apiUrl: 'https://globalping.test/v1', token: null, defaultProbeLocation: 'Virginia+US' },
   // MaxMind's test databases: made-up locations, listed in apps/api/test-data/geolite2/README.md.
   geolite: GEOLITE_TEST_PATHS,
+  // Off unless a test turns it on, so placements come from the GeoLite2 test databases alone.
+  ipmap: { enabled: false },
 };
 
 const REACHABLE = await loadRecording('reachable');
@@ -1052,9 +1055,9 @@ describe('enriching the Route (#21)', () => {
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot.hops.map((hop) => (hop.kind === 'responding' ? [hop.index, hop.placement] : [hop.index, hop.kind]))).toEqual([
       [1, 'internal'],
-      [2, { placed: true }],
+      [2, { placed: true, source: 'geolite2' }],
       [3, 'silent'],
-      [4, { placed: true }],
+      [4, { placed: true, source: 'geolite2' }],
       [5, { placed: false, reason: 'country-only' }],
       [6, { placed: false, reason: 'implausible' }],
       [7, { placed: false, reason: 'no-location' }],
@@ -1097,6 +1100,7 @@ describe('enriching the Route (#21)', () => {
       ip: '89.160.20.128',
       network: { asn: 29518, organisation: 'Bredband2 AB' },
       location: { city: 'Linköping', country: 'SE', point: { lat: 58.4167, lng: 15.6167 }, accuracyRadiusKm: 76 },
+      anycast: false,
     });
   });
 
@@ -1107,7 +1111,111 @@ describe('enriching the Route (#21)', () => {
     await readEvents(api, body.links.events);
 
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
-    expect(snapshot.hops[5]).toMatchObject({ index: 6, location: { city: 'Milton' }, placement: { placed: true } });
+    expect(snapshot.hops[5]).toMatchObject({ index: 6, location: { city: 'Milton' }, placement: { placed: true, source: 'geolite2' } });
+  });
+
+  describe('placing Hops with RIPE IPmap first (#41)', () => {
+    const PARIS = { city: 'Paris', country: 'FR', point: { lat: 48.8566, lng: 2.3522 }, accuracyRadiusKm: 12 };
+
+    /** An IPmap that gives `answers`, or is unavailable, and records what it was asked. */
+    function fakeIpmap(answers: Record<string, IpmapAnswer> | 'unavailable') {
+      const asked: string[][] = [];
+      const ipmap: Ipmap = {
+        locate: (ips) => {
+          asked.push([...ips]);
+          return Promise.resolve(
+            answers === 'unavailable'
+              ? { ok: false, error: new Error('IPmap is down') }
+              : { ok: true, answers: new Map(ips.map((ip) => [ip, answers[ip] ?? { kind: 'none' }])) },
+          );
+        },
+      };
+      return { ipmap, asked };
+    }
+
+    it('places a Hop where IPmap puts it, says which source placed each Hop, and labels an anycast Destination', async () => {
+      // Hop 6 is Milton, US in GeoLite2: implausible at 30 ms from London, but Paris is not.
+      const { ipmap } = fakeIpmap({ '216.160.83.57': { kind: 'located', location: PARIS }, '1.1.1.1': { kind: 'anycast' } });
+      const api = await start({ traceSource: fromLondon(), ipmap });
+      const { body } = await postTrace(api, 'http://1.1.1.1/');
+      const { messages } = await readEvents(api, body.links.events);
+
+      const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+      expect(snapshot.hops.flatMap((hop) => (hop.kind === 'responding' ? [[hop.index, hop.placement]] : []))).toEqual([
+        [2, { placed: true, source: 'geolite2' }],
+        [4, { placed: true, source: 'geolite2' }],
+        [5, { placed: false, reason: 'country-only' }],
+        [6, { placed: true, source: 'ipmap' }],
+        [7, { placed: false, reason: 'anycast' }],
+      ]);
+      expect(snapshot.hops[5]).toMatchObject({ location: PARIS, network: { asn: 209 } });
+      expect(snapshot.destination?.anycast).toBe(true);
+      const completed = messages.flatMap((m) => (m.event.event === 'completed' ? [m.event.data] : []));
+      expect(completed[0]?.destination?.anycast).toBe(true);
+      expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
+    });
+
+    it('shows the enriched Destination while the Trace is enriching, once IPmap has answered', async () => {
+      const { ipmap } = fakeIpmap({ '89.160.20.128': { kind: 'anycast' } });
+      // A stalled HTTP Check holds the Trace in `enriching` once every Hop is enriched.
+      const traceSource = fakeSource({ recording: FROM_LONDON, stallHttpCheck: true });
+      const api = await start({ traceSource, ipmap }, { httpCheckTimeoutMs: 5_000 });
+      const { body } = await postTrace(api, 'http://89.160.20.128/');
+
+      const enriching = await vi.waitFor(async () => {
+        const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+        if (!snapshot.warnings.some((w) => w.code === 'ENRICHMENT_PARTIAL')) throw new Error('Hops not enriched yet');
+        return snapshot;
+      });
+      expect(enriching.phase).toBe('enriching');
+      expect(enriching.destination).toEqual({
+        ip: '89.160.20.128',
+        network: { asn: 29518, organisation: 'Bredband2 AB' },
+        location: { city: 'Linköping', country: 'SE', point: { lat: 58.4167, lng: 15.6167 }, accuracyRadiusKm: 76 },
+        anycast: true,
+      });
+      await api.inject({ method: 'DELETE', url: `/api/v1/traces/${body.traceId}` });
+    });
+
+    it("asks IPmap once, for the Destination and the Responding Hops only: never an Internal Hop or the Viewer's IP", async () => {
+      const { ipmap, asked } = fakeIpmap({});
+      const api = await start({ traceSource: fromLondon(), ipmap });
+      const res = await api.inject({
+        method: 'POST',
+        url: '/api/v1/traces',
+        payload: { url: 'http://1.1.1.1/' },
+        headers: { 'x-forwarded-for': '81.2.69.161, 104.16.0.1, 10.0.0.5' },
+        remoteAddress: '127.0.0.1',
+      });
+      await readEvents(api, CreateTraceResponse.parse(res.json()).links.events);
+
+      expect(asked).toEqual([['1.1.1.1', '81.2.69.142', '89.160.20.128', '67.43.156.1', '216.160.83.57']]);
+    });
+
+    it('still reaches ready when IPmap is unavailable, placing with GeoLite2 and adding IPMAP_UNAVAILABLE', async () => {
+      const { ipmap } = fakeIpmap('unavailable');
+      const api = await start({ traceSource: fromLondon(), ipmap });
+      const { body } = await postTrace(api, 'http://1.1.1.1/');
+      await readEvents(api, body.links.events);
+
+      const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+      expect(snapshot.phase).toBe('ready');
+      expect(snapshot.summary?.hopCount.placed).toBe(2);
+      expect(snapshot.destination?.anycast).toBe(false);
+      expect(snapshot.warnings.map((w) => [w.code, w.message])).toEqual([
+        ['IPMAP_UNAVAILABLE', 'RIPE IPmap could not be reached, so Hops were placed with GeoLite2 alone.'],
+        ['ENRICHMENT_PARTIAL', '3 of 5 Responding Hops could not be placed on the globe: they have no credible city-level location.'],
+      ]);
+    });
+
+    it('adds no Warning about IPmap when it is switched off', async () => {
+      const api = await start({ traceSource: fromLondon() }, { ipmap: { enabled: false } });
+      const { body } = await postTrace(api, 'http://1.1.1.1/');
+      await readEvents(api, body.links.events);
+
+      const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+      expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
+    });
   });
 
   it("looks the Viewer's country up in GeoLite2 to choose the Probe", async () => {
