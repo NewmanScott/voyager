@@ -57,10 +57,16 @@ export const GLOBE_LIBRARY = new InjectionToken<() => Promise<GlobeLibrary>>('GL
 });
 
 /**
- * One HTML element on the globe: a marker, the "N hops not shown" label of a dashed arc, or the
- * popup at the selected marker.
+ * One HTML element on the globe, at its point: a marker, the "N hops not shown" label of a dashed
+ * arc, or the anchor of the popup at the selected marker. globe.gl keeps an element for as long as it
+ * is given the same datum, and makes a new one for a new datum, so each is kept by key and updated in
+ * place: a marker under the pointer is never replaced when its highlight changes.
  */
-type GlobeElement = { marker: GlobeMarker } | { gap: GlobeLabel } | { popupAt: GlobeMarker };
+interface GlobeElement {
+  lat: number;
+  lng: number;
+  readonly element: HTMLElement;
+}
 
 /** globe.gl hands each accessor back one of the objects it was given, typed only as `object`. */
 const ofArc =
@@ -71,8 +77,6 @@ const ofElement =
   <T>(read: (element: GlobeElement) => T) =>
   (element: object): T =>
     read(element as GlobeElement);
-const pointOf = (element: GlobeElement): GlobeMarker | GlobeLabel =>
-  'gap' in element ? element.gap : 'popupAt' in element ? element.popupAt : element.marker;
 
 const ZOOM_STEP = 0.7;
 const MIN_ALTITUDE = 0.3;
@@ -130,6 +134,10 @@ export class GlobeViewComponent {
   private readonly canvas = viewChild.required<ElementRef<HTMLElement>>('canvas');
   private readonly view = viewChild.required<ElementRef<HTMLElement>>('view');
   private readonly popup = viewChild.required<ElementRef<HTMLElement>>('popup');
+  /** The HTML elements on the globe, by key, so each is made once and then updated. */
+  private readonly placed = new Map<string, GlobeElement>();
+  /** The markers as last given, by id, so a marker's events report it as it is now. */
+  private readonly markerById = new Map<string, GlobeMarker>();
 
   constructor() {
     const load = inject(GLOBE_LIBRARY);
@@ -165,11 +173,12 @@ export class GlobeViewComponent {
       const globe = this.globe();
       if (globe === null) return;
       const selected = this.markers().find((marker) => marker.selected);
-      const elements: GlobeElement[] = [
-        ...this.markers().map((marker) => ({ marker })),
-        ...this.labels().map((gap) => ({ gap })),
-        ...(selected === undefined ? [] : [{ popupAt: selected }]),
+      const elements = [
+        ...this.markers().map((marker) => this.markerElement(marker)),
+        ...this.labels().map((gap) => this.gapLabel(gap)),
+        ...(selected === undefined ? [] : [this.popupAnchor(selected)]),
       ];
+      for (const [key, placed] of this.placed) if (!elements.includes(placed)) this.placed.delete(key);
       if (selected === undefined) this.parkPopup();
       globe.htmlElementsData(elements).arcsData([...this.arcs()]);
     });
@@ -212,9 +221,9 @@ export class GlobeViewComponent {
       .polygonSideColor(() => 'rgba(0, 0, 0, 0)')
       .polygonStrokeColor(() => '#4f7d70')
       .polygonAltitude(0.004)
-      .htmlLat(ofElement((element) => pointOf(element).lat))
-      .htmlLng(ofElement((element) => pointOf(element).lng))
-      .htmlElement(ofElement((element) => this.element(element)))
+      .htmlLat(ofElement((placed) => placed.lat))
+      .htmlLng(ofElement((placed) => placed.lng))
+      .htmlElement(ofElement((placed) => placed.element))
       .arcStartLat(ofArc((arc) => arc.startLat))
       .arcStartLng(ofArc((arc) => arc.startLng))
       .arcEndLat(ofArc((arc) => arc.endLat))
@@ -233,43 +242,70 @@ export class GlobeViewComponent {
     this.view().nativeElement.appendChild(popup);
   }
 
-  /** The HTML element globe.gl places for a marker, a gap label or the popup. */
-  private element(globeElement: GlobeElement): HTMLElement {
-    if ('popupAt' in globeElement) {
-      // A fresh anchor each time: globe.gl drops the old one, and the popup moves with it.
+  /** The element kept under `key`, made by `make` the first time, moved to `point`. */
+  private place(key: string, point: { lat: number; lng: number }, make: () => HTMLElement): GlobeElement {
+    let placed = this.placed.get(key);
+    if (placed === undefined) {
+      placed = { lat: point.lat, lng: point.lng, element: make() };
+      this.placed.set(key, placed);
+    }
+    placed.lat = point.lat;
+    placed.lng = point.lng;
+    return placed;
+  }
+
+  /** The anchor at the selected marker, holding the popup so it turns with the globe (FR-17). */
+  private popupAnchor(marker: GlobeMarker): GlobeElement {
+    const placed = this.place(`popup:${marker.id}`, marker, () => {
       const anchor = document.createElement('div');
       anchor.className = 'globe-popup-anchor';
-      const popup = this.popup().nativeElement;
-      popup.hidden = false;
-      anchor.appendChild(popup);
       return anchor;
-    }
-    if ('gap' in globeElement) {
-      const { gap } = globeElement;
-      const label = document.createElement('span');
-      label.className = 'globe-gap-label';
-      if (gap.faint) label.classList.add('globe-gap-label--faint');
-      label.textContent = gap.text;
-      return label;
-    }
-    const { marker } = globeElement;
+    });
+    const popup = this.popup().nativeElement;
+    popup.hidden = false;
+    if (popup.parentElement !== placed.element) placed.element.appendChild(popup);
+    return placed;
+  }
+
+  private gapLabel(gap: GlobeLabel): GlobeElement {
+    const placed = this.place(`gap:${gap.id}`, gap, () => document.createElement('span'));
+    const label = placed.element;
+    label.className = 'globe-gap-label';
+    label.classList.toggle('globe-gap-label--faint', gap.faint);
+    label.textContent = gap.text;
+    return placed;
+  }
+
+  private markerElement(marker: GlobeMarker): GlobeElement {
+    this.markerById.set(marker.id, marker);
+    const placed = this.place(`marker:${marker.id}`, marker, () => this.createMarker(marker.id));
+    const element = placed.element;
+    element.className = `globe-marker globe-marker--${marker.kind}`;
+    element.classList.toggle('globe-marker--faint', marker.faint);
+    element.classList.toggle('globe-marker--highlighted', marker.highlighted);
+    element.style.setProperty('--marker-colour', marker.colour);
+    element.setAttribute('aria-label', marker.label);
+    element.title = marker.label;
+    return placed;
+  }
+
+  /** A marker's button, reporting clicks and hovers as the marker with this id is now. */
+  private createMarker(id: string): HTMLElement {
     const element = document.createElement('button');
     element.type = 'button';
     // The hop list is the keyboard path (#24), so the markers stay out of the tab order.
     element.tabIndex = -1;
-    element.className = `globe-marker globe-marker--${marker.kind}`;
-    if (marker.faint) element.classList.add('globe-marker--faint');
-    if (marker.highlighted) element.classList.add('globe-marker--highlighted');
     // A click on a marker picks its Hop, which switches the popup rather than closing it.
     element.setAttribute(KEEPS_POPUP, '');
-    element.style.setProperty('--marker-colour', marker.colour);
-    element.setAttribute('aria-label', marker.label);
-    element.title = marker.label;
+    const emit = (to: { emit(marker: GlobeMarker): void }) => {
+      const marker = this.markerById.get(id);
+      if (marker !== undefined) to.emit(marker);
+    };
     element.addEventListener('click', () => {
-      this.markerClick.emit(marker);
+      emit(this.markerClick);
     });
     element.addEventListener('mouseenter', () => {
-      this.markerHover.emit(marker);
+      emit(this.markerHover);
     });
     element.addEventListener('mouseleave', () => {
       this.markerHover.emit(null);

@@ -233,6 +233,42 @@ describe('GlobeViewComponent (ADR-0001)', () => {
     expect(htmlElementAt(fake, 1).classList).toContain('globe-marker--highlighted');
   });
 
+  it('keeps the same element for a marker when its highlight changes, so the one under the pointer stays (FR-14)', async () => {
+    const { globe, rerender, detectChanges, fixture } = await renderGlobe();
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+    const clicked: GlobeMarker[] = [];
+    fixture.componentInstance.markerClick.subscribe((marker) => clicked.push(marker));
+    const [before] = fake.last('htmlElementsData') ?? [];
+    const element = htmlElementAt(fake, 1);
+
+    const highlighted = { ...HOP, highlighted: true };
+    await rerender({ partialUpdate: true, inputs: { markers: [ORIGIN, highlighted] } });
+    detectChanges();
+
+    // globe.gl keeps an element when it is given the same datum, and makes a new one otherwise.
+    const [after] = fake.last('htmlElementsData') ?? [];
+    expect(Array.isArray(after) && Array.isArray(before) && after[1] === before[1]).toBe(true);
+    expect(htmlElementAt(fake, 1)).toBe(element);
+    expect(element.classList).toContain('globe-marker--highlighted');
+    element.click();
+    expect(clicked).toEqual([highlighted]);
+  });
+
+  it('keeps the same element for a gap label whose text changes', async () => {
+    const { globe, rerender, detectChanges } = await renderGlobe();
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+    const label = htmlElementAt(fake, 2);
+
+    await rerender({ partialUpdate: true, inputs: { labels: [{ ...LABEL, text: '3 hops not shown (silent)', faint: true }] } });
+    detectChanges();
+
+    expect(htmlElementAt(fake, 2)).toBe(label);
+    expect(label.textContent).toBe('3 hops not shown (silent)');
+    expect(label.classList).toContain('globe-gap-label--faint');
+  });
+
   it('lets a click on a marker pick its Hop without closing the popup first', async () => {
     const { globe } = await renderGlobe();
     const fake = globe();
