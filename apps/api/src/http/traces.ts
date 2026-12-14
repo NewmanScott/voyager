@@ -11,7 +11,7 @@ import {
   type Trace,
 } from '@voyager/contracts';
 import type { StoredEvent, Traces } from '../traces/traces.js';
-import type { ViewerCountryLookup } from '../viewer/viewer.js';
+import { findViewerCountry, type ViewerCountryLookup } from '../viewer/viewer.js';
 import { problem, sendProblem } from './problem.js';
 
 export interface TraceRoutesOptions {
@@ -60,8 +60,8 @@ export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api
     async (request, reply) => {
       // `request.ip` counts TRUST_PROXY_HOPS back from the socket peer; client-sent country
       // headers are never read (security.md §7).
-      const country = viewerCountry(request.ip);
-      const created = traces.create(request.body.url, { viewerCountry: country });
+      const country = findViewerCountry(viewerCountry, request.ip);
+      const created = traces.create(request.body.url, { country });
       if (!created.ok) return sendProblem(reply, problem(created.code, created.message));
       const { trace } = created;
       request.log.info({ traceId: trace.id, hostname: trace.target.hostname, viewerCountry: country }, 'Trace started');

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
 import type {
+  CountryCode,
   Destination,
   DnsResult,
   FailureCode,
@@ -37,10 +38,10 @@ export interface TracesOptions {
   apiHostname: string | null;
 }
 
-/** What the HTTP layer knows about the Viewer who asked for a Trace. */
-export interface CreateContext {
-  /** ISO 3166-1 alpha-2, from the Viewer's IP, where the Probe should be. `null` when unknown. */
-  viewerCountry: string | null;
+/** What is known about the Viewer who asked for a Trace. */
+export interface ViewerContext {
+  /** From the Viewer's IP: where the Probe should be. `null` when unknown. */
+  country: CountryCode | null;
 }
 
 /** A started Trace, or why the submitted URL was refused before any Trace started. */
@@ -147,14 +148,14 @@ export class Traces {
    * Parses the URL a Viewer submitted and, if every URL rule and the IP policy allow it, starts a
    * Trace of it. Returns the first snapshot (`resolving`), or the code it was refused with.
    */
-  create(url: string, context: CreateContext): CreateOutcome {
+  create(url: string, viewer: ViewerContext): CreateOutcome {
     const parsed = parseTarget(url, { apiHostname: this.options.apiHostname });
     if (!parsed.ok) return parsed;
-    return { ok: true, trace: this.start(parsed.target, parsed.lookup, context) };
+    return { ok: true, trace: this.start(parsed.target, parsed.lookup, viewer) };
   }
 
   /** Starts a Trace of `target`, whose Destination is found as `lookup` says. */
-  private start(target: Target, lookup: DestinationLookup, context: CreateContext): Trace {
+  private start(target: Target, lookup: DestinationLookup, viewer: ViewerContext): Trace {
     const { store, now, traceTimeoutMs } = this.options;
     const at = now().toISOString();
     const trace = newTrace(randomUUID(), target, at);
@@ -165,7 +166,7 @@ export class Traces {
     const timer = setTimeout(() => {
       controller.abort(new TraceTimeout());
     }, traceTimeoutMs);
-    const done = this.run(trace, lookup, context, controller.signal)
+    const done = this.run(trace, lookup, viewer, controller.signal)
       .catch((error: unknown) => {
         // Handled here, at creation, so a crash never becomes an unhandled rejection.
         this.options.log.error({ err: error, traceId: trace.id }, 'Trace run crashed');
@@ -195,7 +196,7 @@ export class Traces {
     await Promise.all(running.map(({ done }) => done));
   }
 
-  private async run(initial: Trace, lookup: DestinationLookup, context: CreateContext, signal: AbortSignal): Promise<void> {
+  private async run(initial: Trace, lookup: DestinationLookup, viewer: ViewerContext, signal: AbortSignal): Promise<void> {
     const log = this.options.log.child({ traceId: initial.id, hostname: initial.target.hostname });
     let trace = initial;
     const record: RecordEvent = (next, event) => {
@@ -227,7 +228,7 @@ export class Traces {
         };
         record({ ...trace, warnings: [...trace.warnings, warning] }, { event: 'warning', data: warning });
       }
-      const summary = await this.traceRoute(() => trace, destinationIp, context, signal, record, log);
+      const summary = await this.traceRoute(() => trace, destinationIp, viewer, signal, record, log);
       const { finished, at } = this.finish({ ...trace, summary }, 'ready');
       record(finished, { event: 'phase', data: { phase: 'ready', at } });
       record(finished, { event: 'completed', data: finished });
@@ -262,7 +263,7 @@ export class Traces {
   private async traceRoute(
     current: () => Trace,
     destinationIp: AllowedIp,
-    { viewerCountry }: CreateContext,
+    viewer: ViewerContext,
     signal: AbortSignal,
     record: RecordEvent,
     log: FastifyBaseLogger,
@@ -279,7 +280,7 @@ export class Traces {
       hostname: target.hostname,
       scheme: target.scheme,
       path: `${url.pathname}${url.search}`,
-      viewerCountry,
+      viewerCountry: viewer.country,
       signal,
     });
     // Settles on its own, alongside the Route; awaited during `enriching`.

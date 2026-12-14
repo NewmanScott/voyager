@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import type { RawHop } from '@voyager/contracts';
+import { CountryCode, type RawHop } from '@voyager/contracts';
 import type { AllowedIp } from '../ip-policy/ip-policy.js';
 import { classify } from '../ip-policy/ip-policy.js';
 import {
   FAKE_GLOBALPING_API_URL,
   fakeGlobalpingFetch,
+  inProgressPoll,
   loadGlobalpingExchanges,
   type GlobalpingExchange,
 } from './fake-globalping-fetch.js';
@@ -16,6 +17,7 @@ const REACHABLE = await loadGlobalpingExchanges('reachable');
 const VIEWER_COUNTRY = await loadGlobalpingExchanges('viewer-country');
 const NO_PROBE_IN_COUNTRY = await loadGlobalpingExchanges('no-probe-in-country');
 const NOT_REACHED = await loadGlobalpingExchanges('not-reached');
+const BEHIND_CDN = await loadGlobalpingExchanges('behind-cdn');
 
 /** The recorded run's requests, as the fake receives them with no token. */
 const recordedRequests = (exchanges: readonly GlobalpingExchange[]) =>
@@ -52,7 +54,7 @@ function source(exchanges: readonly GlobalpingExchange[], options: Partial<Globa
 
 function start(
   traceSource: GlobalpingTraceSource,
-  { destination = '1.1.1.1', viewerCountry = null as string | null, signal = new AbortController().signal } = {},
+  { destination = '1.1.1.1', viewerCountry = null as CountryCode | null, signal = new AbortController().signal } = {},
 ): TraceRun {
   return traceSource.start({
     destinationIp: allowed(destination),
@@ -73,7 +75,7 @@ async function collect(hops: AsyncIterable<RawHop>): Promise<RawHop[]> {
 describe('GlobalpingTraceSource: choosing the Probe', () => {
   it('runs mtr against the Destination IP from a Probe in the Viewer country, with no Warning', async () => {
     const { traceSource, requests } = source(VIEWER_COUNTRY.exchanges);
-    const run = start(traceSource, { viewerCountry: 'DE' });
+    const run = start(traceSource, { viewerCountry: CountryCode.parse('DE') });
     const { origin, warnings } = await run.origin;
     await collect(run.hops);
 
@@ -89,7 +91,7 @@ describe('GlobalpingTraceSource: choosing the Probe', () => {
 
   it('falls back to DEFAULT_PROBE_LOCATION with PROBE_LOCATION_FALLBACK when the Viewer country has no Probe', async () => {
     const { traceSource, requests } = source(NO_PROBE_IN_COUNTRY.exchanges);
-    const run = start(traceSource, { viewerCountry: 'AQ' });
+    const run = start(traceSource, { viewerCountry: CountryCode.parse('AQ') });
     const { origin, warnings } = await run.origin;
     await collect(run.hops);
 
@@ -117,18 +119,10 @@ describe('GlobalpingTraceSource: choosing the Probe', () => {
     expect(warnings[0]?.message).toMatch(/country is unknown/);
   });
 
-  it('treats a Viewer country that is not an ISO 3166-1 alpha-2 code as unknown', async () => {
-    const { traceSource, requests } = source(REACHABLE.exchanges);
-    const run = start(traceSource, { viewerCountry: 'Germany' });
-    await collect(run.hops);
-
-    expect(requests[0]?.body).toMatchObject({ locations: [{ magic: 'Virginia+US' }] });
-  });
-
   it('is unavailable when no Probe is available at DEFAULT_PROBE_LOCATION either', async () => {
     const noProbes = NO_PROBE_IN_COUNTRY.exchanges.slice(0, 1);
     const { traceSource } = source(noProbes);
-    const run = start(traceSource, { viewerCountry: 'AQ' });
+    const run = start(traceSource, { viewerCountry: CountryCode.parse('AQ') });
 
     await expect(run.origin).rejects.toThrow(TraceSourceUnavailable);
     await expect(collect(run.hops)).rejects.toThrow(/no Probe available at Virginia\+US/);
@@ -265,6 +259,18 @@ describe('GlobalpingTraceSource: parsing the recorded Route', () => {
     expect(hops.at(-2)).toMatchObject({ index: 16, kind: 'responding', ip: '51.10.5.2' });
   });
 
+  it('reaches a Destination on a CDN edge in four Hops', async () => {
+    const run = start(source(BEHIND_CDN.exchanges).traceSource, { destination: '146.75.29.57' });
+    const hops = await collect(run.hops);
+
+    expect(hops.map((hop) => (hop.kind === 'responding' ? [hop.ip, hop.hostname] : hop.kind))).toEqual([
+      ['140.91.196.154', null],
+      ['103.244.50.203', null],
+      ['103.244.50.202', null],
+      ['146.75.29.57', null],
+    ]);
+  });
+
   it('yields the Hops a failed mtr found, then is unavailable', async () => {
     const finished = finishedMeasurement(REACHABLE.exchanges);
     const body = z
@@ -293,6 +299,65 @@ describe('GlobalpingTraceSource: parsing the recorded Route', () => {
     expect(hops.map((hop) => hop.index)).toEqual([1, 2]);
   });
 
+});
+
+/** The Hops a run yields before it throws, and what it threw. */
+async function collectUntilFailure(hops: AsyncIterable<RawHop>): Promise<{ hops: RawHop[]; error: unknown }> {
+  const all: RawHop[] = [];
+  try {
+    for await (const hop of hops) all.push(hop);
+  } catch (error) {
+    return { hops: all, error };
+  }
+  throw new Error('the run did not fail');
+}
+
+describe('GlobalpingTraceSource: a measurement that stops partway (architecture.md §3.3)', () => {
+  const [created] = REACHABLE.exchanges;
+  if (!created) throw new Error('empty recording');
+  const broken: GlobalpingExchange = { request: { method: 'GET', path: '/measurements/x' }, response: { status: 503, etag: null } };
+
+  it('yields the Hops that have answered so far when Globalping fails mid-poll, then is unavailable', async () => {
+    const run = start(source([created, inProgressPoll(finishedMeasurement(REACHABLE.exchanges), 4), broken]).traceSource);
+    const { hops, error } = await collectUntilFailure(run.hops);
+
+    expect(hops.map((hop) => [hop.index, hop.kind])).toEqual([
+      [1, 'responding'],
+      [2, 'responding'],
+      [3, 'silent'],
+      [4, 'responding'],
+    ]);
+    expect(error).toBeInstanceOf(TraceSourceUnavailable);
+    expect(String(error)).toMatch(/503/);
+  });
+
+  it('yields no Hop when Globalping fails before any TTL has answered', async () => {
+    const [, noHopsYet] = REACHABLE.exchanges;
+    if (!noHopsYet) throw new Error('short recording');
+    const run = start(source([created, noHopsYet, inProgressPoll(finishedMeasurement(REACHABLE.exchanges), 0), broken]).traceSource);
+    const { hops, error } = await collectUntilFailure(run.hops);
+
+    expect(hops).toEqual([]);
+    expect(error).toBeInstanceOf(TraceSourceUnavailable);
+  });
+
+  it('yields the Hops that have answered so far when the Trace is aborted mid-poll, then passes the abort on', async () => {
+    const controller = new AbortController();
+    const { traceSource } = source([created, inProgressPoll(finishedMeasurement(REACHABLE.exchanges), 4)], {
+      wait: async () => {
+        controller.abort(new Error('Trace timed out'));
+        controller.signal.throwIfAborted();
+      },
+    });
+    const run = start(traceSource, { signal: controller.signal });
+    const { hops, error } = await collectUntilFailure(run.hops);
+
+    expect(hops.map((hop) => hop.index)).toEqual([1, 2, 3, 4]);
+    expect(String(error)).toMatch('Trace timed out');
+  });
+});
+
+describe('GlobalpingTraceSource: the HTTP Check', () => {
   it('runs no HTTP Check until #20', async () => {
     const run = start(source(REACHABLE.exchanges).traceSource);
     await collect(run.hops);

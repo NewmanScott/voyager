@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import type { Origin, RawHop } from '@voyager/contracts';
+import type { CountryCode, Origin, RawHop } from '@voyager/contracts';
 import {
   TraceSourceUnavailable,
   type OriginChoice,
@@ -11,7 +11,7 @@ import {
 } from './trace-source.js';
 
 /** Globalping asks clients to wait 500 ms after each response before polling again. */
-export const POLL_INTERVAL_MS = 500;
+const POLL_INTERVAL_MS = 500;
 
 export interface GlobalpingTraceSourceOptions {
   /** `GLOBALPING_API_URL`, e.g. https://api.globalping.io/v1 */
@@ -62,12 +62,7 @@ const Measurement = z.object({
 });
 type Measurement = z.infer<typeof Measurement>;
 
-type Location = { country: string } | { magic: string };
-
-/** The Viewer's country if it is a well-formed ISO 3166-1 alpha-2 code, else `null`. */
-function countryCode(viewerCountry: string | null): string | null {
-  return viewerCountry !== null && /^[A-Z]{2}$/.test(viewerCountry) ? viewerCountry : null;
-}
+type Location = { country: CountryCode } | { magic: string };
 
 /** "Globalping probe, City, CC (ASN)". */
 function toOrigin(probe: Probe): Origin {
@@ -93,17 +88,19 @@ function toOrigin(probe: Probe): Origin {
  */
 const LOCAL_ALIASES = new Set(['_gateway']);
 
+/** The RTT of each timed reply at this TTL; a probe that got no reply has no RTT. */
+const replyRtts = (hop: MtrHop) => hop.timings.flatMap((timing) => (typeof timing.rtt === 'number' ? [timing.rtt] : []));
+
 /** Rounds to the microsecond, the precision mtr reports. */
 const toMs = (value: number) => Math.round(value * 1000) / 1000;
 
 /**
  * One mtr hop as the Hop at TTL `index`. The RTTs come from the individual replies: Globalping's
- * own `stats.avg` is rounded to 0.1 ms and can exceed `stats.max`. Globalping reports one address
- * per TTL (its Probe keeps the last responder when several answer, as under load balancing), so
- * there are no other responders to list.
+ * own `stats.avg` is rounded to 0.1 ms and can exceed `stats.max`. Globalping's mtr JSON has one
+ * address per TTL, so there are no other responders to list.
  */
 function toRawHop(hop: MtrHop, index: number): RawHop {
-  const rtts = hop.timings.flatMap((timing) => (typeof timing.rtt === 'number' ? [timing.rtt] : []));
+  const rtts = replyRtts(hop);
   // An address with no timed reply has no RTT to show, so it is shown as a Hop that didn't answer.
   if (hop.resolvedAddress === null || rtts.length === 0) return { index, kind: 'silent', lossPercent: hop.stats.loss };
   return {
@@ -122,6 +119,21 @@ function toRawHop(hop: MtrHop, index: number): RawHop {
     },
     lossPercent: hop.stats.loss,
   };
+}
+
+/** The Hops of the measurement's latest poll, kept for a run that stops before it finishes. */
+interface Progress {
+  hops: readonly MtrHop[];
+}
+
+/**
+ * The Hops of an unfinished measurement that can be shown honestly: every TTL up to the last one
+ * with a timed reply. A TTL before it with no reply is Silent so far; a TTL after it may still be
+ * waiting for its first reply, so it is left out rather than shown as Silent.
+ */
+function settled(hops: readonly MtrHop[]): readonly MtrHop[] {
+  const last = hops.findLastIndex((hop) => hop.resolvedAddress !== null && replyRtts(hop).length > 0);
+  return hops.slice(0, last + 1);
 }
 
 /**
@@ -148,18 +160,26 @@ export class GlobalpingTraceSource implements TraceSource {
       resolveOrigin = resolve;
       rejectOrigin = reject;
     });
-    const finished = this.measure(request, resolveOrigin);
+    const progress: Progress = { hops: [] };
+    const finished = this.measure(request, resolveOrigin, progress);
     // A failure reaches the caller through `origin` while it is pending, and always through `hops`.
     // Rejecting an `origin` that has already resolved does nothing.
     finished.catch(rejectOrigin);
     origin.catch(() => {
       // Handled by whoever awaits `origin`; a caller that only reads `hops` sees the same failure there.
     });
-    return { origin, hops: this.hops(finished), httpCheck: Promise.resolve(null) };
+    return { origin, hops: this.hops(finished, progress), httpCheck: Promise.resolve(null) };
   }
 
-  /** Creates the measurement and polls it until it finishes, resolving the Origin on the way. */
-  private async measure(request: TraceSourceRequest, onOrigin: (choice: OriginChoice) => void): Promise<MtrResult> {
+  /**
+   * Creates the measurement and polls it until it finishes, resolving the Origin on the way and
+   * keeping the latest Hops in `progress`.
+   */
+  private async measure(
+    request: TraceSourceRequest,
+    onOrigin: (choice: OriginChoice) => void,
+    progress: Progress,
+  ): Promise<MtrResult> {
     const { signal } = request;
     const { id, warnings } = await this.create(request);
     let originFound = false;
@@ -182,6 +202,7 @@ export class GlobalpingTraceSource implements TraceSource {
         originFound = true;
         onOrigin({ origin: toOrigin(first.probe), warnings });
       }
+      progress.hops = first.result.hops;
       if (measurement.status === 'finished') return first.result;
       await this.wait(POLL_INTERVAL_MS, signal);
     }
@@ -193,7 +214,7 @@ export class GlobalpingTraceSource implements TraceSource {
    */
   private async create(request: TraceSourceRequest): Promise<{ id: string; warnings: SourceWarning[] }> {
     const { defaultProbeLocation } = this.options;
-    const country = countryCode(request.viewerCountry);
+    const country = request.viewerCountry;
     if (country !== null) {
       const id = await this.post(request, { country });
       if (id !== null) return { id, warnings: [] };
@@ -217,7 +238,7 @@ export class GlobalpingTraceSource implements TraceSource {
       body: JSON.stringify({ type: 'mtr', target: request.destinationIp, locations: [location], limit: 1 }),
     });
     if (response.status === 422) {
-      const error = ErrorBody.safeParse(await response.json().catch(() => null));
+      const error = await readBody(response, ErrorBody);
       if (error.data?.error.type === 'no_probes_found') return null;
       throw new TraceSourceUnavailable(`Globalping refused the measurement (422 ${error.data?.error.type ?? 'no details'}).`);
     }
@@ -242,10 +263,18 @@ export class GlobalpingTraceSource implements TraceSource {
 
   /**
    * The Route once the measurement has finished, all at once. A Probe whose mtr failed partway
-   * still yields the Hops it found before the run becomes unavailable.
+   * still yields the Hops it found before the run becomes unavailable. If polling fails or the
+   * Trace is aborted first, the settled Hops of the last poll are yielded before the error is
+   * passed on, so a Trace that already has a Route ends truncated rather than failed.
    */
-  private async *hops(finished: Promise<MtrResult>): AsyncGenerator<RawHop> {
-    const result = await finished;
+  private async *hops(finished: Promise<MtrResult>, progress: Progress): AsyncGenerator<RawHop> {
+    let result: MtrResult;
+    try {
+      result = await finished;
+    } catch (error) {
+      for (const [i, hop] of settled(progress.hops).entries()) yield toRawHop(hop, i + 1);
+      throw error;
+    }
     for (const [i, hop] of result.hops.entries()) yield toRawHop(hop, i + 1);
     if (result.status !== 'finished') {
       throw new TraceSourceUnavailable(`The Globalping Probe's mtr ended as ${result.status}.`);
@@ -255,14 +284,20 @@ export class GlobalpingTraceSource implements TraceSource {
 
 /** Why Globalping refused a request: 429 is the rate limit or quota; anything else is an error. */
 async function unavailable(response: Response, doing: string): Promise<TraceSourceUnavailable> {
-  const error = ErrorBody.safeParse(await response.json().catch(() => null));
+  const error = await readBody(response, ErrorBody);
   const what = response.status === 429 ? 'Globalping rate limit or quota reached' : 'Globalping error';
   return new TraceSourceUnavailable(`${what} while ${doing} (${response.status} ${error.data?.error.type ?? 'no details'}).`);
 }
 
+/** A Globalping response body checked against `schema`. */
+async function readBody<T>(response: Response, schema: z.ZodType<T>): Promise<z.ZodSafeParseResult<T>> {
+  // A body that is empty or not JSON is read as `null`, which fails the check like any wrong shape.
+  return schema.safeParse(await response.json().catch(() => null));
+}
+
 /** A Globalping response body, or an unavailable run if it isn't the expected shape. */
 async function parse<T>(response: Response, schema: z.ZodType<T>, what: string): Promise<T> {
-  const result = schema.safeParse(await response.json().catch(() => null));
+  const result = await readBody(response, schema);
   if (!result.success) throw new TraceSourceUnavailable(`Globalping sent an unexpected ${what}.`, { cause: result.error });
   return result.data;
 }

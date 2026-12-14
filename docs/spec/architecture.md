@@ -70,7 +70,7 @@ interface TraceSource {
     hostname: string;           // used for the HTTP Check's Host header / SNI
     scheme: 'http' | 'https';
     path: string;
-    viewerCountry: string | null;
+    viewerCountry: CountryCode | null; // ISO 3166-1 alpha-2, parsed in viewer/; null when unknown
     signal: AbortSignal;
   }): TraceRun;
 }
@@ -86,8 +86,8 @@ interface TraceRun {
   - Creates two measurements on the same Probe: `mtr` against `destinationIp`, then `http` against `destinationIp` with `request.host = hostname`. The second uses Globalping's `locations: <first measurement id>` to reuse the same Probe. (#19 runs the `mtr` only; `httpCheck` is `null` until #20.)
   - Polls each measurement waiting 500 ms after each response, sending the last `ETag` as `If-None-Match`. The Trace's `AbortSignal` cancels the requests and the wait.
   - Asks for a Probe in `viewerCountry` (`locations: [{ country }]`). If the country is unknown or Globalping answers `422 no_probes_found`, it asks for `DEFAULT_PROBE_LOCATION` (`[{ magic }]`) and raises `PROBE_LOCATION_FALLBACK`.
-  - The Origin comes from the first poll's Probe (city, country, ASN, network, city coordinates; no accuracy radius). The Hops arrive all at once when the measurement finishes; RTTs are computed from the individual replies.
-  - Globalping reports one address per TTL (its Probe keeps the last responder when several answer), so a Hop never lists other responders. The `_gateway` name mtr gives the first Hop is not reverse DNS and is dropped.
+  - The Origin comes from the first poll's Probe (city, country, ASN, network, city coordinates; no accuracy radius). The Hops arrive all at once when the measurement finishes; RTTs are computed from the individual replies. The Hops of the latest successful poll are kept: if a later poll fails (error, `429`, unreachable, unexpected response) or the Trace is aborted (timeout, `DELETE`, shutdown) before the measurement finishes, the run first yields the settled Hops of that poll, then passes the failure on. Settled means every TTL up to and including the last one that has an address and at least one timed reply; a TTL before it with no reply yet is yielded as Silent, and the TTLs after it are dropped, since they may still be waiting for their first reply. With no such TTL, nothing is yielded. Limits: the Route is only as recent as the last poll (up to one poll interval behind), and a TTL shown as Silent might have answered had the measurement finished.
+  - Globalping's `mtr` JSON has one address per TTL (and the raw mtr output in the recorded runs one line per TTL), so a Hop never lists other responders. Which responder Globalping reports when several answer at one TTL (load balancing) has not been observed. The `_gateway` name mtr gives the first Hop is not reverse DNS and is dropped.
   - A Globalping error, a `429` (rate limit or quota), no Probe at `DEFAULT_PROBE_LOCATION`, an unreachable API or an unexpected response make the run unavailable (`TRACE_SOURCE_UNAVAILABLE`). A Probe whose `mtr` ends `failed` or `offline` still yields the Hops it found first.
 - **`LocalTraceSource`** (switched on only if the spike passes; **it failed**, see [spike 0001](../spikes/0001-render-network-feasibility.md), so this source is not built in the MVP):
   - Runs `traceroute -U -n -q 3 -m 30 -w 2 <ip>` with `execFile` (never a shell), with the IP as the only variable argument. It parses each line as it streams in.
@@ -118,8 +118,9 @@ POST /traces
 ```
 
 - An `AbortController` per Trace enforces `TRACE_TIMEOUT_MS` (60 s) and `DELETE` cancellation.
-- If the timeout fires after at least one Hop has arrived, the Trace moves on to `enriching` with `DESTINATION_NOT_REACHED`. If it fires before any Hop, the Trace fails with `TRACE_TIMEOUT`.
-- The same holds when the Trace Source fails (`TRACE_SOURCE_UNAVAILABLE`) after at least one Hop: the Trace is `ready` with the Hops so far, `TRACE_TRUNCATED` and `DESTINATION_NOT_REACHED`, because `failed` is only for when there is nothing honest to show (PRD principle 4). Before any Hop, it fails with `TRACE_SOURCE_UNAVAILABLE`.
+- If the timeout fires after at least one Hop has arrived, the Trace moves on to `enriching` with the Hops so far, `TRACE_TRUNCATED`, and `DESTINATION_NOT_REACHED` unless the Destination is among them. If it fires before any Hop, the Trace fails with `TRACE_TIMEOUT`.
+- The same holds when the Trace Source fails (`TRACE_SOURCE_UNAVAILABLE`) after at least one Hop: the Trace is `ready` with the Hops so far, `TRACE_TRUNCATED` and (unless the Destination is among them) `DESTINATION_NOT_REACHED`, because `failed` is only for when there is nothing honest to show (PRD principle 4). Before any Hop, it fails with `TRACE_SOURCE_UNAVAILABLE`.
+- "At least one Hop" counts the Hops the Trace Source has yielded when it stops. `GlobalpingTraceSource` yields a measurement's Hops only when it finishes, so on a failure or abort mid-measurement it first yields the settled Hops of its last successful poll (§3.2); if that poll had none, the Trace fails as above.
 
 ### 3.4 Enrichment and placement
 
