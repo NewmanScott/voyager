@@ -9,7 +9,7 @@ The public website URL a Viewer submits for measurement.
 _Avoid_: Site, input, request
 
 **Destination**:
-The single IP address, resolved from the Target's hostname, that a Trace is run against.
+The single IP address, resolved from the Target's hostname, that a Trace is run against. The **Destination Hop** is the Responding Hop whose IP is the Destination's.
 _Avoid_: Server, endpoint, host
 
 **Trace**:
@@ -89,7 +89,7 @@ A network operator whose Hop hostnames carry a city code in a fixed position, su
 _Avoid_: ISP, transit provider, operator
 
 **Anycast**:
-An address announced from many places at once, so each Probe reaches the nearest one. It has no single location, so an anycast Destination (and the Destination Hop) is never placed; it is shown as "served from many locations". Only the Destination is labelled anycast: a backbone Hop that RIPE IPmap calls anycast is placed from its hostname or GeoLite2 instead.
+An address announced from many places at once, so each Probe reaches the nearest one. It has no single location, so an anycast Destination (and the Destination Hop) is never placed; it is shown as "served from many locations". Only the Destination is labelled anycast: any other Hop that RIPE IPmap calls anycast is placed from its hostname or GeoLite2 instead.
 _Avoid_: CDN address, multi-location
 
 **Implausible Location**:
