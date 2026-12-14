@@ -1,0 +1,253 @@
+import { render, screen } from '@testing-library/angular';
+import type { GlobeInstance } from 'globe.gl';
+import { GLOBE_LIBRARY, GlobeViewComponent, type GlobeLibrary } from './globe-view';
+import type { GlobeArc, GlobeMarker } from './globe-route';
+
+type Call = [method: string, args: unknown[]];
+
+/** Stands in for globe.gl, which needs WebGL: records every chained call it receives. */
+class FakeGlobe {
+  static readonly instances: FakeGlobe[] = [];
+  readonly calls: Call[] = [];
+  pov = { lat: 10, lng: 20, altitude: 2 };
+  readonly instance: GlobeInstance;
+
+  constructor(readonly element: HTMLElement) {
+    FakeGlobe.instances.push(this);
+    const proxy: object = new Proxy(
+      {},
+      {
+        get: (_target, method) => {
+          if (typeof method !== 'string' || method === 'then') return undefined;
+          return (...args: unknown[]) => {
+            this.calls.push([method, args]);
+            if (method === 'pointOfView' && args.length === 0) return this.pov;
+            return proxy;
+          };
+        },
+      },
+    );
+    this.instance = proxy as GlobeInstance;
+  }
+
+  /** The arguments of the last call to `method`. */
+  last(method: string): unknown[] | undefined {
+    return [...this.calls].reverse().find(([name]) => name === method)?.[1];
+  }
+
+  called(method: string): boolean {
+    return this.calls.some(([name]) => name === method);
+  }
+}
+
+const LAND = [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [] } }];
+
+const libraryOf = (): GlobeLibrary => ({
+  Globe: function Globe(element: HTMLElement) {
+    return new FakeGlobe(element).instance;
+  } as unknown as GlobeLibrary['Globe'],
+  land: LAND,
+});
+
+const ORIGIN: GlobeMarker = {
+  id: 'origin',
+  kind: 'origin',
+  hopIndex: null,
+  lat: 39.04,
+  lng: -77.49,
+  colour: '#e5e7eb',
+  faint: false,
+  label: 'Origin: Ashburn, US (approximate)',
+};
+const HOP: GlobeMarker = {
+  id: 'hop-4',
+  kind: 'hop',
+  hopIndex: 4,
+  lat: 51.5,
+  lng: -0.1,
+  colour: 'hsl(28 100% 50%)',
+  faint: true,
+  label: 'Hop 4: London, GB (approximate)',
+};
+const GAP: GlobeArc = {
+  id: 'origin-hop-4',
+  fromId: 'origin',
+  toId: 'hop-4',
+  startLat: 39.04,
+  startLng: -77.49,
+  endLat: 51.5,
+  endLng: -0.1,
+  hiddenHops: 3,
+  dashed: true,
+  label: '3 hops not shown',
+  labelLat: 50,
+  labelLng: -40,
+  faint: true,
+};
+const SOLID: GlobeArc = { ...GAP, id: 'solid', hiddenHops: 0, dashed: false, label: null, faint: false };
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+async function renderGlobe(
+  inputs: { markers?: GlobeMarker[]; arcs?: GlobeArc[]; focusedHopId?: number | null } = {},
+  load: () => Promise<GlobeLibrary> = () => Promise.resolve(libraryOf()),
+) {
+  FakeGlobe.instances.length = 0;
+  const markerClick = vi.fn<(marker: GlobeMarker) => void>();
+  const markerHover = vi.fn<(marker: GlobeMarker | null) => void>();
+  const view = await render(GlobeViewComponent, {
+    inputs: { markers: [ORIGIN, HOP], arcs: [GAP], focusedHopId: null, ...inputs },
+    on: { markerClick, markerHover },
+    providers: [{ provide: GLOBE_LIBRARY, useValue: load }],
+  });
+  await settle();
+  view.detectChanges();
+  return { ...view, markerClick, markerHover, globe: () => FakeGlobe.instances[0] };
+}
+
+/** The HTML element globe.gl would place for the datum at `index` of `htmlElementsData`. */
+function htmlElementAt(globe: FakeGlobe, index: number): HTMLElement {
+  const [data] = globe.last('htmlElementsData') ?? [];
+  const [toElement] = globe.last('htmlElement') ?? [];
+  if (!Array.isArray(data) || typeof toElement !== 'function') throw new Error('No HTML elements given to the globe');
+  return (toElement as (datum: unknown) => HTMLElement)(data[index]);
+}
+
+describe('GlobeViewComponent (ADR-0001)', () => {
+  it('creates the globe in its own container, with the land polygons', async () => {
+    const { globe, container } = await renderGlobe();
+
+    expect(globe()?.element).toBe(container.querySelector('.globe-canvas'));
+    expect(globe()?.last('polygonsData')).toEqual([LAND]);
+  });
+
+  it('places a marker for each marker and a label for each dashed arc, at their points', async () => {
+    const { globe } = await renderGlobe();
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+
+    const [lat] = fake.last('htmlLat') ?? [];
+    const [lng] = fake.last('htmlLng') ?? [];
+    const [data] = fake.last('htmlElementsData') ?? [];
+    const at = (datum: unknown) => [(lat as (d: unknown) => number)(datum), (lng as (d: unknown) => number)(datum)];
+    expect(Array.isArray(data) && data.map(at)).toEqual([
+      [39.04, -77.49],
+      [51.5, -0.1],
+      [50, -40],
+    ]);
+    expect(htmlElementAt(fake, 1).getAttribute('aria-label')).toBe('Hop 4: London, GB (approximate)');
+    expect(htmlElementAt(fake, 2).textContent).toBe('3 hops not shown');
+  });
+
+  it('gives each kind of marker its own shape, and draws faint markers faint', async () => {
+    const { globe } = await renderGlobe();
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+
+    const origin = htmlElementAt(fake, 0);
+    const hop = htmlElementAt(fake, 1);
+    expect(origin.classList).toContain('globe-marker--origin');
+    expect(origin.classList).not.toContain('globe-marker--faint');
+    expect(hop.classList).toContain('globe-marker--hop');
+    expect(hop.classList).toContain('globe-marker--faint');
+    expect(hop.style.getPropertyValue('--marker-colour')).toBe('hsl(28 100% 50%)');
+  });
+
+  it('draws the arcs, dashed over Hops not shown and solid between adjacent TTLs', async () => {
+    const { globe } = await renderGlobe({ arcs: [GAP, SOLID] });
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+
+    expect(fake.last('arcsData')).toEqual([[GAP, SOLID]]);
+    const [dashGap] = fake.last('arcDashGap') ?? [];
+    const gapOf = dashGap as (arc: GlobeArc) => number;
+    expect(gapOf(GAP)).toBeGreaterThan(0);
+    expect(gapOf(SOLID)).toBe(0);
+    const [colour] = fake.last('arcColor') ?? [];
+    const colourOf = colour as (arc: GlobeArc) => string;
+    expect(colourOf(GAP)).not.toBe(colourOf(SOLID));
+  });
+
+  it('passes new markers and arcs to the same globe', async () => {
+    const { globe, rerender, detectChanges } = await renderGlobe();
+
+    await rerender({ partialUpdate: true, inputs: { markers: [ORIGIN], arcs: [] } });
+    detectChanges();
+
+    expect(FakeGlobe.instances).toHaveLength(1);
+    const [data] = globe()?.last('htmlElementsData') ?? [];
+    expect(data).toHaveLength(1);
+    expect(globe()?.last('arcsData')).toEqual([[]]);
+  });
+
+  it('emits markerClick and markerHover from a marker', async () => {
+    const { globe, markerClick, markerHover } = await renderGlobe();
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+    const hop = htmlElementAt(fake, 1);
+
+    hop.dispatchEvent(new MouseEvent('mouseenter'));
+    hop.click();
+    hop.dispatchEvent(new MouseEvent('mouseleave'));
+
+    expect(markerClick).toHaveBeenCalledWith(HOP);
+    expect(markerHover.mock.calls).toEqual([[HOP], [null]]);
+  });
+
+  it('points the camera at the focused Hop', async () => {
+    const { globe, rerender, detectChanges } = await renderGlobe();
+
+    await rerender({ partialUpdate: true, inputs: { focusedHopId: 4 } });
+    detectChanges();
+
+    expect(globe()?.last('pointOfView')).toEqual([{ lat: 51.5, lng: -0.1 }, expect.any(Number)]);
+  });
+
+  it('turns the camera to the first marker of a Route, and only then', async () => {
+    const { globe, rerender, detectChanges } = await renderGlobe({ markers: [] });
+    expect(globe()?.called('pointOfView')).toBe(false);
+
+    await rerender({ partialUpdate: true, inputs: { markers: [ORIGIN] } });
+    detectChanges();
+    expect(globe()?.last('pointOfView')).toEqual([{ lat: 39.04, lng: -77.49 }, expect.any(Number)]);
+
+    await rerender({ partialUpdate: true, inputs: { markers: [ORIGIN, HOP] } });
+    detectChanges();
+    expect(globe()?.calls.filter(([method]) => method === 'pointOfView')).toHaveLength(1);
+  });
+
+  it('zooms in and out with the + and − buttons (FR-16)', async () => {
+    const { globe } = await renderGlobe();
+
+    screen.getByRole('button', { name: 'Zoom in' }).click();
+    const [zoomedIn] = globe()?.last('pointOfView') ?? [];
+    // Only the altitude changes: the camera stays over the same point.
+    expect(Object.keys(zoomedIn ?? {})).toEqual(['altitude']);
+    expect((zoomedIn as { altitude: number }).altitude).toBeLessThan(2);
+
+    screen.getByRole('button', { name: 'Zoom out' }).click();
+    const [zoomedOut] = globe()?.last('pointOfView') ?? [];
+    expect((zoomedOut as { altitude: number }).altitude).toBeGreaterThan(2);
+  });
+
+  it('labels locations approximate (FR-18)', async () => {
+    await renderGlobe();
+
+    expect(screen.getByText('Locations are approximate.')).toBeTruthy();
+  });
+
+  it('says so when the globe cannot be loaded', async () => {
+    await renderGlobe({}, () => Promise.reject(new Error('chunk failed')));
+
+    expect(screen.getByRole('status').textContent).toContain('The globe could not be loaded');
+    expect(FakeGlobe.instances).toHaveLength(0);
+  });
+
+  it('tears the globe down when it is removed', async () => {
+    const { globe, fixture } = await renderGlobe();
+
+    fixture.destroy();
+
+    expect(globe()?.called('_destructor')).toBe(true);
+  });
+});
