@@ -16,6 +16,7 @@ import type {
   WarningCode,
 } from '@voyager/contracts';
 import type { Dns, DnsFailureCode } from '../dns/dns.js';
+import { enrichDestination, enrichHop, type GeoDatabase } from '../enrichment/enrichment.js';
 import type { EventListener, TraceStore } from '../store/store.js';
 import { parseTarget, type AllowedIp, type DestinationLookup } from '../target/target.js';
 import {
@@ -36,6 +37,8 @@ export interface TracesOptions {
   dns: Dns;
   /** The one configured Trace Source (ADR-0002). */
   traceSource: TraceSource;
+  /** GeoLite2 City and ASN, for Enrichment. */
+  geo: GeoDatabase;
   now: () => Date;
   /** Every Trace is aborted after this long (`TRACE_TIMEOUT_MS`). */
   traceTimeoutMs: number;
@@ -350,15 +353,39 @@ export class Traces {
       }
 
       const enrichingAt = this.options.now().toISOString();
-      record({ ...current(), phase: 'enriching' }, { event: 'phase', data: { phase: 'enriching', at: enrichingAt } });
-      // Enrichment comes with #21.
+      const { destination } = current();
+      const enrichedDestination = destination === null ? null : enrichDestination(destination, this.options.geo);
+      record({ ...current(), phase: 'enriching', destination: enrichedDestination }, { event: 'phase', data: { phase: 'enriching', at: enrichingAt } });
+      this.enrich(current, record, log);
       const settled = await httpCheck;
       if (settled !== null) this.recordHttpCheck(current, settled, record, log);
       if (signal.reason instanceof Shutdown) throw signal.reason;
-      return summary;
+      return summarise(current().hops, destinationIp);
     } finally {
       clearTimeout(httpCheckTimer);
       httpCheckRun.abort();
+    }
+  }
+
+  /**
+   * Enriches every Responding Hop and sends it again under the same index (architecture.md §3.4).
+   * Internal and Silent Hops are never enriched. Raises `ENRICHMENT_PARTIAL` if any is left Unplaced.
+   */
+  private enrich(current: () => Trace, record: RecordEvent, log: FastifyBaseLogger): void {
+    const originPoint = current().origin?.location.point ?? null;
+    for (const hop of current().hops) {
+      if (hop.kind !== 'responding') continue;
+      const enriched = enrichHop(hop, this.options.geo, originPoint);
+      const hops = current().hops.map((known) => (known.index === hop.index ? enriched : known));
+      record({ ...current(), hops }, { event: 'hop', data: enriched });
+    }
+    const responding = current().hops.filter((hop) => hop.kind === 'responding');
+    const unplaced = responding.filter((hop) => !hop.placement.placed).length;
+    log.info({ phase: 'enriching', responding: responding.length, unplaced }, 'Route enriched');
+    if (unplaced > 0) {
+      const noun = responding.length === 1 ? 'Hop' : 'Hops';
+      const message = `${unplaced} of ${responding.length} Responding ${noun} could not be placed on the globe: they have no credible city-level location.`;
+      this.warn(current, 'ENRICHMENT_PARTIAL', message, record);
     }
   }
 

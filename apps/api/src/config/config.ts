@@ -60,6 +60,9 @@ const EnvSchema = z.object({
     .min(1)
     .refine((value) => !value.includes(','), { error: 'join terms with + (e.g. Virginia+US); a comma matches no Probe' })
     .default('Virginia+US'),
+  // GeoLite2 City and ASN. The defaults are where the Docker image puts them (apps/api/Dockerfile).
+  GEOLITE2_CITY_PATH: z.string().trim().min(1).default('/data/GeoLite2-City.mmdb'),
+  GEOLITE2_ASN_PATH: z.string().trim().min(1).default('/data/GeoLite2-ASN.mmdb'),
 }).refine((env) => !(env.NODE_ENV === 'production' && env.TRACE_SOURCE === 'fake'), {
   // A played-back Route shown as a real one would misrepresent it (ADR-0002).
   path: ['TRACE_SOURCE'],
@@ -91,6 +94,8 @@ const ConfigSchema = EnvSchema.transform((env) => ({
     token: env.GLOBALPING_TOKEN,
     defaultProbeLocation: env.DEFAULT_PROBE_LOCATION,
   },
+  /** The GeoLite2 databases Enrichment reads. In production the API refuses to start without them. */
+  geolite: { cityPath: env.GEOLITE2_CITY_PATH, asnPath: env.GEOLITE2_ASN_PATH },
 }));
 
 export type Config = z.output<typeof ConfigSchema>;

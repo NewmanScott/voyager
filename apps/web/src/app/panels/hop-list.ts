@@ -2,7 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import type { Hop } from '@voyager/contracts';
 import { toHopRow } from './route-text';
 
-/** Every Hop of the Route in TTL order, filled in as each is discovered (FR-6, FR-11, FR-12). */
+/**
+ * Every Hop of the Route in TTL order, filled in as each is discovered and updated as it is enriched
+ * (FR-6, FR-11, FR-12), with the reason a Hop is not placed (FR-13).
+ */
 @Component({
   selector: 'app-hop-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -15,6 +18,8 @@ import { toHopRow } from './route-text';
             <th scope="col">Hop</th>
             <th scope="col">Address</th>
             <th scope="col">Hostname</th>
+            <th scope="col">Network</th>
+            <th scope="col">Location</th>
             <th scope="col">Average RTT</th>
             <th scope="col">Loss</th>
           </tr>
@@ -31,6 +36,13 @@ import { toHopRow } from './route-text';
                 }
               </td>
               <td>{{ row.hostname }}</td>
+              <td>{{ row.network }}</td>
+              <td>
+                {{ row.location }}
+                @if (row.unplacedReason; as reason) {
+                  <span class="unplaced">{{ reason }}</span>
+                }
+              </td>
               <td>{{ row.rtt }}</td>
               <td>{{ row.loss }}</td>
             </tr>
@@ -49,6 +61,11 @@ import { toHopRow } from './route-text';
       text-align: left;
       padding: 0.25rem 0.5rem;
       border-bottom: 1px solid #ddd;
+    }
+    .unplaced {
+      display: block;
+      font-size: 0.85em;
+      color: #8a4b00;
     }
     .silent,
     .internal {

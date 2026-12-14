@@ -59,8 +59,24 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      # CI has no MaxMind account: build with MaxMind's public test databases instead of the download.
       - name: Build image
-        run: docker build -f apps/api/Dockerfile -t voyager-api:ci .
+        run: docker build -f apps/api/Dockerfile --build-arg GEOLITE2_SOURCE=test -t voyager-api:ci .
+      # The real download needs the GeoIP.conf build secret: without it the build must fail, not
+      # ship an image without GeoLite2. It must fail for that reason: BuildKit's own missing-secret
+      # error (session/secrets/secrets.go: "secret <id>: not found"), so an image-pull failure or a
+      # Dockerfile typo fails this step too.
+      - name: The GeoLite2 download refuses to build without its secret
+        run: |
+          if docker build -f apps/api/Dockerfile --target geolite . > build.log 2>&1; then
+            echo "::error::The GeoLite2 download stage built without the GeoIP.conf secret"
+            exit 1
+          fi
+          grep -F "secret GeoIP_conf: not found" build.log || {
+            cat build.log
+            echo "::error::The build failed, but not for the missing GeoIP.conf secret"
+            exit 1
+          }
       - name: Smoke test
         run: |
           docker run -d --name api -p 10000:10000 \
@@ -70,6 +86,8 @@ jobs:
             if body=$(curl -fsS http://localhost:10000/api/v1/health); then
               echo "$body"
               test "$body" = "{\"status\":\"ok\",\"version\":\"${GITHUB_SHA}\"}"
+              # Memory with GeoLite2 loaded (test databases here, so a floor; spike 0001 budget: 300 MB).
+              docker stats --no-stream api
               exit 0
             fi
             sleep 1

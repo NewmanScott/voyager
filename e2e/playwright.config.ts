@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { GEOLITE_TEST_PATHS } from '../apps/api/src/enrichment/fake-geolite';
 import { API_BASE_URL, API_PORT, WEB_PORT } from './servers';
 
 /**
@@ -28,6 +29,9 @@ export default defineConfig({
         // Explicit, so a NODE_ENV=production in the shell can't make the API refuse the fake.
         NODE_ENV: 'test',
         TRACE_SOURCE: 'fake',
+        // MaxMind's test databases (made-up locations; apps/api/test-data/geolite2/README.md).
+        GEOLITE2_CITY_PATH: GEOLITE_TEST_PATHS.cityPath,
+        GEOLITE2_ASN_PATH: GEOLITE_TEST_PATHS.asnPath,
         LOG_LEVEL: 'warn',
       },
       reuseExistingServer: false,

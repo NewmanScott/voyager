@@ -1,13 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import type { Config } from './config/config.js';
 import { createDns, type DnsClient } from './dns/dns.js';
+import { GeoLiteUnavailable, noGeoLite, openGeoLite, type GeoDatabase } from './enrichment/enrichment.js';
 import { buildApp } from './http/app.js';
 import { TraceStore } from './store/store.js';
 import { FakeTraceSource, loadRecording } from './trace-sources/fake-trace-source.js';
 import { GlobalpingTraceSource } from './trace-sources/globalping-trace-source.js';
 import type { TraceSource } from './trace-sources/trace-source.js';
 import { Traces } from './traces/traces.js';
-import { unknownViewerCountry, type ViewerCountryLookup } from './viewer/viewer.js';
+import { geoLiteViewerCountry, type ViewerCountryLookup } from './viewer/viewer.js';
 
 /**
  * The composition root: the only module allowed to import every other one, to wire them
@@ -26,8 +27,21 @@ export interface ComposeOptions {
   traceSource?: TraceSource | undefined;
   /** The `fetch` the Globalping Trace Source calls. Defaults to the global one. */
   globalpingFetch?: typeof fetch;
-  /** The Viewer's country from their IP. Defaults to none known until GeoLite2 arrives (#21). */
+  /** The Viewer's country from their IP. Defaults to GeoLite2 City. */
   viewerCountry?: ViewerCountryLookup;
+}
+
+/**
+ * GeoLite2 City and ASN from the configured paths. In production a missing database stops the API
+ * from starting; in development Enrichment goes on without it, and `missing` says why.
+ */
+async function geoLite(config: Config): Promise<{ geo: GeoDatabase; missing: GeoLiteUnavailable | null }> {
+  try {
+    return { geo: await openGeoLite(config.geolite), missing: null };
+  } catch (error) {
+    if (!(error instanceof GeoLiteUnavailable) || config.nodeEnv === 'production') throw error;
+    return { geo: noGeoLite, missing: error };
+  }
 }
 
 /** security.md §4: one DNS lookup may take at most 5 s. */
@@ -56,16 +70,18 @@ export async function composeApp(config: Config, options: ComposeOptions = {}): 
     now: () => performance.now(),
   });
   const traceSource = options.traceSource ?? (await configuredTraceSource(config, options.globalpingFetch));
+  const { geo, missing } = await geoLite(config);
 
   const app = await buildApp(config, {
     ...(options.logStream ? { logStream: options.logStream } : {}),
     ...(options.heartbeatMs !== undefined ? { heartbeatMs: options.heartbeatMs } : {}),
-    viewerCountry: options.viewerCountry ?? unknownViewerCountry,
+    viewerCountry: options.viewerCountry ?? geoLiteViewerCountry(geo),
     traces: (log) =>
       new Traces({
         store,
         dns,
         traceSource,
+        geo,
         now,
         traceTimeoutMs: config.traceTimeoutMs,
         httpCheckTimeoutMs: config.httpCheckTimeoutMs,
@@ -74,6 +90,10 @@ export async function composeApp(config: Config, options: ComposeOptions = {}): 
         log,
       }),
   });
+
+  if (missing !== null) {
+    app.log.warn({ err: missing }, 'GeoLite2 databases not found: no Hop will be placed (every one is no-location)');
+  }
 
   const sweep = setInterval(() => {
     store.sweep();

@@ -53,7 +53,9 @@ Nothing environment-specific is in the code: the API checks its environment with
 | `DEFAULT_PROBE_LOCATION` | `render.yaml` | `Virginia+US` | Globalping `magic` location used when the Viewer's country is unknown or has no Probe (`PROBE_LOCATION_FALLBACK`). Join terms with `+`: a comma matches no Probe (spike 0001). Also the default |
 | `GLOBALPING_API_URL` | optional | `https://api.globalping.io/v1` | The default; override only to point at another Globalping deployment |
 
-Later milestones add the GeoLite2 paths, rate limits and the `MAXMIND_LICENSE_KEY` build secret, as listed in [architecture.md §5](./spec/architecture.md#environment-variables). None is needed yet.
+| `GEOLITE2_CITY_PATH` / `GEOLITE2_ASN_PATH` | optional | `/data/GeoLite2-City.mmdb` / `/data/GeoLite2-ASN.mmdb` | Where the image puts GeoLite2; these are the defaults. In production the API refuses to start if either file is missing |
+
+Later milestones add the rate limits, as listed in [architecture.md §5](./spec/architecture.md#environment-variables).
 
 ### `voyager-web` (build time)
 
@@ -65,10 +67,30 @@ Later milestones add the GeoLite2 paths, rate limits and the `MAXMIND_LICENSE_KE
 ### Secrets
 
 - `GLOBALPING_TOKEN` (optional): create a token in the Globalping dashboard and set it on `voyager-api` under **Environment**. A Blueprint created before #19 does not prompt for it, so add it by hand.
+- `GeoIP.conf` (**required** for every `voyager-api` build) and `RENDER_DEPLOY_HOOK_URL` (for the weekly GeoLite2 refresh): see the next section. Both are kept only in Render and GitHub secrets ([security.md §8](./spec/security.md#8-information-exposure)).
 
-The MaxMind license key and the Render deploy hook (for `refresh-geolite.yml`) arrive with later milestones and are kept only in Render and GitHub secrets ([security.md §8](./spec/security.md#8-information-exposure)).
+## GeoLite2 (one-time setup, before the first deploy that includes #21)
+
+The API image downloads GeoLite2 City and ASN while it is built ([ADR-0005](./adr/0005-local-geolite2-refreshed-by-scheduled-redeploy.md)). A build without the MaxMind account fails, and so does every deploy after it, so do these steps before merging #21 to `main`.
+
+1. **MaxMind account.** Sign up for a free GeoLite2 account at maxmind.com, then under **Manage License Keys** create a license key. Note the **Account ID** and the key (shown once).
+2. **The `GeoIP.conf` secret file on Render.** Render dashboard > `voyager-api` > **Environment** > **Secret Files** > **Add Secret File**. Filename exactly `GeoIP.conf`, contents:
+
+   ```
+   AccountID <your account ID>
+   LicenseKey <your license key>
+   EditionIDs GeoLite2-City GeoLite2-ASN
+   ```
+
+   Save. Render mounts it only into the Docker build step that runs `geoipupdate` (as the build secret `GeoIP_conf`: Render replaces the `.` with `_`). It is never an environment variable: Render passes those to `docker build` as build args, which can end up in the image. Never commit a `GeoIP.conf`; `.dockerignore` keeps one out of the build context anyway.
+3. **The deploy hook as a GitHub secret.** Render dashboard > `voyager-api` > **Settings** > **Deploy Hook**: copy the URL (anyone with it can deploy, so it is a secret). In GitHub: **Settings > Secrets and variables > Actions > New repository secret**, name `RENDER_DEPLOY_HOOK_URL`, value the URL. With `gh`: `gh secret set RENDER_DEPLOY_HOOK_URL` and paste it when asked.
+4. **Check.** After the merge, the `voyager-api` build log shows `geoipupdate` fetching both editions, and the API starts (it refuses to start without the files). Then run **Actions > Refresh GeoLite2 > Run workflow** once: it should pass and start a new `voyager-api` deploy. From then on it runs every Wednesday. Without the secret it fails with a message naming it.
+
+CI never downloads GeoLite2: its image build uses `--build-arg GEOLITE2_SOURCE=test`, MaxMind's public test databases (`apps/api/test-data/geolite2/`), and checks that the download refuses to build without the secret.
 
 ## Local development
+
+Locally the API reads MaxMind's test databases (`GEOLITE2_*_PATH` in `.env.example`), whose locations are made up, so most real Hops show "no location". To see real ones, download GeoLite2 with your own account (`geoipupdate -f GeoIP.conf -d <dir>`, outside the repository) and point both paths at it.
 
 ```sh
 cp .env.example .env   # one file for both apps

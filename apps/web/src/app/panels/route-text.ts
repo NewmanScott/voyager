@@ -1,4 +1,4 @@
-import type { Hop, TraceSummary } from '@voyager/contracts';
+import type { Destination, GeoLocation, Hop, NetworkInfo, Placement, TraceSummary } from '@voyager/contracts';
 
 /** One row of the hop list, as text. */
 export interface HopRow {
@@ -6,6 +6,12 @@ export interface HopRow {
   kind: Hop['kind'];
   address: string;
   hostname: string;
+  /** ASN and network owner, from Enrichment. */
+  network: string;
+  /** City and country, always labelled approximate (FR-18). */
+  location: string;
+  /** Why a Responding Hop is not drawn on the globe (FR-13); `null` when it is, or is not yet enriched. */
+  unplacedReason: string | null;
   rtt: string;
   loss: string;
 }
@@ -20,6 +26,27 @@ function formatPercent(value: number | null): string {
   return value === null ? NONE : `${value} %`;
 }
 
+function networkText({ asn, organisation }: NetworkInfo): string {
+  const parts = [asn === null ? null : `AS${asn}`, organisation].filter((part) => part !== null);
+  return parts.length === 0 ? NONE : parts.join(' ');
+}
+
+function locationText({ city, country }: GeoLocation): string {
+  const place = [city, country].filter((part) => part !== null).join(', ');
+  return place === '' ? NONE : `${place} (approximate)`;
+}
+
+const UNPLACED_REASONS = {
+  pending: null,
+  'no-location': 'Not placed: no location',
+  'country-only': 'Not placed: country only',
+  implausible: 'Not placed: implausible location for its round-trip time',
+} as const;
+
+function unplacedReasonText(placement: Placement): string | null {
+  return placement.placed ? null : UNPLACED_REASONS[placement.reason];
+}
+
 /** FR-12: an Internal Hop shows only its latency; a Silent Hop has no address and no RTT. */
 export function toHopRow(hop: Hop): HopRow {
   switch (hop.kind) {
@@ -29,6 +56,9 @@ export function toHopRow(hop: Hop): HopRow {
         kind: hop.kind,
         address: hop.ip,
         hostname: hop.hostname ?? NONE,
+        network: networkText(hop.network),
+        location: hop.enriched ? locationText(hop.location) : 'Not located yet',
+        unplacedReason: unplacedReasonText(hop.placement),
         rtt: formatMs(hop.rtt.avgMs),
         loss: formatPercent(hop.lossPercent),
       };
@@ -38,6 +68,9 @@ export function toHopRow(hop: Hop): HopRow {
         kind: hop.kind,
         address: 'No response',
         hostname: NONE,
+        network: NONE,
+        location: NONE,
+        unplacedReason: null,
         rtt: NONE,
         loss: formatPercent(hop.lossPercent),
       };
@@ -47,6 +80,9 @@ export function toHopRow(hop: Hop): HopRow {
         kind: hop.kind,
         address: 'Internal hop',
         hostname: NONE,
+        network: NONE,
+        location: NONE,
+        unplacedReason: null,
         rtt: hop.rtt === null ? NONE : formatMs(hop.rtt.avgMs),
         loss: NONE,
       };
@@ -68,4 +104,14 @@ export function totalRttText({ totalRttMs, destinationReached }: TraceSummary): 
   return destinationReached
     ? `Total RTT to destination: ${formatMs(totalRttMs)}`
     : `Total RTT at the last responding Hop: ${formatMs(totalRttMs)}`;
+}
+
+/** The Destination's ASN and network owner, from Enrichment (FR-10). */
+export function destinationNetworkText({ network }: Destination): string {
+  return `Destination network: ${networkText(network)}`;
+}
+
+/** The Destination's city and country, labelled approximate (FR-10, FR-18). */
+export function destinationLocationText({ location }: Destination): string {
+  return `Destination location: ${locationText(location)}`;
 }

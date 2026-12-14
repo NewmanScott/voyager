@@ -51,7 +51,7 @@ render.yaml            Render Blueprint for both services
 | `ip-policy/` | Classifies an IP as public or blocked (a pure function) | — |
 | `dns/` | Resolves A, AAAA and CNAME with TTLs, then picks the Destination | `ip-policy` |
 | `trace-sources/` | The `TraceSource` interface; `GlobalpingTraceSource` and `LocalTraceSource` | `ip-policy` (local) |
-| `enrichment/` | GeoLite2 lookup, the plausibility check, placement decisions | — |
+| `enrichment/` | Locating IPs in GeoLite2, the plausibility check, placement decisions | — |
 | `store/` | In-memory Trace map with TTL expiry and a subscriber list per Trace | — |
 | `limits/` | Per-IP and app-wide rate limits and concurrency slots | — |
 | `viewer/` | The Viewer's country (for the Probe) and Viewer Location, from the request IP | `enrichment` |
@@ -108,13 +108,14 @@ POST /traces
  ├─ target.parse(url)                → 400 problem if invalid
  ├─ store.create(trace{phase:resolving}) → 202 {traceId}
  └─ async runTrace(trace):
-     (POST)     viewer country ← lookup(request.ip via TRUST_PROXY_HOPS); null until GeoLite2 (#21)
+     (POST)     viewer country ← GeoLite2 City(request.ip via TRUST_PROXY_HOPS); null when unknown
      resolving  dns.resolve(hostname) → pick the first A record that ip-policy allows
      tracing    source.start(...)     → emit origin (+ its warnings), emit hop* as they arrive (raw, unenriched)
                                          httpCheck runs at the same time
                                          once the Route ends: emit warning* (TRACE_TRUNCATED,
                                          DESTINATION_NOT_REACHED), not only at ready (#18)
-     enriching  enrich every hop (GeoLite2 + plausibility); emit hop updates
+     enriching  enrich the Destination and every Responding Hop (GeoLite2 + plausibility);
+                emit hop updates; ENRICHMENT_PARTIAL if any Responding Hop is Unplaced
                 await httpCheck (bounded by HTTP_CHECK_TIMEOUT_MS and the overall timeout);
                 emit its warnings, httpCheck, and HTTP_CHECK_FAILED if it failed or timed out
      ready      add the summary (destinationReached); emit completed
@@ -131,9 +132,13 @@ POST /traces
 ### 3.4 Enrichment and placement
 
 For each Responding Hop:
-1. Look up GeoLite2 City (location point, accuracy radius, city, country) and ASN (number, organisation).
+1. Locate its IP in GeoLite2 City (location point, accuracy radius, city, country) and ASN (number, organisation).
 2. **Plausibility check:** the largest possible distance is `maxKm = (rttMin_ms / 2) × 200 km/ms`, using light in fibre at about ⅔c, plus the accuracy radius. If the great-circle distance from the Origin is greater than `maxKm`, the placement is `{ placed: false, reason: 'implausible' }`. If the Origin has no point, the check is skipped.
-3. A Hop is placed only if it has a city-level point and passes the check. Country-only results give `reason: 'country-only'`. No result gives `reason: 'no-location'`.
+3. A Hop is placed only if it has a city-level point and passes the check. Country-only results give `reason: 'country-only'`, and so does a city with no point. No result gives `reason: 'no-location'`.
+
+- A country-level answer keeps only its country: GeoLite2's point for it is the country's centre, not the address, so `point` and `accuracyRadiusKm` are `null`. An implausible Hop keeps its location; it is only not placed.
+- Each Responding Hop is sent again as a `hop` event with the same `index` and `enriched: true`. If any Responding Hop is Unplaced, the Trace gets `ENRICHMENT_PARTIAL`.
+- Without the `.mmdb` files the API refuses to start in production. In development it logs one warning and every Responding Hop is Unplaced with `no-location` (so `ENRICHMENT_PARTIAL`).
 
 Internal and Silent Hops are never enriched. The Destination is enriched the same way, but is always shown in the summary.
 
@@ -169,11 +174,12 @@ src/app/
 | `voyager-api` | Web service (Docker) | Free, Virginia | Spins down after 15 minutes idle. Health check path `/api/v1/health`. |
 
 - **Docker image:** a multi-stage `node:22-slim` build.
-  - The build stage downloads GeoLite2 City and ASN using the `MAXMIND_LICENSE_KEY` build secret.
+  - A `geolite` stage downloads GeoLite2 City and ASN with MaxMind's `geoipupdate` image (pinned by digest), using the Render secret file `GeoIP.conf` mounted as the Docker build secret `GeoIP_conf` for that one `RUN` (`required=true`: a build without it fails). The runtime stage copies only the two `.mmdb` files to `/data`.
+  - `--build-arg GEOLITE2_SOURCE=test` copies MaxMind's public test databases (`apps/api/test-data/geolite2/`) instead, for CI, which has no MaxMind account. The default is `download`.
   - The runtime stage installs `traceroute` (if the local source is switched on) and runs as a non-root user.
 - **Deploys:**
   - Auto-deploy from `main` with "After CI checks pass".
-  - `.github/workflows/refresh-geolite.yml` runs weekly and POSTs the Render deploy hook (a GitHub secret).
+  - `.github/workflows/refresh-geolite.yml` runs weekly (and by hand) and POSTs the Render deploy hook, the GitHub secret `RENDER_DEPLOY_HOOK_URL`. It fails if the secret is unset.
 
 ### Environment variables
 
@@ -189,7 +195,7 @@ src/app/
 | `GLOBALPING_API_URL` | `https://api.globalping.io/v1` | Optional; this is the default |
 | `GLOBALPING_TOKEN` | *(secret)* | Optional. Without it (or empty), Globalping is called unauthenticated, with lower limits. Never logged |
 | `DEFAULT_PROBE_LOCATION` | `Virginia+US` | Globalping `magic` location (terms join with `+`; a comma matches no Probe) |
-| `GEOLITE2_CITY_PATH` / `GEOLITE2_ASN_PATH` | `/data/GeoLite2-City.mmdb` | |
+| `GEOLITE2_CITY_PATH` / `GEOLITE2_ASN_PATH` | `/data/GeoLite2-City.mmdb` / `/data/GeoLite2-ASN.mmdb` | Optional; the defaults are where the image puts them. In production the API refuses to start if either is missing |
 | `TRACE_TIMEOUT_MS` | `60000` | |
 | `HTTP_CHECK_TIMEOUT_MS` | `10000` | The HTTP Check's own budget; past it the Trace is `ready` with `HTTP_CHECK_FAILED` |
 | `TRACE_TTL_SECONDS` | `600` | |
@@ -201,7 +207,7 @@ src/app/
 | `LOG_LEVEL` | `info` | |
 | `GIT_SHA` | `3f2c9e1` | Optional. Version reported by `/health`; defaults to Render's `RENDER_GIT_COMMIT`, else `dev` |
 | `RENDER_GIT_COMMIT` | `3f2c9e1…` | Set by Render, not by us. The deployed commit SHA; the fallback for `GIT_SHA` |
-| `MAXMIND_LICENSE_KEY` | *(secret, build only)* | |
+| `GeoIP.conf` | *(secret file, build only)* | Not an environment variable: a Render secret file, mounted only into the `docker build` step that downloads GeoLite2 (`AccountID`, `LicenseKey`, `EditionIDs GeoLite2-City GeoLite2-ASN`). Render passes environment variables to `docker build` as build args, which can end up in image metadata, so the key is never one |
 
 **`voyager-web`:** `API_BASE_URL` (build time, written to `config.json`).
 

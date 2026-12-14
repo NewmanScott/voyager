@@ -13,6 +13,8 @@ const validEnv = {
   TRACE_TTL_SECONDS: '300',
   RENDER_EXTERNAL_HOSTNAME: 'voyager-api-6zan.onrender.com',
   TRACE_SOURCE: 'globalping',
+  GEOLITE2_CITY_PATH: '/srv/geo/City.mmdb',
+  GEOLITE2_ASN_PATH: '/srv/geo/ASN.mmdb',
 };
 
 describe('loadConfig', () => {
@@ -30,6 +32,7 @@ describe('loadConfig', () => {
       apiHostname: 'voyager-api-6zan.onrender.com',
       traceSource: 'globalping',
       globalping: { apiUrl: 'https://api.globalping.io/v1', token: null, defaultProbeLocation: 'Virginia+US' },
+      geolite: { cityPath: '/srv/geo/City.mmdb', asnPath: '/srv/geo/ASN.mmdb' },
     });
   });
 
@@ -47,7 +50,14 @@ describe('loadConfig', () => {
       apiHostname: null,
       traceSource: 'globalping',
       globalping: { apiUrl: 'https://api.globalping.io/v1', token: null, defaultProbeLocation: 'Virginia+US' },
+      // Where the Docker image puts them (apps/api/Dockerfile).
+      geolite: { cityPath: '/data/GeoLite2-City.mmdb', asnPath: '/data/GeoLite2-ASN.mmdb' },
     });
+  });
+
+  it('refuses an empty GeoLite2 path', () => {
+    expect(() => loadConfig({ ...validEnv, GEOLITE2_CITY_PATH: ' ' })).toThrow(/GEOLITE2_CITY_PATH/);
+    expect(() => loadConfig({ ...validEnv, GEOLITE2_ASN_PATH: '' })).toThrow(/GEOLITE2_ASN_PATH/);
   });
 
   it('refuses a TRACE_SOURCE it does not know', () => {
