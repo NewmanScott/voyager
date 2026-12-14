@@ -93,6 +93,9 @@ function toOrigin(probe: Probe): Origin {
  */
 const LOCAL_ALIASES = new Set(['_gateway']);
 
+/** The RTT of each timed reply at this TTL; a probe that got no reply has no RTT. */
+const replyRtts = (hop: MtrHop) => hop.timings.flatMap((timing) => (typeof timing.rtt === 'number' ? [timing.rtt] : []));
+
 /** Rounds to the microsecond, the precision mtr reports. */
 const toMs = (value: number) => Math.round(value * 1000) / 1000;
 
@@ -103,7 +106,7 @@ const toMs = (value: number) => Math.round(value * 1000) / 1000;
  * there are no other responders to list.
  */
 function toRawHop(hop: MtrHop, index: number): RawHop {
-  const rtts = hop.timings.flatMap((timing) => (typeof timing.rtt === 'number' ? [timing.rtt] : []));
+  const rtts = replyRtts(hop);
   // An address with no timed reply has no RTT to show, so it is shown as a Hop that didn't answer.
   if (hop.resolvedAddress === null || rtts.length === 0) return { index, kind: 'silent', lossPercent: hop.stats.loss };
   return {
@@ -122,6 +125,21 @@ function toRawHop(hop: MtrHop, index: number): RawHop {
     },
     lossPercent: hop.stats.loss,
   };
+}
+
+/** The Hops of the measurement's latest poll, kept for a run that stops before it finishes. */
+interface Progress {
+  hops: readonly MtrHop[];
+}
+
+/**
+ * The Hops of an unfinished measurement that can be shown honestly: every TTL up to the last one
+ * with a timed reply. A TTL before it with no reply is Silent so far; a TTL after it may still be
+ * waiting for its first reply, so it is left out rather than shown as Silent.
+ */
+function settled(hops: readonly MtrHop[]): readonly MtrHop[] {
+  const last = hops.findLastIndex((hop) => hop.resolvedAddress !== null && replyRtts(hop).length > 0);
+  return hops.slice(0, last + 1);
 }
 
 /**
@@ -148,18 +166,26 @@ export class GlobalpingTraceSource implements TraceSource {
       resolveOrigin = resolve;
       rejectOrigin = reject;
     });
-    const finished = this.measure(request, resolveOrigin);
+    const progress: Progress = { hops: [] };
+    const finished = this.measure(request, resolveOrigin, progress);
     // A failure reaches the caller through `origin` while it is pending, and always through `hops`.
     // Rejecting an `origin` that has already resolved does nothing.
     finished.catch(rejectOrigin);
     origin.catch(() => {
       // Handled by whoever awaits `origin`; a caller that only reads `hops` sees the same failure there.
     });
-    return { origin, hops: this.hops(finished), httpCheck: Promise.resolve(null) };
+    return { origin, hops: this.hops(finished, progress), httpCheck: Promise.resolve(null) };
   }
 
-  /** Creates the measurement and polls it until it finishes, resolving the Origin on the way. */
-  private async measure(request: TraceSourceRequest, onOrigin: (choice: OriginChoice) => void): Promise<MtrResult> {
+  /**
+   * Creates the measurement and polls it until it finishes, resolving the Origin on the way and
+   * keeping the latest Hops in `progress`.
+   */
+  private async measure(
+    request: TraceSourceRequest,
+    onOrigin: (choice: OriginChoice) => void,
+    progress: Progress,
+  ): Promise<MtrResult> {
     const { signal } = request;
     const { id, warnings } = await this.create(request);
     let originFound = false;
@@ -182,6 +208,7 @@ export class GlobalpingTraceSource implements TraceSource {
         originFound = true;
         onOrigin({ origin: toOrigin(first.probe), warnings });
       }
+      progress.hops = first.result.hops;
       if (measurement.status === 'finished') return first.result;
       await this.wait(POLL_INTERVAL_MS, signal);
     }
@@ -242,10 +269,18 @@ export class GlobalpingTraceSource implements TraceSource {
 
   /**
    * The Route once the measurement has finished, all at once. A Probe whose mtr failed partway
-   * still yields the Hops it found before the run becomes unavailable.
+   * still yields the Hops it found before the run becomes unavailable. If polling fails or the
+   * Trace is aborted first, the settled Hops of the last poll are yielded before the error is
+   * passed on, so a Trace that already has a Route ends truncated rather than failed.
    */
-  private async *hops(finished: Promise<MtrResult>): AsyncGenerator<RawHop> {
-    const result = await finished;
+  private async *hops(finished: Promise<MtrResult>, progress: Progress): AsyncGenerator<RawHop> {
+    let result: MtrResult;
+    try {
+      result = await finished;
+    } catch (error) {
+      for (const [i, hop] of settled(progress.hops).entries()) yield toRawHop(hop, i + 1);
+      throw error;
+    }
     for (const [i, hop] of result.hops.entries()) yield toRawHop(hop, i + 1);
     if (result.status !== 'finished') {
       throw new TraceSourceUnavailable(`The Globalping Probe's mtr ended as ${result.status}.`);

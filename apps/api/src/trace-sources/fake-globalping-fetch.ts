@@ -59,3 +59,25 @@ export function fakeGlobalpingFetch(exchanges: readonly GlobalpingExchange[]) {
   };
   return { fetch, requests };
 }
+
+/** The parts of a recorded measurement body that `inProgressPoll` rewrites; the rest is kept as recorded. */
+const RecordedMeasurement = z
+  .object({ results: z.array(z.object({ result: z.object({ hops: z.array(z.unknown()) }).loose() }).loose()).min(1) })
+  .loose();
+
+/**
+ * A synthetic poll of a recorded measurement while it is still in progress: its first `settled`
+ * Hops, then one TTL still waiting for its first reply, as Globalping lists one mid-measurement.
+ */
+export function inProgressPoll(finished: GlobalpingExchange, settled: number): GlobalpingExchange {
+  const body = RecordedMeasurement.parse(finished.response.body);
+  const [first, ...others] = body.results;
+  if (!first) throw new Error('A recorded measurement has at least one result.');
+  const waiting = { asn: [], resolvedAddress: null, resolvedHostname: null, stats: { loss: 0 }, timings: [] };
+  const hops = [...first.result.hops.slice(0, settled), waiting];
+  const result = { ...first.result, status: 'in-progress', hops };
+  return {
+    ...finished,
+    response: { ...finished.response, body: { ...body, status: 'in-progress', results: [{ ...first, result }, ...others] } },
+  };
+}

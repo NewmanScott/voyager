@@ -13,7 +13,9 @@ import { FakeTraceSource, loadRecording, type FakeTraceSourceOptions } from '../
 import {
   FAKE_GLOBALPING_API_URL,
   fakeGlobalpingFetch,
+  inProgressPoll,
   loadGlobalpingExchanges,
+  type GlobalpingExchange,
 } from '../trace-sources/fake-globalping-fetch.js';
 import { GlobalpingTraceSource } from '../trace-sources/globalping-trace-source.js';
 import type { TraceSource, TraceSourceRequest } from '../trace-sources/trace-source.js';
@@ -744,5 +746,57 @@ describe('a Trace Source that fails after the first Hop (#19, PRD principle 4)',
     const { messages } = await readEvents(api, body.links.events);
 
     expect(messages.at(-1)?.event).toMatchObject({ event: 'failed', data: { code: 'TRACE_SOURCE_UNAVAILABLE' } });
+  });
+});
+
+const GLOBALPING_REACHABLE = await loadGlobalpingExchanges('reachable');
+
+describe('a Globalping measurement that stops before it finishes (architecture.md §3.3)', () => {
+  const [created, ...polls] = GLOBALPING_REACHABLE.exchanges;
+  const finished = polls.at(-1);
+  if (!created || !finished) throw new Error('short recording');
+  const partial = inProgressPoll(finished, 4);
+
+  function globalping(exchanges: GlobalpingExchange[], wait?: () => Promise<void>) {
+    return new GlobalpingTraceSource({
+      apiUrl: FAKE_GLOBALPING_API_URL,
+      token: null,
+      defaultProbeLocation: 'Virginia+US',
+      fetch: fakeGlobalpingFetch(exchanges).fetch,
+      ...(wait ? { wait } : {}),
+    });
+  }
+
+  it('is ready with the Hops answered so far and TRACE_TRUNCATED when Globalping fails mid-poll', async () => {
+    const broken: GlobalpingExchange = { request: { method: 'GET', path: '/measurements/x' }, response: { status: 429, etag: null } };
+    const api = await start({ traceSource: globalping([created, partial, broken], async () => {}) });
+    const { body } = await postTrace(api, 'https://1.1.1.1/');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', failure: null });
+    expect(snapshot.hops.map((hop) => hop.index)).toEqual([1, 2, 3, 4]);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED']);
+  });
+
+  it('is ready with the Hops answered so far and TRACE_TRUNCATED when TRACE_TIMEOUT_MS ends it mid-poll', async () => {
+    // The default wait between polls (500 ms) outlasts the timeout, so the Trace times out while waiting.
+    const api = await start({ traceSource: globalping([created, partial]) }, { traceTimeoutMs: 200 });
+    const { body } = await postTrace(api, 'https://1.1.1.1/');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', failure: null });
+    expect(snapshot.hops.map((hop) => hop.index)).toEqual([1, 2, 3, 4]);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED']);
+    expect(snapshot.warnings[1]?.message).toMatch(/stopped after 0.2 s/);
+  });
+
+  it('fails with TRACE_TIMEOUT when TRACE_TIMEOUT_MS ends it before any TTL has answered', async () => {
+    const api = await start({ traceSource: globalping([created, inProgressPoll(finished, 0)]) }, { traceTimeoutMs: 200 });
+    const { body } = await postTrace(api, 'https://1.1.1.1/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.at(-1)?.event).toMatchObject({ event: 'failed', data: { code: 'TRACE_TIMEOUT' } });
   });
 });

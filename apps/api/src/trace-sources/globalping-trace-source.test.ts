@@ -6,6 +6,7 @@ import { classify } from '../ip-policy/ip-policy.js';
 import {
   FAKE_GLOBALPING_API_URL,
   fakeGlobalpingFetch,
+  inProgressPoll,
   loadGlobalpingExchanges,
   type GlobalpingExchange,
 } from './fake-globalping-fetch.js';
@@ -293,6 +294,65 @@ describe('GlobalpingTraceSource: parsing the recorded Route', () => {
     expect(hops.map((hop) => hop.index)).toEqual([1, 2]);
   });
 
+});
+
+/** The Hops a run yields before it throws, and what it threw. */
+async function collectUntilFailure(hops: AsyncIterable<RawHop>): Promise<{ hops: RawHop[]; error: unknown }> {
+  const all: RawHop[] = [];
+  try {
+    for await (const hop of hops) all.push(hop);
+  } catch (error) {
+    return { hops: all, error };
+  }
+  throw new Error('the run did not fail');
+}
+
+describe('GlobalpingTraceSource: a measurement that stops partway (architecture.md §3.3)', () => {
+  const [created] = REACHABLE.exchanges;
+  if (!created) throw new Error('empty recording');
+  const broken: GlobalpingExchange = { request: { method: 'GET', path: '/measurements/x' }, response: { status: 503, etag: null } };
+
+  it('yields the Hops that have answered so far when Globalping fails mid-poll, then is unavailable', async () => {
+    const run = start(source([created, inProgressPoll(finishedMeasurement(REACHABLE.exchanges), 4), broken]).traceSource);
+    const { hops, error } = await collectUntilFailure(run.hops);
+
+    expect(hops.map((hop) => [hop.index, hop.kind])).toEqual([
+      [1, 'responding'],
+      [2, 'responding'],
+      [3, 'silent'],
+      [4, 'responding'],
+    ]);
+    expect(error).toBeInstanceOf(TraceSourceUnavailable);
+    expect(String(error)).toMatch(/503/);
+  });
+
+  it('yields no Hop when Globalping fails before any TTL has answered', async () => {
+    const [, noHopsYet] = REACHABLE.exchanges;
+    if (!noHopsYet) throw new Error('short recording');
+    const run = start(source([created, noHopsYet, inProgressPoll(finishedMeasurement(REACHABLE.exchanges), 0), broken]).traceSource);
+    const { hops, error } = await collectUntilFailure(run.hops);
+
+    expect(hops).toEqual([]);
+    expect(error).toBeInstanceOf(TraceSourceUnavailable);
+  });
+
+  it('yields the Hops that have answered so far when the Trace is aborted mid-poll, then passes the abort on', async () => {
+    const controller = new AbortController();
+    const { traceSource } = source([created, inProgressPoll(finishedMeasurement(REACHABLE.exchanges), 4)], {
+      wait: async () => {
+        controller.abort(new Error('Trace timed out'));
+        controller.signal.throwIfAborted();
+      },
+    });
+    const run = start(traceSource, { signal: controller.signal });
+    const { hops, error } = await collectUntilFailure(run.hops);
+
+    expect(hops.map((hop) => hop.index)).toEqual([1, 2, 3, 4]);
+    expect(String(error)).toMatch('Trace timed out');
+  });
+});
+
+describe('GlobalpingTraceSource: the HTTP Check', () => {
   it('runs no HTTP Check until #20', async () => {
     const run = start(source(REACHABLE.exchanges).traceSource);
     await collect(run.hops);
