@@ -9,6 +9,7 @@ import {
   type FakeZoneEntry,
 } from '../dns/fake-dns-client.js';
 import { composeApp, type ComposeOptions } from '../compose.js';
+import { FakeTraceSource, loadRecording, type FakeTraceSourceOptions } from '../trace-sources/fake-trace-source.js';
 
 const config: Config = {
   nodeEnv: 'test',
@@ -20,7 +21,16 @@ const config: Config = {
   traceTimeoutMs: 60_000,
   traceTtlMs: 600_000,
   apiHostname: 'voyager-api.example.net',
+  traceSource: 'fake',
 };
+
+const REACHABLE = await loadRecording('reachable');
+const NOT_REACHED = await loadRecording('not-reached');
+
+/** The fake Trace Source, playing `reachable` back with no delay between Hops unless told otherwise. */
+function fakeSource(options: Partial<FakeTraceSourceOptions> = {}) {
+  return new FakeTraceSource({ recording: REACHABLE, hopDelayMs: 0, ...options });
+}
 
 const ZONE: Record<string, FakeZoneEntry> = {
   'example.com': {
@@ -53,7 +63,10 @@ afterEach(async () => {
 });
 
 async function start(options: ComposeOptions = {}, overrides: Partial<Config> = {}) {
-  app = await composeApp({ ...config, ...overrides }, { dnsClient: () => fakeDnsClient(ZONE), ...options });
+  app = await composeApp(
+    { ...config, ...overrides },
+    { dnsClient: () => fakeDnsClient(ZONE), traceSource: fakeSource(), ...options },
+  );
   return app;
 }
 
@@ -186,7 +199,7 @@ describe('POST /api/v1/traces', () => {
 });
 
 describe('a Trace that resolves', () => {
-  it('streams resolving → dns → ready → completed and ends ready with the DNS result', async () => {
+  it('streams resolving → dns → tracing, then ends ready with the DNS result', async () => {
     const api = await start();
     const { body } = await postTrace(api, 'https://example.com/path#frag');
     const { res, messages } = await readEvents(api, body.links.events);
@@ -195,8 +208,9 @@ describe('a Trace that resolves', () => {
     expect(res.headers['content-type']).toMatch(/^text\/event-stream/);
     expect(res.headers['cache-control']).toBe('no-cache, no-transform');
     expect(res.headers['x-accel-buffering']).toBe('no');
-    expect(messages.map((m) => m.id)).toEqual([1, 2, 3, 4]);
-    expect(messages.map((m) => m.event.event)).toEqual(['phase', 'dns', 'phase', 'completed']);
+    expect(messages.map((m) => m.id)).toEqual(messages.map((_m, i) => i + 1));
+    expect(messages.map((m) => m.event.event).slice(0, 3)).toEqual(['phase', 'dns', 'phase']);
+    expect(messages.at(-1)?.event.event).toBe('completed');
     expect(messages[0]?.event.data).toMatchObject({ phase: 'resolving' });
     expect(messages[1]?.event.data).toMatchObject({
       resolver: 'Voyager API (us-east)',
@@ -206,10 +220,11 @@ describe('a Trace that resolves', () => {
         { type: 'AAAA', value: '2606:2800:21f:cb07:6820:80da:af6b:8b2c', ttl: 300 },
       ],
     });
-    expect(messages[2]?.event.data).toMatchObject({ phase: 'ready' });
+    expect(messages[2]?.event.data).toMatchObject({ phase: 'tracing' });
+    expect(messages.at(-2)?.event.data).toMatchObject({ phase: 'ready' });
 
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
-    expect(messages[3]?.event.data).toEqual(snapshot);
+    expect(messages.at(-1)?.event.data).toEqual(snapshot);
     expect(snapshot).toMatchObject({
       id: body.traceId,
       phase: 'ready',
@@ -233,8 +248,9 @@ describe('a Trace that resolves', () => {
     const { messages } = await readEvents(api, body.links.events);
 
     expect(created.statusCode).toBe(202);
-    expect(messages.map((m) => m.event.event)).toEqual(['phase', 'phase', 'completed']);
-    expect(messages[1]?.event.data).toMatchObject({ phase: 'ready' });
+    expect(messages.map((m) => m.event.event).slice(0, 2)).toEqual(['phase', 'phase']);
+    expect(messages[1]?.event.data).toMatchObject({ phase: 'tracing' });
+    expect(messages.at(-1)?.event.event).toBe('completed');
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot).toMatchObject({
       phase: 'ready',
@@ -260,7 +276,7 @@ describe('a Trace that resolves', () => {
     const { body } = await postTrace(api, 'http://www.example.org/');
     const { messages } = await readEvents(api, body.links.events);
 
-    expect(messages.map((m) => m.event.event)).toEqual(['phase', 'dns', 'warning', 'phase', 'completed']);
+    expect(messages.map((m) => m.event.event).slice(0, 4)).toEqual(['phase', 'dns', 'warning', 'phase']);
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot.destination?.ip).toBe('93.184.215.20');
     expect(snapshot.dns?.records[0]).toEqual({ type: 'CNAME', value: 'example.org', ttl: null });
@@ -395,7 +411,8 @@ describe('SSE catch-up', () => {
     dns.release();
     const { messages } = await pending;
 
-    expect(messages.map((m) => m.event.event)).toEqual(['phase', 'dns', 'phase', 'completed']);
+    expect(messages.map((m) => m.event.event).slice(0, 3)).toEqual(['phase', 'dns', 'phase']);
+    expect(messages.at(-1)?.event.event).toBe('completed');
   });
 
   it('gives a late subscriber the full history', async () => {
@@ -412,8 +429,9 @@ describe('SSE catch-up', () => {
     const { body } = await postTrace(api, 'https://example.com/');
     await readEvents(api, body.links.events);
 
+    const all = await readEvents(api, body.links.events);
     const resumed = await readEvents(api, body.links.events, { 'last-event-id': '2' });
-    expect(resumed.messages.map((m) => m.id)).toEqual([3, 4]);
+    expect(resumed.messages).toEqual(all.messages.slice(2));
   });
 
   it('sends a heartbeat comment while the Trace is quiet', async () => {
@@ -440,5 +458,150 @@ describe('SSE catch-up', () => {
     const { messages } = await pending;
 
     expect(messages.map((m) => m.event.event)).toEqual(['phase']);
+  });
+});
+
+describe('discovering the Route with the fake Trace Source', () => {
+  it('goes resolving → tracing → enriching → ready, streaming the Origin and each Hop as it arrives', async () => {
+    const api = await start();
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.map((m) => m.event.event)).toEqual([
+      'phase', 'dns', 'phase', 'origin', 'hop', 'hop', 'hop', 'hop', 'hop', 'hop', 'phase', 'httpCheck', 'phase', 'completed',
+    ]);
+    const phases = messages.flatMap((m) => (m.event.event === 'phase' ? [m.event.data.phase] : []));
+    expect(phases).toEqual(['resolving', 'tracing', 'enriching', 'ready']);
+    expect(messages[3]?.event.data).toMatchObject({ kind: 'probe', label: 'Globalping probe, Ashburn, US (AS14618)' });
+    const hops = messages.flatMap((m) => (m.event.event === 'hop' ? [m.event.data] : []));
+    expect(hops.map((hop) => [hop.index, hop.kind])).toEqual([
+      [1, 'internal'], [2, 'internal'], [3, 'responding'], [4, 'silent'], [5, 'responding'], [6, 'responding'],
+    ]);
+    expect(hops[4]).toEqual({
+      index: 5,
+      kind: 'responding',
+      enriched: false,
+      ip: '206.126.236.37',
+      hostname: 'ae-12.edge1.iad.transit.example',
+      rtt: { minMs: 2.9, avgMs: 3.4, maxMs: 4.2, samples: 3 },
+      lossPercent: 0,
+      network: { asn: null, organisation: null },
+      location: { city: null, country: null, point: null, accuracyRadiusKm: null },
+      placement: { placed: false, reason: 'pending' },
+    });
+    expect(hops[3]).toEqual({ index: 4, kind: 'silent', enriched: false, lossPercent: 100 });
+  });
+
+  it('records the Route, the Origin, the HTTP Check and the summary on the ready Trace', async () => {
+    const api = await start();
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(messages.at(-1)?.event.data).toEqual(snapshot);
+    expect(snapshot).toMatchObject({
+      phase: 'ready',
+      source: 'fake',
+      origin: { label: 'Globalping probe, Ashburn, US (AS14618)' },
+      httpCheck: { outcome: 'ok', statusCode: 200 },
+      warnings: [],
+      summary: {
+        hopCount: { total: 6, responding: 3, silent: 1, internal: 2, placed: 0 },
+        destinationReached: true,
+        totalRttMs: 3.6,
+      },
+    });
+    expect(snapshot.hops).toHaveLength(6);
+  });
+
+  it('plays the recording back against the Destination being traced', async () => {
+    const api = await start();
+    const { body } = await postTrace(api, 'http://1.1.1.1/');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot.hops.at(-1)).toMatchObject({ kind: 'responding', ip: '1.1.1.1' });
+    expect(snapshot.summary?.destinationReached).toBe(true);
+  });
+
+  it('redacts Hops in blocked ranges to Internal Hops before any event, keeping only their latency', async () => {
+    const api = await start();
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { res } = await readEvents(api, body.links.events);
+    const snapshot = (await getTrace(api, body.traceId)).body;
+
+    for (const text of [res.body, snapshot]) {
+      expect(text).not.toContain('192.168.1.1');
+      expect(text).not.toContain('100.64.12.1');
+    }
+    expect(Trace.parse(JSON.parse(snapshot)).hops[0]).toEqual({
+      index: 1,
+      kind: 'internal',
+      enriched: false,
+      rtt: { minMs: 0.4, avgMs: 0.5, maxMs: 0.7, samples: 3 },
+    });
+  });
+
+  it('raises DESTINATION_NOT_REACHED during tracing when the Route ends before the Destination answers', async () => {
+    const api = await start({ traceSource: fakeSource({ recording: NOT_REACHED }) });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    const names = messages.map((m) => m.event.event);
+    expect(names.indexOf('warning')).toBeGreaterThan(names.lastIndexOf('hop'));
+    expect(names.indexOf('warning')).toBeLessThan(names.indexOf('httpCheck'));
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot.phase).toBe('ready');
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['DESTINATION_NOT_REACHED']);
+    expect(snapshot.summary).toEqual({
+      hopCount: { total: 6, responding: 3, silent: 2, internal: 1, placed: 0 },
+      destinationReached: false,
+      totalRttMs: 88.9,
+    });
+  });
+});
+
+describe('a Trace that runs out of time while tracing', () => {
+  it('fails with TRACE_TIMEOUT when no Hop arrived before TRACE_TIMEOUT_MS', async () => {
+    const api = await start({ traceSource: fakeSource({ stallAfterHops: 0 }) }, { traceTimeoutMs: 30 });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.at(-1)?.event).toMatchObject({ event: 'failed', data: { code: 'TRACE_TIMEOUT' } });
+    expect(Trace.parse((await getTrace(api, body.traceId)).json()).hops).toEqual([]);
+  });
+
+  it('is ready with the Hops so far, TRACE_TRUNCATED and DESTINATION_NOT_REACHED when Hops had arrived', async () => {
+    const api = await start({ traceSource: fakeSource({ stallAfterHops: 3 }) }, { traceTimeoutMs: 30 });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.at(-1)?.event.event).toBe('completed');
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot.phase).toBe('ready');
+    expect(snapshot.hops.map((hop) => hop.index)).toEqual([1, 2, 3]);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED']);
+    expect(snapshot.summary).toMatchObject({ destinationReached: false, totalRttMs: 2.1 });
+  });
+});
+
+describe('choosing the Trace Source from configuration (ADR-0002)', () => {
+  it('plays back the reachable recording when TRACE_SOURCE is fake', async () => {
+    const api = await start({ traceSource: undefined }, { traceSource: 'fake' });
+    const { body } = await postTrace(api, 'https://example.com/');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', source: 'fake', summary: { hopCount: { total: 6 } } });
+  });
+
+  it('fails with TRACE_SOURCE_UNAVAILABLE, never falling back to the fake, while Globalping is not built', async () => {
+    const api = await start({ traceSource: undefined }, { traceSource: 'globalping' });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.some((m) => m.event.event === 'hop')).toBe(false);
+    expect(messages.at(-1)?.event).toMatchObject({ event: 'failed', data: { code: 'TRACE_SOURCE_UNAVAILABLE' } });
+    expect(Trace.parse((await getTrace(api, body.traceId)).json()).source).toBe('globalping');
   });
 });

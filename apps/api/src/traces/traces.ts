@@ -4,16 +4,21 @@ import type {
   Destination,
   DnsResult,
   FailureCode,
+  HttpCheck,
   Phase,
   Target,
   TargetProblemCode,
   Trace,
   TraceEvent,
+  TraceSummary,
   Warning,
+  WarningCode,
 } from '@voyager/contracts';
 import type { Dns, DnsFailureCode } from '../dns/dns.js';
 import type { EventListener, TraceStore } from '../store/store.js';
 import { parseTarget, type AllowedIp, type DestinationLookup } from '../target/target.js';
+import { TraceSourceUnavailable, toHop, type TraceSource } from '../trace-sources/trace-source.js';
+import { summarise } from './summary.js';
 
 /** An event in a Trace's log with its SSE `id`; `http/` formats these without importing `store/`. */
 export type { StoredEvent } from '../store/store.js';
@@ -21,6 +26,8 @@ export type { StoredEvent } from '../store/store.js';
 export interface TracesOptions {
   store: TraceStore;
   dns: Dns;
+  /** The one configured Trace Source (ADR-0002). */
+  traceSource: TraceSource;
   now: () => Date;
   /** Every Trace is aborted after this long (`TRACE_TIMEOUT_MS`). */
   traceTimeoutMs: number;
@@ -91,6 +98,24 @@ function newTrace(id: string, target: Target, createdAt: string): Trace {
   };
 }
 
+/** Records `next` as the Trace's snapshot and appends `event` to its log. */
+type RecordEvent = (next: Trace, event: TraceEvent) => void;
+
+/** `promise`'s value, or `null` once `signal` aborts first. */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | null> {
+  if (signal.aborted) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      resolve(null);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    void promise.then((value) => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(value);
+    });
+  });
+}
+
 /** The Destination before enrichment: only its IP is known. */
 function unenrichedDestination(destinationIp: AllowedIp): Destination {
   return {
@@ -102,7 +127,7 @@ function unenrichedDestination(destinationIp: AllowedIp): Destination {
 
 /**
  * Creates Traces and runs each through its Phases (architecture.md §3.3), recording every change
- * in the store as an event. There is no Trace Source yet, so a Trace is `ready` once its Destination is known.
+ * in the store as an event.
  */
 export class Traces {
   private readonly running = new Map<string, { controller: AbortController; done: Promise<void> }>();
@@ -164,7 +189,7 @@ export class Traces {
   private async run(initial: Trace, lookup: DestinationLookup, signal: AbortSignal): Promise<void> {
     const log = this.options.log.child({ traceId: initial.id, hostname: initial.target.hostname });
     let trace = initial;
-    const record = (next: Trace, event: TraceEvent) => {
+    const record: RecordEvent = (next, event) => {
       trace = next;
       this.options.store.record(trace.id, trace, event);
     };
@@ -193,16 +218,20 @@ export class Traces {
         };
         record({ ...trace, warnings: [...trace.warnings, warning] }, { event: 'warning', data: warning });
       }
-      // No Trace Source yet (#18): the Trace is complete once its Destination is known.
-      const { finished, at } = this.finish(trace, 'ready');
+      const summary = await this.traceRoute(() => trace, destinationIp, signal, record, log);
+      const { finished, at } = this.finish({ ...trace, summary }, 'ready');
       record(finished, { event: 'phase', data: { phase: 'ready', at } });
       record(finished, { event: 'completed', data: finished });
-      log.info({ phase: 'ready' }, 'Trace ready');
+      log.info({ phase: 'ready', summary: finished.summary }, 'Trace ready');
     } catch (error) {
       if (signal.reason instanceof TraceTimeout) {
+        // Reached only before the first Hop: after it, traceRoute finishes the Trace as truncated.
         this.fail(trace, 'TRACE_TIMEOUT', record, log);
       } else if (signal.reason instanceof Shutdown) {
         log.info('Trace stopped by shutdown');
+      } else if (error instanceof TraceSourceUnavailable) {
+        log.warn({ err: error, source: trace.source }, 'Trace Source unavailable');
+        this.fail(trace, 'TRACE_SOURCE_UNAVAILABLE', record, log);
       } else {
         // A bug, not a resolver answer (dns turns those into codes): logged, never exposed.
         log.error({ err: error }, 'Trace crashed');
@@ -213,6 +242,79 @@ export class Traces {
       const expiresAt = trace.expiresAt === null ? this.options.now() : new Date(trace.expiresAt);
       this.options.store.expireAt(trace.id, expiresAt);
     }
+  }
+
+  /**
+   * `tracing`, then `enriching`: streams the Origin and each Hop (redacted) as the Trace Source
+   * finds them, then the Warnings, the HTTP Check and the summary. A timeout after the first Hop
+   * keeps the Hops so far and adds `TRACE_TRUNCATED` (architecture.md §3.3); before it, it throws.
+   * `current` reads the latest snapshot, which `record` replaces. Returns the Route's summary.
+   */
+  private async traceRoute(
+    current: () => Trace,
+    destinationIp: AllowedIp,
+    signal: AbortSignal,
+    record: RecordEvent,
+    log: FastifyBaseLogger,
+  ): Promise<TraceSummary> {
+    const { traceSource } = this.options;
+    const tracingAt = this.options.now().toISOString();
+    record({ ...current(), phase: 'tracing', source: traceSource.kind }, { event: 'phase', data: { phase: 'tracing', at: tracingAt } });
+
+    const { target } = current();
+    const url = new URL(target.url);
+    const run = traceSource.start({
+      destinationIp,
+      hostname: target.hostname,
+      scheme: target.scheme,
+      path: `${url.pathname}${url.search}`,
+      viewerCountry: null,
+      signal,
+    });
+    // Settles on its own, alongside the Route; awaited during `enriching`.
+    const httpCheck = run.httpCheck.then(
+      (check): HttpCheck | null => check,
+      (error: unknown) => {
+        // #20 turns this into HTTP_CHECK_FAILED; until then the Trace goes on without one.
+        log.warn({ err: error }, 'HTTP Check failed');
+        return null;
+      },
+    );
+
+    let truncated = false;
+    try {
+      const origin = await run.origin;
+      record({ ...current(), origin }, { event: 'origin', data: origin });
+      for await (const raw of run.hops) {
+        const hop = toHop(raw);
+        record({ ...current(), hops: [...current().hops, hop] }, { event: 'hop', data: hop });
+      }
+    } catch (error) {
+      if (!(signal.reason instanceof TraceTimeout) || current().hops.length === 0) throw error;
+      truncated = true;
+    }
+
+    const summary = summarise(current().hops, destinationIp);
+    log.info({ phase: 'tracing', source: traceSource.kind, hops: summary.hopCount.total, truncated }, 'Route traced');
+    const warnings: [WarningCode, string][] = [];
+    if (truncated) {
+      warnings.push(['TRACE_TRUNCATED', `The Trace stopped after ${this.options.traceTimeoutMs / 1000} s, before the Route was complete.`]);
+    }
+    if (!summary.destinationReached) {
+      warnings.push(['DESTINATION_NOT_REACHED', `The Route ended before ${destinationIp} answered. Many hosts filter traceroute.`]);
+    }
+    for (const [code, message] of warnings) {
+      const warning: Warning = { code, message, at: this.options.now().toISOString() };
+      record({ ...current(), warnings: [...current().warnings, warning] }, { event: 'warning', data: warning });
+    }
+
+    const enrichingAt = this.options.now().toISOString();
+    record({ ...current(), phase: 'enriching' }, { event: 'phase', data: { phase: 'enriching', at: enrichingAt } });
+    // Enrichment comes with #21. The HTTP Check is bounded by the Trace's own timeout.
+    const check = await untilAborted(httpCheck, signal);
+    if (check !== null) record({ ...current(), httpCheck: check }, { event: 'httpCheck', data: check });
+    if (signal.reason instanceof Shutdown) throw signal.reason;
+    return summary;
   }
 
   /** The Destination of an IP-literal Target as it is, or of any other Target from DNS. */
@@ -240,7 +342,7 @@ export class Traces {
   private fail(
     trace: Trace,
     code: FailureCode,
-    record: (next: Trace, event: TraceEvent) => void,
+    record: RecordEvent,
     log: FastifyBaseLogger,
   ): void {
     const message = failureMessage(code, trace, this.options.traceTimeoutMs);

@@ -1,0 +1,25 @@
+{
+  "description": "A host that filters traceroute, from a Globalping probe in Frankfurt, DE: the Route ends in silence before the Destination answers.",
+  "destinationIp": "203.0.113.80",
+  "origin": {
+    "kind": "probe",
+    "label": "Globalping probe, Frankfurt, DE (AS24940)",
+    "network": { "asn": 24940, "organisation": "Hetzner Online GmbH" },
+    "location": { "city": "Frankfurt am Main", "country": "DE", "point": { "lat": 50.11, "lng": 8.68 }, "accuracyRadiusKm": 20 }
+  },
+  "hops": [
+    { "index": 1, "kind": "responding", "ip": "10.0.0.1", "hostname": null, "rtt": { "minMs": 0.3, "avgMs": 0.4, "maxMs": 0.5, "samples": 3 }, "lossPercent": 0 },
+    { "index": 2, "kind": "responding", "ip": "213.239.229.1", "hostname": "core21.fsn1.hetzner.example", "rtt": { "minMs": 1.2, "avgMs": 1.5, "maxMs": 1.9, "samples": 3 }, "lossPercent": 0 },
+    { "index": 3, "kind": "responding", "ip": "80.81.192.10", "hostname": null, "rtt": { "minMs": 5.8, "avgMs": 6.2, "maxMs": 7.0, "samples": 3 }, "lossPercent": 33.3 },
+    { "index": 4, "kind": "responding", "ip": "154.54.58.93", "hostname": "be3187.ccr41.fra03.transit.example", "rtt": { "minMs": 88.1, "avgMs": 88.9, "maxMs": 90.2, "samples": 3 }, "lossPercent": 0 },
+    { "index": 5, "kind": "silent", "lossPercent": 100 },
+    { "index": 6, "kind": "silent", "lossPercent": 100 }
+  ],
+  "httpCheck": {
+    "outcome": "ok",
+    "statusCode": 301,
+    "redirectLocation": "https://www.example.net/",
+    "timings": { "totalMs": 190, "dnsMs": null, "tcpMs": 89, "tlsMs": null, "firstByteMs": 98, "downloadMs": 3 },
+    "protocol": "HTTP/1.1"
+  }
+}
