@@ -9,6 +9,7 @@ import {
   checkTargetUrl,
   type DnsResult,
   type Hop,
+  type HttpCheck,
   type Phase,
   type ProblemCode,
   type TraceEvent,
@@ -62,6 +63,7 @@ export class TraceStore {
   /** The Route so far, in TTL order. */
   private readonly hopsSignal = signal<readonly Hop[]>([]);
   private readonly summarySignal = signal<TraceSummary | null>(null);
+  private readonly httpCheckSignal = signal<HttpCheck | null>(null);
   private readonly failureSignal = signal<FailureExplanation | null>(null);
 
   readonly phase = this.phaseSignal.asReadonly();
@@ -70,6 +72,8 @@ export class TraceStore {
   readonly hops = this.hopsSignal.asReadonly();
   /** Set once the Trace is `ready`. */
   readonly summary = this.summarySignal.asReadonly();
+  /** Set once the HTTP Check settles. */
+  readonly httpCheck = this.httpCheckSignal.asReadonly();
   readonly failure = this.failureSignal.asReadonly();
   readonly destination = computed((): DestinationView | null => {
     const dns = this.dnsSignal();
@@ -103,6 +107,7 @@ export class TraceStore {
     this.warningsSignal.set([]);
     this.hopsSignal.set([]);
     this.summarySignal.set(null);
+    this.httpCheckSignal.set(null);
     this.failureSignal.set(null);
 
     const checked = checkTargetUrl(url, { apiHostname: this.apiHostname });
@@ -160,9 +165,11 @@ export class TraceStore {
       case 'hop':
         this.hopsSignal.update((hops) => withHop(hops, event.data));
         return;
-      case 'origin':
       case 'httpCheck':
-        // Shown by later panels (#19, #20).
+        this.httpCheckSignal.set(event.data);
+        return;
+      case 'origin':
+        // Shown by a later panel.
         return;
       case 'completed':
         this.stopListening();
@@ -171,6 +178,7 @@ export class TraceStore {
         this.warningsSignal.set(event.data.warnings);
         this.hopsSignal.set(event.data.hops);
         this.summarySignal.set(event.data.summary);
+        this.httpCheckSignal.set(event.data.httpCheck);
         return;
       case 'failed':
         this.fail({ ...FAILURE_EXPLANATIONS[event.data.code], detail: event.data.message });

@@ -72,18 +72,22 @@ interface TraceSource {
     path: string;
     viewerCountry: CountryCode | null; // ISO 3166-1 alpha-2, parsed in viewer/; null when unknown
     signal: AbortSignal;
+    httpCheckSignal: AbortSignal; // aborts with signal, at HTTP_CHECK_TIMEOUT_MS, or once the Trace no longer needs it
   }): TraceRun;
 }
 
 interface TraceRun {
   origin: Promise<{ origin: Origin; warnings: SourceWarning[] }>; // e.g. PROBE_LOCATION_FALLBACK
   hops: AsyncIterable<RawHop>;            // in TTL order; may arrive all at once
-  httpCheck: Promise<HttpCheck | null>;   // settles independently of hops; null if none is run
+  httpCheck: Promise<HttpCheck | null>;  // settles independently of hops; rejects if it can't be run; null if none is run
+  httpCheckWarnings: readonly SourceWarning[]; // e.g. HOST_OVERRIDE_UNSUPPORTED, added as they arise, so they
+                                          // reach the Trace whatever the HTTP Check's outcome (failed, timed out)
 }
 ```
 
 - **`GlobalpingTraceSource`:**
-  - Creates two measurements on the same Probe: `mtr` against `destinationIp`, then `http` against `destinationIp` with `request.host = hostname`. The second uses Globalping's `locations: <first measurement id>` to reuse the same Probe. (#19 runs the `mtr` only; `httpCheck` is `null` until #20.)
+  - Creates two measurements on the same Probe: `mtr` against `destinationIp`, then, as soon as the `mtr` has its ID, `http` against `destinationIp` with `request.host = hostname`. The second uses Globalping's `locations: <first measurement id>` to reuse the same Probe, and is polled alongside the first.
+  - The `http` measurement is a `HEAD` (no body is fetched, so `downloadMs` is often 0 or null) with the Target's scheme (`HTTP`/`HTTPS`), path and query, on the default port. For an IP-literal Target it sends no `request.host`: Globalping accepts only a domain name there. If Globalping refuses the override (`400 validation_error` naming `measurementOptions.request.host`), it retries once with the hostname as the target and no override, so the Probe resolves it, and raises `HOST_OVERRIDE_UNSUPPORTED`. Any status code is `outcome: 'ok'`; a `failed` or `offline` result is `failed`. A redirect is not followed: `redirectLocation` is the `Location` header of a 3xx. The protocol comes from the raw status line (e.g. `HTTP/1.1`).
   - Polls each measurement waiting 500 ms after each response, sending the last `ETag` as `If-None-Match`. The Trace's `AbortSignal` cancels the requests and the wait.
   - Asks for a Probe in `viewerCountry` (`locations: [{ country }]`). If the country is unknown or Globalping answers `422 no_probes_found`, it asks for `DEFAULT_PROBE_LOCATION` (`[{ magic }]`) and raises `PROBE_LOCATION_FALLBACK`.
   - The Origin comes from the first poll's Probe (city, country, ASN, network, city coordinates; no accuracy radius). The Hops arrive all at once when the measurement finishes; RTTs are computed from the individual replies. The Hops of the latest successful poll are kept: if a later poll fails (error, `429`, unreachable, unexpected response) or the Trace is aborted (timeout, `DELETE`, shutdown) before the measurement finishes, the run first yields the settled Hops of that poll, then passes the failure on. Settled means every TTL up to and including the last one that has an address and at least one timed reply; a TTL before it with no reply yet is yielded as Silent, and the TTLs after it are dropped, since they may still be waiting for their first reply. With no such TTL, nothing is yielded. Limits: the Route is only as recent as the last poll (up to one poll interval behind), and a TTL shown as Silent might have answered had the measurement finished.
@@ -111,13 +115,15 @@ POST /traces
                                          once the Route ends: emit warning* (TRACE_TRUNCATED,
                                          DESTINATION_NOT_REACHED), not only at ready (#18)
      enriching  enrich every hop (GeoLite2 + plausibility); emit hop updates
-                await httpCheck (bounded by the overall timeout)
+                await httpCheck (bounded by HTTP_CHECK_TIMEOUT_MS and the overall timeout);
+                emit its warnings, httpCheck, and HTTP_CHECK_FAILED if it failed or timed out
      ready      add the summary (destinationReached); emit completed
      on error   emit failed{code}; on abort, stop quietly
      finally    limits.release(ip); store.expireAt(now + TRACE_TTL)
 ```
 
 - An `AbortController` per Trace enforces `TRACE_TIMEOUT_MS` (60 s) and `DELETE` cancellation.
+- The HTTP Check has its own budget, `HTTP_CHECK_TIMEOUT_MS` (10 s), from when the Trace Source starts. A check that can't be run (a Globalping error) is `failed`; one still running when its budget or the Trace's timeout passes is `timeout`. Either way the Trace records that `httpCheck`, adds `HTTP_CHECK_FAILED` and still reaches `ready`. Once the Trace has finished or failed, the HTTP Check is aborted.
 - If the timeout fires after at least one Hop has arrived, the Trace moves on to `enriching` with the Hops so far, `TRACE_TRUNCATED`, and `DESTINATION_NOT_REACHED` unless the Destination is among them. If it fires before any Hop, the Trace fails with `TRACE_TIMEOUT`.
 - The same holds when the Trace Source fails (`TRACE_SOURCE_UNAVAILABLE`) after at least one Hop: the Trace is `ready` with the Hops so far, `TRACE_TRUNCATED` and (unless the Destination is among them) `DESTINATION_NOT_REACHED`, because `failed` is only for when there is nothing honest to show (PRD principle 4). Before any Hop, it fails with `TRACE_SOURCE_UNAVAILABLE`.
 - "At least one Hop" counts the Hops the Trace Source has yielded when it stops. `GlobalpingTraceSource` yields a measurement's Hops only when it finishes, so on a failure or abort mid-measurement it first yields the settled Hops of its last successful poll (§3.2); if that poll had none, the Trace fails as above.
@@ -185,7 +191,7 @@ src/app/
 | `DEFAULT_PROBE_LOCATION` | `Virginia+US` | Globalping `magic` location (terms join with `+`; a comma matches no Probe) |
 | `GEOLITE2_CITY_PATH` / `GEOLITE2_ASN_PATH` | `/data/GeoLite2-City.mmdb` | |
 | `TRACE_TIMEOUT_MS` | `60000` | |
-| `HTTP_CHECK_TIMEOUT_MS` | `10000` | |
+| `HTTP_CHECK_TIMEOUT_MS` | `10000` | The HTTP Check's own budget; past it the Trace is `ready` with `HTTP_CHECK_FAILED` |
 | `TRACE_TTL_SECONDS` | `600` | |
 | `API_HOSTNAME` | `voyager-api.onrender.com` | Optional. The API's own hostname, refused as a Target (security.md §3.7); defaults to Render's `RENDER_EXTERNAL_HOSTNAME` |
 | `RENDER_EXTERNAL_HOSTNAME` | `voyager-api-6zan.onrender.com` | Set by Render, not by us. The fallback for `API_HOSTNAME` |

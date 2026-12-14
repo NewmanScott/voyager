@@ -9,6 +9,7 @@ const validEnv = {
   LOG_LEVEL: 'info',
   RENDER_GIT_COMMIT: 'abc1234',
   TRACE_TIMEOUT_MS: '45000',
+  HTTP_CHECK_TIMEOUT_MS: '8000',
   TRACE_TTL_SECONDS: '300',
   RENDER_EXTERNAL_HOSTNAME: 'voyager-api-6zan.onrender.com',
   TRACE_SOURCE: 'globalping',
@@ -24,6 +25,7 @@ describe('loadConfig', () => {
       logLevel: 'info',
       version: 'abc1234',
       traceTimeoutMs: 45000,
+      httpCheckTimeoutMs: 8000,
       traceTtlMs: 300_000,
       apiHostname: 'voyager-api-6zan.onrender.com',
       traceSource: 'globalping',
@@ -40,6 +42,7 @@ describe('loadConfig', () => {
       logLevel: 'info',
       version: 'dev',
       traceTimeoutMs: 60_000,
+      httpCheckTimeoutMs: 10_000,
       traceTtlMs: 600_000,
       apiHostname: null,
       traceSource: 'globalping',
@@ -95,8 +98,9 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...validEnv, LOG_LEVEL: 'loud' })).toThrow(/LOG_LEVEL/);
   });
 
-  it('rejects a Trace timeout or time-to-live that is not a positive whole number', () => {
+  it('rejects a Trace timeout, HTTP Check timeout or time-to-live that is not a positive whole number', () => {
     expect(() => loadConfig({ ...validEnv, TRACE_TIMEOUT_MS: '0' })).toThrow(/TRACE_TIMEOUT_MS/);
+    expect(() => loadConfig({ ...validEnv, HTTP_CHECK_TIMEOUT_MS: '-1' })).toThrow(/HTTP_CHECK_TIMEOUT_MS/);
     expect(() => loadConfig({ ...validEnv, TRACE_TTL_SECONDS: 'ten' })).toThrow(/TRACE_TTL_SECONDS/);
   });
 

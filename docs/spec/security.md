@@ -56,7 +56,7 @@ Anything that isn't a valid IPv4 address is blocked. IPv4-mapped IPv6 (`::ffff:a
 **DNS:**
 - Resolve A, AAAA and CNAME once, with a 5 s timeout.
 - The Destination is the first A record that the policy allows. If none is allowed, the Trace fails with `BLOCKED_DESTINATION`.
-- The Destination IP is the only address passed to the Trace Source. Globalping receives the IP literal.
+- The Destination IP is the only address passed to the Trace Source. Globalping receives the IP literal. The one exception: if Globalping refuses the HTTP Check's Host override, the HTTP Check is retried with the hostname for the Probe to resolve, flagged with `HOST_OVERRIDE_UNSUPPORTED` (decided on #20). The `mtr` always gets the IP literal.
 
 ## 5. Outbound HTTP (local Trace Source only)
 

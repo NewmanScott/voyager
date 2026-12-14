@@ -13,6 +13,11 @@ export interface TraceSourceRequest {
   /** Where the Probe should be. `null` when unknown. */
   viewerCountry: CountryCode | null;
   signal: AbortSignal;
+  /**
+   * Stops the HTTP Check alone: aborts with `signal`, when the HTTP Check's own timeout
+   * (`HTTP_CHECK_TIMEOUT_MS`) passes, or once the Trace no longer needs it.
+   */
+  httpCheckSignal: AbortSignal;
 }
 
 /** A Warning a Trace Source raises about its own run, such as `PROBE_LOCATION_FALLBACK`. */
@@ -27,13 +32,29 @@ export interface OriginChoice {
   warnings: SourceWarning[];
 }
 
+/** The timings of an HTTP Check that measured none. */
+const NO_TIMINGS: HttpCheck['timings'] = { totalMs: null, dnsMs: null, tcpMs: null, tlsMs: null, firstByteMs: null, downloadMs: null };
+
+/** An HTTP Check that got no response: it failed, or ran out of time. Any timings measured before that are kept. */
+export function unansweredCheck(outcome: 'failed' | 'timeout', timings: HttpCheck['timings'] = NO_TIMINGS): HttpCheck {
+  return { outcome, statusCode: null, redirectLocation: null, timings, protocol: null };
+}
+
 /** One measurement in progress. Each part settles on its own; all stop when the signal aborts. */
 export interface TraceRun {
   origin: Promise<OriginChoice>;
   /** In TTL order. May arrive all at once. */
   hops: AsyncIterable<RawHop>;
-  /** `null` when this source runs no HTTP Check (Globalping until #20). */
+  /**
+   * Runs alongside the Route and settles on its own. Rejects when the HTTP Check could not be run;
+   * `null` when this source runs none.
+   */
   httpCheck: Promise<HttpCheck | null>;
+  /**
+   * Warnings about how the HTTP Check was run, such as `HOST_OVERRIDE_UNSUPPORTED`, added as they
+   * arise. They hold whatever the HTTP Check's outcome, even if it fails or is stopped.
+   */
+  httpCheckWarnings: readonly SourceWarning[];
 }
 
 /** Discovers the Hops of a Trace. One is chosen by configuration; there is never a fallback (ADR-0002). */

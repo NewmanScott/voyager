@@ -10,6 +10,7 @@ import { HealthWarmup } from './core/health-warmup';
 import { DnsPanel } from './panels/dns-panel';
 import { FailureNotice } from './panels/failure-notice';
 import { HopList } from './panels/hop-list';
+import { HttpCheckPanel } from './panels/http-check-panel';
 import { PhaseIndicator } from './panels/phase-indicator';
 import { TraceSummaryPanel } from './panels/trace-summary';
 import type { FailureAction } from './trace/failure-messages';
@@ -20,7 +21,7 @@ import { TraceStore } from './trace/trace-store';
   templateUrl: './app.html',
   styleUrl: './app.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PhaseIndicator, DnsPanel, FailureNotice, TraceSummaryPanel, HopList],
+  imports: [PhaseIndicator, DnsPanel, FailureNotice, TraceSummaryPanel, HttpCheckPanel, HopList],
 })
 export class App {
   private readonly warmup = inject(HealthWarmup);

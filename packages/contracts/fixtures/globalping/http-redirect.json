@@ -1,0 +1,507 @@
+{
+  "description": "140.82.112.3 (github.com) from the default location, with a plain-HTTP HTTP Check of github.com on the same Probe: 301 to HTTPS, not followed.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/measurements",
+        "body": {
+          "type": "mtr",
+          "target": "140.82.112.3",
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "limit": 1
+        }
+      },
+      "response": {
+        "status": 202,
+        "etag": "W/\"3b-0aaec562126ac14b\"",
+        "body": {
+          "id": "2oShF5hsBfAK5LPk300021gLc",
+          "probesCount": 1
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/measurements",
+        "body": {
+          "type": "http",
+          "target": "140.82.112.3",
+          "locations": "2oShF5hsBfAK5LPk300021gLc",
+          "measurementOptions": {
+            "protocol": "HTTP",
+            "request": {
+              "method": "HEAD",
+              "path": "/",
+              "host": "github.com"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "etag": "W/\"3b-9105de1ed61d8130\"",
+        "body": {
+          "id": "2pDHBjjFUUdF636zV00021gLc",
+          "probesCount": 1
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2oShF5hsBfAK5LPk300021gLc",
+        "ifNoneMatch": null
+      },
+      "response": {
+        "status": 200,
+        "etag": "W/\"14e-12bc6f67286e6b8b\"",
+        "body": {
+          "id": "2oShF5hsBfAK5LPk300021gLc",
+          "type": "mtr",
+          "status": "in-progress",
+          "createdAt": "2026-12-14T05:48:24.392Z",
+          "updatedAt": "2026-12-14T05:48:24.392Z",
+          "target": "140.82.112.3",
+          "probesCount": 1,
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "results": [
+            {
+              "probe": {
+                "continent": "NA",
+                "region": "Northern America",
+                "country": "US",
+                "state": "VA",
+                "city": "Ashburn",
+                "asn": 31898,
+                "longitude": -77.49,
+                "latitude": 39.04,
+                "network": "Oracle",
+                "tags": [
+                  "oci-us-ashburn-1",
+                  "oci",
+                  "datacenter-network"
+                ],
+                "resolvers": [
+                  "private"
+                ]
+              },
+              "result": {
+                "status": "in-progress",
+                "rawOutput": ""
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2pDHBjjFUUdF636zV00021gLc",
+        "ifNoneMatch": null
+      },
+      "response": {
+        "status": 200,
+        "etag": "W/\"231-9c36dd69512bb518\"",
+        "body": {
+          "id": "2pDHBjjFUUdF636zV00021gLc",
+          "type": "http",
+          "status": "finished",
+          "createdAt": "2026-12-14T05:48:24.739Z",
+          "updatedAt": "2026-12-14T05:48:24.859Z",
+          "target": "140.82.112.3",
+          "probesCount": 1,
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "measurementOptions": {
+            "protocol": "HTTP",
+            "request": {
+              "host": "github.com"
+            }
+          },
+          "results": [
+            {
+              "probe": {
+                "continent": "NA",
+                "region": "Northern America",
+                "country": "US",
+                "state": "VA",
+                "city": "Ashburn",
+                "asn": 31898,
+                "longitude": -77.49,
+                "latitude": 39.04,
+                "network": "Oracle",
+                "tags": [
+                  "oci-us-ashburn-1",
+                  "oci",
+                  "datacenter-network"
+                ],
+                "resolvers": [
+                  "private"
+                ]
+              },
+              "result": {
+                "status": "finished",
+                "resolvedAddress": "140.82.112.3",
+                "headers": {
+                  "content-length": "0",
+                  "location": "https://github.com/",
+                  "connection": "close"
+                },
+                "rawHeaders": "Content-Length: 0\nLocation: https://github.com/\nconnection: close",
+                "rawBody": null,
+                "rawOutput": "HTTP/1.1 301\nContent-Length: 0\nLocation: https://github.com/\nconnection: close",
+                "truncated": false,
+                "statusCode": 301,
+                "statusCodeName": "Moved Permanently",
+                "timings": {
+                  "total": 3,
+                  "dns": null,
+                  "tcp": 1,
+                  "tls": null,
+                  "firstByte": 2,
+                  "download": 0
+                },
+                "tls": null
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2oShF5hsBfAK5LPk300021gLc",
+        "ifNoneMatch": "W/\"14e-12bc6f67286e6b8b\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"14e-12bc6f67286e6b8b\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2oShF5hsBfAK5LPk300021gLc",
+        "ifNoneMatch": "W/\"14e-12bc6f67286e6b8b\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"14e-12bc6f67286e6b8b\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2oShF5hsBfAK5LPk300021gLc",
+        "ifNoneMatch": "W/\"14e-12bc6f67286e6b8b\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"14e-12bc6f67286e6b8b\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2oShF5hsBfAK5LPk300021gLc",
+        "ifNoneMatch": "W/\"14e-12bc6f67286e6b8b\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"14e-12bc6f67286e6b8b\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2oShF5hsBfAK5LPk300021gLc",
+        "ifNoneMatch": "W/\"14e-12bc6f67286e6b8b\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"14e-12bc6f67286e6b8b\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2oShF5hsBfAK5LPk300021gLc",
+        "ifNoneMatch": "W/\"14e-12bc6f67286e6b8b\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"14e-12bc6f67286e6b8b\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2oShF5hsBfAK5LPk300021gLc",
+        "ifNoneMatch": "W/\"14e-12bc6f67286e6b8b\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"14e-12bc6f67286e6b8b\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2oShF5hsBfAK5LPk300021gLc",
+        "ifNoneMatch": "W/\"14e-12bc6f67286e6b8b\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"14e-12bc6f67286e6b8b\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2oShF5hsBfAK5LPk300021gLc",
+        "ifNoneMatch": "W/\"14e-12bc6f67286e6b8b\""
+      },
+      "response": {
+        "status": 200,
+        "etag": "W/\"397-c246871af87c02b8\"",
+        "body": {
+          "id": "2oShF5hsBfAK5LPk300021gLc",
+          "type": "mtr",
+          "status": "finished",
+          "createdAt": "2026-12-14T05:48:24.392Z",
+          "updatedAt": "2026-12-14T05:48:30.542Z",
+          "target": "140.82.112.3",
+          "probesCount": 1,
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "results": [
+            {
+              "probe": {
+                "continent": "NA",
+                "region": "Northern America",
+                "country": "US",
+                "state": "VA",
+                "city": "Ashburn",
+                "asn": 31898,
+                "longitude": -77.49,
+                "latitude": 39.04,
+                "network": "Oracle",
+                "tags": [
+                  "oci-us-ashburn-1",
+                  "oci",
+                  "datacenter-network"
+                ],
+                "resolvers": [
+                  "private"
+                ]
+              },
+              "result": {
+                "status": "finished",
+                "rawOutput": "Host                                                             Loss% Drop Rcv Avg  StDev  Javg\n1. AS31898 _gateway (140.91.197.80)                               0.0%    0   3 0.2    0.0   0.1\n2. AS???   eqix-dc2.oraclebaremetalcloud.com (206.126.236.113)    0.0%    0   3 6.7    5.4   9.4\n3. AS???   eqix-dc5.github-2.com (206.126.237.205)                0.0%    0   3 0.7    0.0   0.4\n4. AS???   (waiting for reply)\n5. AS???   (waiting for reply)\n6. AS???   (waiting for reply)\n7. AS36459 lb-140-82-112-3-iad.github.com (140.82.112.3)          0.0%    0   3 1.3    0.1   0.6",
+                "resolvedAddress": "140.82.112.3",
+                "resolvedHostname": "lb-140-82-112-3-iad.github.com",
+                "hops": [
+                  {
+                    "asn": [
+                      31898
+                    ],
+                    "resolvedAddress": "140.91.197.80",
+                    "resolvedHostname": "_gateway",
+                    "stats": {
+                      "min": 0.245,
+                      "max": 0.251,
+                      "avg": 0.2,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0,
+                      "jMin": 0,
+                      "jMax": 0.3,
+                      "jAvg": 0.1
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.245
+                      },
+                      {
+                        "rtt": 0.249
+                      },
+                      {
+                        "rtt": 0.251
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [],
+                    "resolvedAddress": "206.126.236.113",
+                    "resolvedHostname": "eqix-dc2.oraclebaremetalcloud.com",
+                    "stats": {
+                      "min": 0.701,
+                      "max": 13.852,
+                      "avg": 6.7,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 5.4,
+                      "jMin": 4.9,
+                      "jMax": 13.9,
+                      "jAvg": 9.4
+                    },
+                    "timings": [
+                      {
+                        "rtt": 5.568
+                      },
+                      {
+                        "rtt": 0.701
+                      },
+                      {
+                        "rtt": 13.852
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [],
+                    "resolvedAddress": "206.126.237.205",
+                    "resolvedHostname": "eqix-dc5.github-2.com",
+                    "stats": {
+                      "min": 0.679,
+                      "max": 0.752,
+                      "avg": 0.7,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0,
+                      "jMin": 0.1,
+                      "jMax": 0.7,
+                      "jAvg": 0.4
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.679
+                      },
+                      {
+                        "rtt": 0.752
+                      },
+                      {
+                        "rtt": 0.702
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [],
+                    "resolvedAddress": null,
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": null,
+                      "max": null,
+                      "avg": null,
+                      "total": 3,
+                      "loss": 100,
+                      "rcv": 0,
+                      "drop": 3,
+                      "stDev": null,
+                      "jMin": null,
+                      "jMax": null,
+                      "jAvg": null
+                    },
+                    "timings": []
+                  },
+                  {
+                    "asn": [],
+                    "resolvedAddress": null,
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": null,
+                      "max": null,
+                      "avg": null,
+                      "total": 3,
+                      "loss": 100,
+                      "rcv": 0,
+                      "drop": 3,
+                      "stDev": null,
+                      "jMin": null,
+                      "jMax": null,
+                      "jAvg": null
+                    },
+                    "timings": []
+                  },
+                  {
+                    "asn": [],
+                    "resolvedAddress": null,
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": null,
+                      "max": null,
+                      "avg": null,
+                      "total": 3,
+                      "loss": 100,
+                      "rcv": 0,
+                      "drop": 3,
+                      "stDev": null,
+                      "jMin": null,
+                      "jMax": null,
+                      "jAvg": null
+                    },
+                    "timings": []
+                  },
+                  {
+                    "asn": [
+                      36459
+                    ],
+                    "resolvedAddress": "140.82.112.3",
+                    "resolvedHostname": "lb-140-82-112-3-iad.github.com",
+                    "stats": {
+                      "min": 1.169,
+                      "max": 1.308,
+                      "avg": 1.3,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0.1,
+                      "jMin": 0,
+                      "jMax": 1.2,
+                      "jAvg": 0.6
+                    },
+                    "timings": [
+                      {
+                        "rtt": 1.308
+                      },
+                      {
+                        "rtt": 1.296
+                      },
+                      {
+                        "rtt": 1.169
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,8 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { TraceRecording, type RawHop } from '@voyager/contracts';
+import { TraceRecording, type HttpCheck, type RawHop } from '@voyager/contracts';
 import { RECORDINGS_DIR } from '@voyager/contracts/recordings';
-import { TraceSourceUnavailable, type TraceRun, type TraceSource, type TraceSourceRequest } from './trace-source.js';
+import {
+  TraceSourceUnavailable,
+  type TraceRun,
+  type TraceSource,
+  type TraceSourceRequest,
+} from './trace-source.js';
 
 /** The longest a timer may wait (2^31 − 1 ms): a stall lasts until the Trace is aborted. */
 const FOREVER_MS = 2 ** 31 - 1;
@@ -21,6 +26,10 @@ export interface FakeTraceSourceOptions {
   stallAfterHops?: number;
   /** Tests: after this many Hops, the run becomes unavailable, as a Globalping failure would. */
   failAfterHops?: number;
+  /** Tests: the HTTP Check never settles, until its signal aborts. */
+  stallHttpCheck?: boolean;
+  /** Tests: the HTTP Check can't be run, as when Globalping refuses it. */
+  failHttpCheck?: boolean;
 }
 
 /**
@@ -41,8 +50,15 @@ export class FakeTraceSource implements TraceSource {
     return {
       origin: Promise.resolve({ origin: recording.origin, warnings: [] }),
       hops: this.play(hops, request.signal),
-      httpCheck: Promise.resolve(recording.httpCheck),
+      httpCheck: this.check(request.httpCheckSignal),
+      httpCheckWarnings: [],
     };
+  }
+
+  private async check(signal: AbortSignal): Promise<HttpCheck> {
+    if (this.options.stallHttpCheck) await delay(FOREVER_MS, undefined, { signal });
+    if (this.options.failHttpCheck) throw new TraceSourceUnavailable('The recording was told to fail the HTTP Check.');
+    return this.options.recording.httpCheck;
   }
 
   private async *play(hops: RawHop[], signal: AbortSignal): AsyncGenerator<RawHop> {

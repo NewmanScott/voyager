@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { CountryCode, type RawHop } from '@voyager/contracts';
@@ -11,13 +12,16 @@ import {
   type GlobalpingExchange,
 } from './fake-globalping-fetch.js';
 import { GlobalpingTraceSource, type GlobalpingTraceSourceOptions } from './globalping-trace-source.js';
-import { TraceSourceUnavailable, type TraceRun } from './trace-source.js';
+import { TraceSourceUnavailable, type TraceRun, type TraceSourceRequest } from './trace-source.js';
 
 const REACHABLE = await loadGlobalpingExchanges('reachable');
 const VIEWER_COUNTRY = await loadGlobalpingExchanges('viewer-country');
 const NO_PROBE_IN_COUNTRY = await loadGlobalpingExchanges('no-probe-in-country');
 const NOT_REACHED = await loadGlobalpingExchanges('not-reached');
 const BEHIND_CDN = await loadGlobalpingExchanges('behind-cdn');
+const HTTP_CHECK = await loadGlobalpingExchanges('http-check');
+const HTTP_REDIRECT = await loadGlobalpingExchanges('http-redirect');
+const HOST_OVERRIDE_REJECTED = await loadGlobalpingExchanges('host-override-rejected');
 
 /** The recorded run's requests, as the fake receives them with no token. */
 const recordedRequests = (exchanges: readonly GlobalpingExchange[]) =>
@@ -49,20 +53,29 @@ function source(exchanges: readonly GlobalpingExchange[], options: Partial<Globa
     },
     ...options,
   });
-  return { traceSource, requests: fake.requests, waits };
+  return { traceSource, requests: fake.requests, httpRequests: fake.httpRequests, waits };
 }
 
 function start(
   traceSource: GlobalpingTraceSource,
-  { destination = '1.1.1.1', viewerCountry = null as CountryCode | null, signal = new AbortController().signal } = {},
+  {
+    destination = '1.1.1.1',
+    hostname = 'one.one.one.one',
+    scheme = 'https',
+    path = '/',
+    viewerCountry = null,
+    signal = new AbortController().signal,
+    httpCheckSignal,
+  }: Partial<Omit<TraceSourceRequest, 'destinationIp'>> & { destination?: string } = {},
 ): TraceRun {
   return traceSource.start({
     destinationIp: allowed(destination),
-    hostname: 'one.one.one.one',
-    scheme: 'https',
-    path: '/',
+    hostname,
+    scheme,
+    path,
     viewerCountry,
     signal,
+    httpCheckSignal: httpCheckSignal ?? signal,
   });
 }
 
@@ -131,10 +144,14 @@ describe('GlobalpingTraceSource: choosing the Probe', () => {
 
 describe('GlobalpingTraceSource: talking to Globalping', () => {
   it('sends GLOBALPING_TOKEN as a bearer token on every request when one is set', async () => {
-    const { traceSource, requests } = source(REACHABLE.exchanges, { token: 'test-token' });
-    await collect(start(traceSource).hops);
+    const { traceSource, requests, httpRequests } = source(HTTP_CHECK.exchanges, { token: 'test-token' });
+    const run = start(traceSource, { path: '/help/?lang=en' });
+    await collect(run.hops);
+    await run.httpCheck;
 
-    expect(requests.map((request) => request.authorization)).toEqual(requests.map(() => 'Bearer test-token'));
+    const all = [...requests, ...httpRequests];
+    expect(httpRequests.length).toBeGreaterThan(0);
+    expect(all.map((request) => request.authorization)).toEqual(all.map(() => 'Bearer test-token'));
   });
 
   it('polls with the last ETag, waiting 500 ms after each response, until the measurement finishes', async () => {
@@ -357,11 +374,227 @@ describe('GlobalpingTraceSource: a measurement that stops partway (architecture.
   });
 });
 
-describe('GlobalpingTraceSource: the HTTP Check', () => {
-  it('runs no HTTP Check until #20', async () => {
-    const run = start(source(REACHABLE.exchanges).traceSource);
-    await collect(run.hops);
+/** The recorded run's exchanges with `replace` in place of the one that matches `which`. */
+function replacing(
+  exchanges: readonly GlobalpingExchange[],
+  which: (exchange: GlobalpingExchange) => boolean,
+  ...replace: GlobalpingExchange[]
+): GlobalpingExchange[] {
+  const at = exchanges.findIndex(which);
+  if (at === -1) throw new Error('no such exchange');
+  return [...exchanges.slice(0, at), ...replace, ...exchanges.slice(at + 1)];
+}
 
-    await expect(run.httpCheck).resolves.toBeNull();
+const isHttpPost = (exchange: GlobalpingExchange) => exchange.request.method === 'POST' && z.object({ type: z.literal('http') }).safeParse(exchange.request.body).success;
+
+/** The recorded `http` measurement of a run, as polled. */
+function httpPoll(exchanges: readonly GlobalpingExchange[]): GlobalpingExchange {
+  const created = exchanges.find(isHttpPost);
+  const id = z.object({ id: z.string() }).parse(created?.response.body).id;
+  const poll = exchanges.find((exchange) => exchange.request.path === `/measurements/${id}`);
+  if (!poll) throw new Error('the http measurement was not polled');
+  return poll;
+}
+
+const HttpPollBody = z
+  .object({ results: z.array(z.object({ result: z.object({}).loose() }).loose()).min(1) })
+  .loose();
+
+/** `poll` with its measurement and its one result rewritten. */
+function rewrittenHttpPoll(poll: GlobalpingExchange, status: string, result: Record<string, unknown>): GlobalpingExchange {
+  const body = HttpPollBody.parse(poll.response.body);
+  const [first] = body.results;
+  return { ...poll, response: { ...poll.response, body: { ...body, status, results: [{ ...first, result }] } } };
+}
+
+describe('GlobalpingTraceSource: the HTTP Check (#20)', () => {
+  const recordedHttpPost = HTTP_CHECK.exchanges.find(isHttpPost);
+
+  it("creates an http measurement on the mtr measurement's Probe, against the Destination IP with the Target's Host, scheme, path and query", async () => {
+    const { traceSource, httpRequests } = source(HTTP_CHECK.exchanges);
+    const run = start(traceSource, { path: '/help/?lang=en' });
+    await run.httpCheck;
+
+    const mtrId = z.object({ id: z.string() }).parse(HTTP_CHECK.exchanges[0]?.response.body).id;
+    expect(httpRequests[0]?.body).toEqual({
+      type: 'http',
+      target: '1.1.1.1',
+      locations: mtrId,
+      measurementOptions: {
+        protocol: 'HTTPS',
+        request: { method: 'HEAD', path: '/help/', query: 'lang=en', host: 'one.one.one.one' },
+      },
+    });
+    expect(httpRequests[0]).toEqual({ ...recordedHttpPost?.request, authorization: null });
+  });
+
+  it('runs alongside the Route: the HTTP Check settles while the mtr is still being polled', async () => {
+    const { traceSource, requests } = source(HTTP_CHECK.exchanges, {
+      // The mtr never gets past its first poll.
+      wait: (_ms, signal) => delay(2 ** 31 - 1, undefined, { signal }),
+    });
+    const controller = new AbortController();
+    const run = start(traceSource, { path: '/help/?lang=en', signal: controller.signal, httpCheckSignal: new AbortController().signal });
+
+    await expect(run.httpCheck).resolves.toMatchObject({ outcome: 'ok' });
+    expect(requests.filter((request) => request.method === 'GET')).toHaveLength(1);
+    controller.abort(new Error('done'));
+    await expect(collect(run.hops)).rejects.toThrow(/aborted/);
+  });
+
+  it('reports the status code, protocol and timing breakdown of the response', async () => {
+    const run = start(source(HTTP_CHECK.exchanges).traceSource, { path: '/help/?lang=en' });
+
+    await expect(run.httpCheck).resolves.toEqual({
+      outcome: 'ok',
+      statusCode: 200,
+      redirectLocation: null,
+      timings: { totalMs: 92, dnsMs: null, tcpMs: 1, tlsMs: 7, firstByteMs: 84, downloadMs: 0 },
+      protocol: 'HTTP/1.1',
+    });
+    expect(run.httpCheckWarnings).toEqual([]);
+  });
+
+  it('shows a redirect without following it, over plain HTTP', async () => {
+    const { traceSource, httpRequests } = source(HTTP_REDIRECT.exchanges);
+    const run = start(traceSource, { destination: '140.82.112.3', hostname: 'github.com', scheme: 'http' });
+
+    await expect(run.httpCheck).resolves.toEqual({
+      outcome: 'ok',
+      statusCode: 301,
+      redirectLocation: 'https://github.com/',
+      timings: { totalMs: 3, dnsMs: null, tcpMs: 1, tlsMs: null, firstByteMs: 2, downloadMs: 0 },
+      protocol: 'HTTP/1.1',
+    });
+    expect(run.httpCheckWarnings).toEqual([]);
+    expect(httpRequests.filter((request) => request.method === 'POST').map((request) => request.body)).toEqual([
+      expect.objectContaining({ target: '140.82.112.3', measurementOptions: { protocol: 'HTTP', request: { method: 'HEAD', path: '/', host: 'github.com' } } }),
+    ]);
+  });
+
+  it('sends no Host override for an IP-literal Target, which Globalping accepts only as a domain name', async () => {
+    const { traceSource, httpRequests } = source(HTTP_CHECK.exchanges);
+    const run = start(traceSource, { hostname: '1.1.1.1' });
+    await run.httpCheck;
+
+    expect(httpRequests[0]?.body).toMatchObject({ target: '1.1.1.1', measurementOptions: { request: { method: 'HEAD', path: '/' } } });
+    expect(JSON.stringify(httpRequests[0]?.body)).not.toContain('host');
+  });
+
+  it('polls the http measurement with its ETag until it finishes', async () => {
+    const finished = httpPoll(HTTP_CHECK.exchanges);
+    const inProgress = rewrittenHttpPoll(finished, 'in-progress', { status: 'in-progress', rawHeaders: '', rawBody: '', rawOutput: '' });
+    const exchanges = replacing(HTTP_CHECK.exchanges, (exchange) => exchange === finished, inProgress, {
+      ...finished,
+      request: { ...finished.request, ifNoneMatch: inProgress.response.etag },
+    });
+    const { traceSource, httpRequests } = source(exchanges);
+    const run = start(traceSource, { path: '/help/?lang=en' });
+
+    await expect(run.httpCheck).resolves.toMatchObject({ outcome: 'ok', statusCode: 200 });
+    expect(httpRequests.filter((request) => request.method === 'GET').map((request) => request.ifNoneMatch)).toEqual([
+      null,
+      finished.response.etag,
+    ]);
+  });
+
+  it('is failed, with no status code, when the Probe got no response', async () => {
+    // As Globalping reported a port that never answered: the shape of a recorded failed result.
+    const failed = rewrittenHttpPoll(httpPoll(HTTP_CHECK.exchanges), 'finished', {
+      status: 'failed',
+      failureSource: 'target',
+      resolvedAddress: '1.1.1.1',
+      headers: {},
+      rawHeaders: null,
+      rawBody: null,
+      rawOutput: 'Request timed out while establishing the TCP connection.',
+      truncated: false,
+      statusCode: null,
+      statusCodeName: null,
+      timings: { total: 15000, dns: null, tcp: null, tls: null, firstByte: null, download: null },
+      tls: null,
+    });
+    const exchanges = replacing(HTTP_CHECK.exchanges, (exchange) => exchange === httpPoll(HTTP_CHECK.exchanges), failed);
+    const run = start(source(exchanges).traceSource, { path: '/help/?lang=en' });
+
+    await expect(run.httpCheck).resolves.toEqual({
+      outcome: 'failed',
+      statusCode: null,
+      redirectLocation: null,
+      timings: { totalMs: 15000, dnsMs: null, tcpMs: null, tlsMs: null, firstByteMs: null, downloadMs: null },
+      protocol: null,
+    });
+    expect(run.httpCheckWarnings).toEqual([]);
+  });
+
+  it('lets the Probe resolve the hostname, with HOST_OVERRIDE_UNSUPPORTED, when Globalping refuses the Host override', async () => {
+    const refused = HOST_OVERRIDE_REJECTED.exchanges.find((exchange) => exchange.response.status === 400);
+    if (!refused || !recordedHttpPost) throw new Error('short recording');
+    const exchanges = replacing(HTTP_CHECK.exchanges, isHttpPost, refused, recordedHttpPost);
+    const { traceSource, httpRequests } = source(exchanges);
+    const run = start(traceSource, { path: '/help/?lang=en' });
+
+    const check = await run.httpCheck;
+    const posted = httpRequests.filter((request) => request.method === 'POST').map((request) => request.body);
+    expect(posted[0]).toMatchObject({ target: '1.1.1.1', measurementOptions: { request: { host: 'one.one.one.one' } } });
+    expect(posted[1]).toMatchObject({
+      target: 'one.one.one.one',
+      measurementOptions: { protocol: 'HTTPS', request: { method: 'HEAD', path: '/help/', query: 'lang=en' } },
+    });
+    expect(JSON.stringify(posted[1])).not.toContain('"host"');
+    expect(check).toMatchObject({ outcome: 'ok', statusCode: 200 });
+    expect(run.httpCheckWarnings).toEqual([
+      {
+        code: 'HOST_OVERRIDE_UNSUPPORTED',
+        message:
+          'The HTTP Check could not send one.one.one.one as the Host to 1.1.1.1, so the Probe resolved one.one.one.one itself and may have checked a different IP.',
+      },
+    ]);
+  });
+
+  it('does not fall back when Globalping refuses the request for another reason', async () => {
+    const refused = HOST_OVERRIDE_REJECTED.exchanges.filter((exchange) => exchange.response.status === 400).at(-1);
+    if (!refused) throw new Error('short recording');
+    const { traceSource, httpRequests } = source(replacing(HTTP_CHECK.exchanges, isHttpPost, refused));
+    const run = start(traceSource);
+
+    await expect(run.httpCheck).rejects.toThrow(/400 validation_error/);
+    expect(httpRequests.filter((request) => request.method === 'POST')).toHaveLength(1);
+  });
+
+  it('rejects when Globalping refuses the http measurement, while the Route goes on', async () => {
+    const quota: GlobalpingExchange = {
+      request: { method: 'POST', path: '/measurements', body: { type: 'http' } },
+      response: { status: 429, etag: null, body: { error: { type: 'rate_limit_exceeded', message: 'API rate limit exceeded.' } } },
+    };
+    const run = start(source(replacing(REACHABLE.exchanges, () => true, REACHABLE.exchanges[0] ?? quota, quota)).traceSource);
+
+    await expect(run.httpCheck).rejects.toThrow(/429 rate_limit_exceeded/);
+    await expect(collect(run.hops)).resolves.toHaveLength(6);
+  });
+
+  it('runs no http measurement when the mtr could not be created', async () => {
+    const { traceSource, httpRequests } = source([]);
+    const run = start(traceSource);
+
+    await expect(run.httpCheck).rejects.toThrow(TraceSourceUnavailable);
+    expect(httpRequests).toEqual([]);
+  });
+
+  it('stops polling as soon as its own signal aborts, while the Route goes on', async () => {
+    const finished = httpPoll(HTTP_CHECK.exchanges);
+    const inProgress = rewrittenHttpPoll(finished, 'in-progress', { status: 'in-progress', rawHeaders: '', rawBody: '', rawOutput: '' });
+    const checkController = new AbortController();
+    const { traceSource, httpRequests } = source(replacing(HTTP_CHECK.exchanges, (exchange) => exchange === finished, inProgress), {
+      wait: async (_ms, signal) => {
+        if (signal === checkController.signal) checkController.abort(new Error('HTTP Check timed out'));
+        signal.throwIfAborted();
+      },
+    });
+    const run = start(traceSource, { path: '/help/?lang=en', httpCheckSignal: checkController.signal });
+
+    await expect(run.httpCheck).rejects.toThrow('HTTP Check timed out');
+    expect(httpRequests.filter((request) => request.method === 'GET')).toHaveLength(1);
+    await expect(collect(run.hops)).resolves.toHaveLength(6);
   });
 });

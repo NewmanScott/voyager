@@ -45,28 +45,75 @@ export const FAKE_GLOBALPING_API_URL = 'https://globalping.test/v1';
 /** A request the fake received, in the shape it was recorded in. */
 export type ReceivedRequest = GlobalpingExchange['request'] & { authorization: string | null };
 
+/** Which measurement a request belongs to: the Route's `mtr` or the HTTP Check's `http`. */
+type Stream = 'mtr' | 'http';
+
+const HttpPost = z.object({ type: z.literal('http') });
+const CreatedId = z.object({ id: z.string() });
+
+/** The ID of the measurement `path` polls, if it polls one. */
+const polledId = (path: string) => /^\/measurements\/([^/]+)$/.exec(path)?.[1];
+
+/** Tells `mtr` requests from `http` ones, learning each `http` measurement's ID from its creation. */
+function streamSorter() {
+  const httpIds = new Set<string>();
+  return {
+    streamOf(request: GlobalpingExchange['request']): Stream {
+      if (request.method === 'POST') return HttpPost.safeParse(request.body).success ? 'http' : 'mtr';
+      const id = polledId(request.path);
+      return id !== undefined && httpIds.has(id) ? 'http' : 'mtr';
+    },
+    created(stream: Stream, body: unknown) {
+      const id = CreatedId.safeParse(body).data?.id;
+      if (stream === 'http' && id !== undefined) httpIds.add(id);
+    },
+  };
+}
+
+/** A replayable list of responses: each request gets the next one, then the last one again. */
+function replay(exchanges: readonly GlobalpingExchange[]) {
+  let served = 0;
+  return () => {
+    served += 1;
+    return exchanges[Math.min(served, exchanges.length) - 1];
+  };
+}
+
 /**
  * A `fetch` that answers each request with the next recorded response, with no network access.
- * `requests` lists what it was asked, so a test can compare it with what was recorded. Once the
- * recording runs out, it keeps answering with its last response.
+ * The Route's `mtr` exchanges and the HTTP Check's `http` exchanges are replayed separately, as
+ * the two measurements are polled side by side. `requests` lists what it was asked for the
+ * `mtr`, and `httpRequests` for the `http`, so a test can compare them with what was recorded.
+ * Once a recording runs out, it keeps answering with its last response; with none, the request
+ * fails as if Globalping could not be reached.
  */
 export function fakeGlobalpingFetch(exchanges: readonly GlobalpingExchange[]) {
-  const requests: ReceivedRequest[] = [];
+  const recorded = streamSorter();
+  const byStream: Record<Stream, GlobalpingExchange[]> = { mtr: [], http: [] };
+  for (const exchange of exchanges) {
+    const stream = recorded.streamOf(exchange.request);
+    byStream[stream].push(exchange);
+    recorded.created(stream, exchange.response.body);
+  }
+  const next = { mtr: replay(byStream.mtr), http: replay(byStream.http) };
+  const received = streamSorter();
+  const requests: Record<Stream, ReceivedRequest[]> = { mtr: [], http: [] };
+
   const fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
     init.signal?.throwIfAborted();
-    requests.push({
-      ...recordedRequest(FAKE_GLOBALPING_API_URL, input, init),
-      authorization: new Headers(init.headers).get('authorization'),
-    });
-    const exchange = exchanges[Math.min(requests.length, exchanges.length) - 1];
+    const request = recordedRequest(FAKE_GLOBALPING_API_URL, input, init);
+    const stream = received.streamOf(request);
+    requests[stream].push({ ...request, authorization: new Headers(init.headers).get('authorization') });
+    const exchange = next[stream]();
     if (!exchange) throw new TypeError('fetch failed');
     const { status, etag, body } = exchange.response;
+    if (request.method === 'POST') received.created(stream, body);
     const responseHeaders = new Headers(etag === null ? {} : { etag });
     if (body === undefined) return new Response(null, { status, headers: responseHeaders });
     responseHeaders.set('content-type', 'application/json');
     return new Response(JSON.stringify(body), { status, headers: responseHeaders });
   };
-  return { fetch, requests };
+  return { fetch, requests: requests.mtr, httpRequests: requests.http };
 }
 
 /** The parts of a recorded measurement body that `inProgressPoll` rewrites; the rest is kept as recorded. */

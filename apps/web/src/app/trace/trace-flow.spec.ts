@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { render, screen, within } from '@testing-library/angular';
-import type { DnsResult, Hop, Trace, TraceSummary } from '@voyager/contracts';
+import type { DnsResult, Hop, HttpCheck, Trace, TraceSummary } from '@voyager/contracts';
 import { App } from '../app';
 import { EVENT_SOURCE_FACTORY, type EventSourceLike } from '../core/trace-stream';
 import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
@@ -453,5 +453,43 @@ describe('The Trace summary (FR-10)', () => {
     send(view, stream, 'hop', HOPS[0]);
 
     expect(screen.queryByRole('region', { name: 'Summary' })).toBeNull();
+  });
+});
+
+describe('The HTTP Check panel (FR-10, #20)', () => {
+  const CHECK: HttpCheck = {
+    outcome: 'ok',
+    statusCode: 301,
+    redirectLocation: 'https://www.example.com/',
+    timings: { totalMs: 41, dnsMs: null, tcpMs: 4, tlsMs: 12, firstByteMs: 21, downloadMs: null },
+    protocol: 'HTTP/2',
+  };
+
+  it('fills in when the httpCheck event arrives: status, protocol, redirect and timings', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'enriching', at: AT });
+    expect(screen.queryByRole('region', { name: 'HTTP Check' })).toBeNull();
+    send(view, stream, 'httpCheck', CHECK);
+
+    const panel = screen.getByRole('region', { name: 'HTTP Check' });
+    expect(within(panel).getByText('HTTP 301 over HTTP/2')).toBeTruthy();
+    expect(within(panel).getByText('Redirects to https://www.example.com/ (not followed)')).toBeTruthy();
+    expect(within(panel).getByText('Total')).toBeTruthy();
+    expect(within(panel).getByText('41 ms')).toBeTruthy();
+    expect(within(panel).getByText('TLS handshake')).toBeTruthy();
+    expect(within(panel).queryByText('DNS')).toBeNull();
+    expect(within(panel).queryByRole('link')).toBeNull();
+  });
+
+  it('keeps the HTTP Check of the completed Trace and clears it for the next submission', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'ready', at: AT });
+    send(view, stream, 'completed', readyTrace({ httpCheck: CHECK }));
+    expect(screen.getByRole('region', { name: 'HTTP Check' })).toBeTruthy();
+
+    await submit(view, 'https://example.org/');
+    expect(screen.queryByRole('region', { name: 'HTTP Check' })).toBeNull();
   });
 });
