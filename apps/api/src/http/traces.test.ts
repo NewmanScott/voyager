@@ -36,6 +36,7 @@ const config: Config = {
   traceTtlMs: 600_000,
   apiHostname: 'voyager-api.example.net',
   traceSource: 'fake',
+  fakeRecording: 'reachable',
   globalping: { apiUrl: 'https://globalping.test/v1', token: null, defaultProbeLocation: 'Virginia+US' },
   // MaxMind's test databases: made-up locations, listed in apps/api/test-data/geolite2/README.md.
   geolite: GEOLITE_TEST_PATHS,
@@ -635,6 +636,15 @@ describe('choosing the Trace Source from configuration (ADR-0002)', () => {
 
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot).toMatchObject({ phase: 'ready', source: 'fake', summary: { hopCount: { total: 6 } } });
+  });
+
+  it('plays back the recording FAKE_RECORDING names', async () => {
+    const api = await start({ traceSource: undefined }, { traceSource: 'fake', fakeRecording: 'origin-doubtful' });
+    const { body } = await postTrace(api, 'https://example.com/');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot.origin?.label).toBe('Globalping probe, Los Angeles, US (AS36352)');
   });
 
   it('measures with Globalping when TRACE_SOURCE is globalping, and fails with TRACE_SOURCE_UNAVAILABLE rather than falling back', async () => {

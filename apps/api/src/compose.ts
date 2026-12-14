@@ -76,7 +76,7 @@ async function configuredTraceSource(config: Config, globalpingFetch?: typeof fe
     case 'globalping':
       return new GlobalpingTraceSource({ ...config.globalping, ...(globalpingFetch ? { fetch: globalpingFetch } : {}) });
     case 'fake':
-      return new FakeTraceSource({ recording: await loadRecording('reachable'), hopDelayMs: FAKE_HOP_DELAY_MS });
+      return new FakeTraceSource({ recording: await loadRecording(config.fakeRecording), hopDelayMs: FAKE_HOP_DELAY_MS });
   }
 }
 
