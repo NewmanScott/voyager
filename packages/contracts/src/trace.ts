@@ -110,8 +110,11 @@ export const Rtt = z.object({
 });
 export type Rtt = z.infer<typeof Rtt>;
 
-/** Where a Placed Hop's location came from (architecture.md §3.4): RIPE IPmap or GeoLite2 City. */
-export const PlacementSource = z.enum(['ipmap', 'geolite2']);
+/**
+ * Where a Placed Hop's location came from (architecture.md §3.4): RIPE IPmap, the city code in its
+ * hostname, or GeoLite2 City.
+ */
+export const PlacementSource = z.enum(['ipmap', 'hostname', 'geolite2']);
 export type PlacementSource = z.infer<typeof PlacementSource>;
 
 export const Placement = z.discriminatedUnion('placed', [

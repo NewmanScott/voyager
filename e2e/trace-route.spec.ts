@@ -23,10 +23,13 @@ test('submitting a Target streams its Route into the hop list until the Trace is
   await expect(rows.nth(4)).toContainText('No response');
   await expect(rows.nth(6)).toContainText('1.1.1.1');
   await expect(hops).not.toContainText('192.168.1.1');
-  // Enriched while `enriching`, from the recorded IPmap answers (#41): the two Hops in Ashburn are
-  // placed by IPmap, and 1.1.1.1 is anycast. No recorded Hop is in the GeoLite2 test databases.
+  // Enriched while `enriching`, from the recorded IPmap answers (#41): Hop 3 in Ashburn is placed by
+  // IPmap, and 1.1.1.1 is anycast. No recorded Hop is in the GeoLite2 test databases.
   await expect(rows.nth(3)).toContainText('Ashburn, US (approximate)');
   await expect(rows.nth(3)).toContainText('Location: RIPE IPmap');
+  // Hop 5 is unknown to IPmap: its GTT hostname names Washington (#44).
+  await expect(rows.nth(5)).toContainText('Washington, US (approximate)');
+  await expect(rows.nth(5)).toContainText('Location: hostname');
   await expect(rows.nth(6)).toContainText('Anycast: served from many locations');
   await expect(rows.nth(6)).toContainText('Not placed: anycast');
   await expect(page.getByText('1 of 3 Responding Hops could not be placed on the globe')).toBeVisible();

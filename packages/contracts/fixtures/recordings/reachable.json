@@ -12,7 +12,7 @@
     { "index": 2, "kind": "responding", "ip": "100.64.12.1", "hostname": null, "rtt": { "minMs": 1.1, "avgMs": 1.3, "maxMs": 1.6, "samples": 3 }, "lossPercent": 0 },
     { "index": 3, "kind": "responding", "ip": "52.93.28.155", "hostname": null, "rtt": { "minMs": 1.8, "avgMs": 2.1, "maxMs": 2.6, "samples": 3 }, "lossPercent": 0 },
     { "index": 4, "kind": "silent", "lossPercent": 100 },
-    { "index": 5, "kind": "responding", "ip": "206.126.236.37", "hostname": "ae-12.edge1.iad.transit.example", "rtt": { "minMs": 2.9, "avgMs": 3.4, "maxMs": 4.2, "samples": 3 }, "lossPercent": 0 },
+    { "index": 5, "kind": "responding", "ip": "206.126.236.37", "hostname": "ae1.cr2-wdc12.ip4.gtt.net", "rtt": { "minMs": 2.9, "avgMs": 3.4, "maxMs": 4.2, "samples": 3 }, "lossPercent": 0 },
     { "index": 6, "kind": "responding", "ip": "93.184.215.14", "hostname": null, "rtt": { "minMs": 3.1, "avgMs": 3.6, "maxMs": 4.4, "samples": 3 }, "lossPercent": 0 }
   ],
   "httpCheck": {

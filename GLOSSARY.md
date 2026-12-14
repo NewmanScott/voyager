@@ -81,7 +81,7 @@ A Hop with no credible city-level location. It appears in the hop list but never
 _Avoid_: Unknown hop, interpolated hop
 
 **Placement Source**:
-Where a Placed Hop's location came from: RIPE IPmap or GeoLite2. Sources are tried in order, and the first credible city-level location is used.
+Where a Placed Hop's location came from: RIPE IPmap, the city code in its hostname, or GeoLite2. Sources are tried in order, and the first credible city-level location is used.
 _Avoid_: Provider, geo backend
 
 **Anycast**:

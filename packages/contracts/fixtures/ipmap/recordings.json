@@ -1,5 +1,5 @@
 {
-  "description": "Written by hand, not recorded: RIPE IPmap answers in the /locate/all shape of spike-hops.json, for the addresses of the Trace Source recordings, so the fake Trace Source places Hops offline. Two Hops in Ashburn with latency evidence; 1.1.1.1 (a Destination the e2e tests trace) anycast, as it really is, with a best guess of Sydney that must be ignored; 93.184.215.14 unknown.",
+  "description": "Written by hand, not recorded: RIPE IPmap answers in the /locate/all shape of spike-hops.json, for the addresses of the Trace Source recordings, so the fake Trace Source places Hops offline. One Hop in Ashburn with latency evidence; 206.126.236.37 unknown, so its hostname places it (#44); 1.1.1.1 (a Destination the e2e tests trace) anycast, as it really is, with a best guess of Sydney that must be ignored; 93.184.215.14 unknown.",
   "response": {
     "status": 200,
     "body": {
@@ -34,45 +34,6 @@
                 "maxDistanceMetres": 8000
               },
               "minRtt": 0.4,
-              "latestDay": "2026-12-12",
-              "sourceId": "https://atlas.ripe.net/probes/0",
-              "confirmations": 20
-            }
-          },
-          "score": 42.64031605171518,
-          "geofeed": null,
-          "alternatives": []
-        },
-        "206.126.236.37": {
-          "id": "ASHBURN-US-VA-DQCJQ8YFQ6Z2PB6F1VJK",
-          "type": "city",
-          "cityName": "Ashburn",
-          "iataCode": "IAD",
-          "latitude": 39.04372,
-          "geonameId": 4744870,
-          "longitude": -77.48749,
-          "stateName": "Virginia",
-          "countryName": "United States",
-          "stateIsoCode": "US-VA",
-          "cityNameAscii": "Ashburn",
-          "pointGeometry": null,
-          "stateAnsiCode": "VA",
-          "cityPopulation": 43511,
-          "countryCodeAlpha2": "US",
-          "countryCodeAlpha3": "USA",
-          "contributions": {
-            "worlds": {
-              "score": 3,
-              "populationScore": 3
-            },
-            "latency": {
-              "score": 9,
-              "radius": {
-                "longitude": -77.49,
-                "latitude": 39.04,
-                "maxDistanceMetres": 15000
-              },
-              "minRtt": 0.6,
               "latestDay": "2026-12-12",
               "sourceId": "https://atlas.ripe.net/probes/0",
               "confirmations": 20
@@ -143,67 +104,6 @@
                 "metadata": {
                   "anycast": null,
                   "locating": "52.93.28.155"
-                },
-                "scoreFactor": 4
-              },
-              "ixp": {
-                "engine": "ixp",
-                "type": "passive",
-                "empty": true,
-                "metadata": {},
-                "scoreFactor": 4
-              },
-              "latency": {
-                "engine": "latency",
-                "type": "passive",
-                "empty": false,
-                "metadata": {
-                  "numClusters": 1,
-                  "anycast": false
-                },
-                "scoreFactor": 4
-              },
-              "single-radius": {
-                "engine": "single-radius",
-                "type": "active",
-                "empty": true,
-                "metadata": {
-                  "status": "not-needed",
-                  "locating": false,
-                  "message": "Not scheduling because other engines have results"
-                },
-                "scoreFactor": 4
-              },
-              "reverse-dns": {
-                "engine": "reverse-dns",
-                "type": "mixed",
-                "empty": true,
-                "metadata": {},
-                "scoreFactor": 1
-              },
-              "worlds": {
-                "engine": "worlds",
-                "type": "passive",
-                "empty": false,
-                "metadata": {},
-                "scoreFactor": 2
-              }
-            },
-            "206.126.236.37": {
-              "crowdsourced": {
-                "engine": "crowdsourced",
-                "type": "passive",
-                "empty": true,
-                "metadata": {},
-                "scoreFactor": 2
-              },
-              "simple-anycast": {
-                "engine": "simple-anycast",
-                "type": "active",
-                "empty": true,
-                "metadata": {
-                  "anycast": null,
-                  "locating": "206.126.236.37"
                 },
                 "scoreFactor": 4
               },

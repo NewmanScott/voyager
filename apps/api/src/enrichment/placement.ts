@@ -36,6 +36,8 @@ export type IpmapAnswer = { kind: 'anycast' } | { kind: 'located'; location: Geo
 /** Every placement source's answer for one address, in the order they are tried. */
 export interface PlacementAnswers {
   ipmap: IpmapAnswer;
+  /** The city of the code in the Hop's hostname, or `null` when it names none (#44). */
+  hostname: GeoLocation | null;
   /** GeoLite2 City's location: always known, if only as nothing. */
   geolite: GeoLocation;
 }
@@ -65,14 +67,17 @@ function check(location: GeoLocation, rttMinMs: number, origin: GeoPoint | null)
 
 /**
  * Where a Responding Hop may be drawn (architecture.md §3.4). An anycast address is never placed.
- * Otherwise each source is tried in order, RIPE IPmap then GeoLite2, and the first location that
- * passes the check is used. If none does, the Hop keeps GeoLite2's location and is Unplaced with
- * GeoLite2's reason. Pure: no I/O.
+ * Otherwise each source is tried in order, RIPE IPmap, the hostname's city code, then GeoLite2,
+ * and the first location that passes the check is used. If none does, the Hop keeps GeoLite2's
+ * location and is Unplaced with GeoLite2's reason. Pure: no I/O.
  */
-export function placeHop({ ipmap, geolite }: PlacementAnswers, rttMinMs: number, origin: GeoPoint | null): PlacedLocation {
+export function placeHop({ ipmap, hostname, geolite }: PlacementAnswers, rttMinMs: number, origin: GeoPoint | null): PlacedLocation {
   if (ipmap.kind === 'anycast') return { location: geolite, placement: { placed: false, reason: 'anycast' } };
   if (ipmap.kind === 'located' && check(ipmap.location, rttMinMs, origin).placed) {
     return { location: ipmap.location, placement: { placed: true, source: 'ipmap' } };
+  }
+  if (hostname !== null && check(hostname, rttMinMs, origin).placed) {
+    return { location: hostname, placement: { placed: true, source: 'hostname' } };
   }
   const verdict = check(geolite, rttMinMs, origin);
   return { location: geolite, placement: verdict.placed ? { placed: true, source: 'geolite2' } : verdict };
