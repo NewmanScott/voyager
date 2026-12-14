@@ -110,13 +110,12 @@ try {
   console.error('The run failed:', error instanceof Error ? error.message : error);
 }
 try {
-  const result = await run.httpCheck;
-  for (const warning of result?.warnings ?? []) console.log(`Warning ${warning.code}: ${warning.message}`);
-  console.log('HTTP Check:', JSON.stringify(result?.check ?? null));
+  console.log('HTTP Check:', JSON.stringify(await run.httpCheck));
 } catch (error) {
   failed = true;
   console.error('The HTTP Check failed:', error instanceof Error ? error.message : error);
 }
+for (const warning of run.httpCheckWarnings) console.log(`Warning ${warning.code}: ${warning.message}`);
 
 if (values.record !== undefined) {
   const recording = GlobalpingExchanges.parse({

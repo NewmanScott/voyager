@@ -79,8 +79,9 @@ interface TraceSource {
 interface TraceRun {
   origin: Promise<{ origin: Origin; warnings: SourceWarning[] }>; // e.g. PROBE_LOCATION_FALLBACK
   hops: AsyncIterable<RawHop>;            // in TTL order; may arrive all at once
-  httpCheck: Promise<{ check: HttpCheck; warnings: SourceWarning[] } | null>; // settles independently of hops;
-                                          // e.g. HOST_OVERRIDE_UNSUPPORTED; rejects if it can't be run; null if none is run
+  httpCheck: Promise<HttpCheck | null>;  // settles independently of hops; rejects if it can't be run; null if none is run
+  httpCheckWarnings: readonly SourceWarning[]; // e.g. HOST_OVERRIDE_UNSUPPORTED, added as they arise, so they
+                                          // reach the Trace whatever the HTTP Check's outcome (failed, timed out)
 }
 ```
 

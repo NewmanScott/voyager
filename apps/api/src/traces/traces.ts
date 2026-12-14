@@ -18,7 +18,14 @@ import type {
 import type { Dns, DnsFailureCode } from '../dns/dns.js';
 import type { EventListener, TraceStore } from '../store/store.js';
 import { parseTarget, type AllowedIp, type DestinationLookup } from '../target/target.js';
-import { TraceSourceUnavailable, toHop, type HttpCheckResult, type TraceSource } from '../trace-sources/trace-source.js';
+import {
+  TraceSourceUnavailable,
+  toHop,
+  unansweredCheck,
+  type SourceWarning,
+  type TraceRun,
+  type TraceSource,
+} from '../trace-sources/trace-source.js';
 import { summarise } from './summary.js';
 
 /** An event in a Trace's log with its SSE `id`; `http/` formats these without importing `store/`. */
@@ -67,17 +74,6 @@ class HttpCheckTimeout extends Error {
   override readonly name = 'HttpCheckTimeout';
 }
 
-/** An HTTP Check that got no response: it failed, or ran out of time. */
-function unansweredCheck(outcome: 'failed' | 'timeout'): HttpCheck {
-  return {
-    outcome,
-    statusCode: null,
-    redirectLocation: null,
-    timings: { totalMs: null, dnsMs: null, tcpMs: null, tlsMs: null, firstByteMs: null, downloadMs: null },
-    protocol: null,
-  };
-}
-
 /** The abort reason when the API shuts down: the Trace stops quietly. */
 class Shutdown extends Error {
   override readonly name = 'Shutdown';
@@ -121,6 +117,14 @@ function newTrace(id: string, target: Target, createdAt: string): Trace {
     warnings: [],
     failure: null,
   };
+}
+
+/** A settled HTTP Check, and the Warnings about how it was run, whatever its outcome. */
+interface SettledHttpCheck {
+  check: HttpCheck;
+  warnings: readonly SourceWarning[];
+  /** For a `timeout` check: whether its own `HTTP_CHECK_TIMEOUT_MS` stopped it, rather than the Trace. */
+  byOwnTimeout: boolean;
 }
 
 /** Records `next` as the Trace's snapshot and appends `event` to its log. */
@@ -311,7 +315,7 @@ export class Traces {
         httpCheckSignal,
       });
       // Settles on its own, alongside the Route; awaited during `enriching`.
-      const httpCheck = this.settleHttpCheck(run.httpCheck, signal, httpCheckSignal, log);
+      const httpCheck = this.settleHttpCheck(run, signal, httpCheckSignal, log);
 
       /** Why the Route stopped early, if it did: kept, not failed, once a Hop has arrived (PRD principle 4). */
       let truncatedBecause: string | null = null;
@@ -363,26 +367,33 @@ export class Traces {
    * its own timeout or the Trace's passes is `timeout`. Never rejects. `null` only on shutdown.
    */
   private async settleHttpCheck(
-    pending: Promise<HttpCheckResult | null>,
+    { httpCheck, httpCheckWarnings }: Pick<TraceRun, 'httpCheck' | 'httpCheckWarnings'>,
     signal: AbortSignal,
     httpCheckSignal: AbortSignal,
     log: FastifyBaseLogger,
-  ): Promise<HttpCheckResult | null> {
+  ): Promise<SettledHttpCheck | null> {
+    // Read once settled, not before: the source adds a Warning as it arises.
+    const settled = (check: HttpCheck): SettledHttpCheck => ({
+      check,
+      warnings: [...httpCheckWarnings],
+      byOwnTimeout: httpCheckSignal.reason instanceof HttpCheckTimeout,
+    });
     try {
-      const result = await untilAborted(pending, httpCheckSignal);
-      if (result !== null || !httpCheckSignal.aborted) return result;
+      const check = await untilAborted(httpCheck, httpCheckSignal);
+      if (check !== null) return settled(check);
+      if (!httpCheckSignal.aborted) return null;
     } catch (error) {
       if (!httpCheckSignal.aborted) {
         log.warn({ err: error }, 'HTTP Check could not be run');
-        return { check: unansweredCheck('failed'), warnings: [] };
+        return settled(unansweredCheck('failed'));
       }
     }
     if (signal.reason instanceof Shutdown) return null;
-    return { check: unansweredCheck('timeout'), warnings: [] };
+    return settled(unansweredCheck('timeout'));
   }
 
   /** Emits the HTTP Check, its Warnings, and `HTTP_CHECK_FAILED` if it got no response. */
-  private recordHttpCheck(current: () => Trace, { check, warnings }: HttpCheckResult, record: RecordEvent, log: FastifyBaseLogger): void {
+  private recordHttpCheck(current: () => Trace, { check, warnings, byOwnTimeout }: SettledHttpCheck, record: RecordEvent, log: FastifyBaseLogger): void {
     const { hostname } = current().target;
     for (const { code, message } of warnings) this.warn(current, code, message, record);
     record({ ...current(), httpCheck: check }, { event: 'httpCheck', data: check });
@@ -390,7 +401,10 @@ export class Traces {
     if (check.outcome === 'failed') {
       this.warn(current, 'HTTP_CHECK_FAILED', `The HTTP Check of ${hostname} failed: no HTTP response came back.`, record);
     } else if (check.outcome === 'timeout') {
-      this.warn(current, 'HTTP_CHECK_FAILED', `The HTTP Check of ${hostname} took longer than ${this.options.httpCheckTimeoutMs / 1000} s.`, record);
+      const message = byOwnTimeout
+        ? `The HTTP Check of ${hostname} took longer than ${this.options.httpCheckTimeoutMs / 1000} s.`
+        : `The HTTP Check of ${hostname} was stopped with the Trace before a response came back.`;
+      this.warn(current, 'HTTP_CHECK_FAILED', message, record);
     }
   }
 
