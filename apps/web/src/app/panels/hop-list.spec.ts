@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/angular';
 import type { Hop } from '@voyager/contracts';
-import type { HopSelection } from '../globe/globe-route';
+import type { HopSelection } from '../trace/selection';
 import { HopList } from './hop-list';
 
 const RTT = { minMs: 1.9, avgMs: 2.1, maxMs: 2.4, samples: 3 };
@@ -71,6 +71,26 @@ describe('HopList: linked to the globe (FR-14)', () => {
     expect(highlightedHopChange.mock.calls).toEqual([[1], [null], [3], [null]]);
   });
 
+  it('keeps the focused Hop highlighted when the pointer leaves another row', async () => {
+    const { highlightedHopChange } = await renderList();
+    screen.getByRole('button', { name: 'Hop 3' }).dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+
+    rowOf('Hop 1').dispatchEvent(new MouseEvent('mouseenter'));
+    rowOf('Hop 1').dispatchEvent(new MouseEvent('mouseleave'));
+
+    expect(highlightedHopChange.mock.calls.at(-1)).toEqual([3]);
+  });
+
+  it('keeps the hovered Hop highlighted when focus leaves another Hop button', async () => {
+    const { highlightedHopChange } = await renderList();
+    rowOf('Hop 1').dispatchEvent(new MouseEvent('mouseenter'));
+
+    screen.getByRole('button', { name: 'Hop 3' }).dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    screen.getByRole('button', { name: 'Hop 3' }).dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+
+    expect(highlightedHopChange.mock.calls.at(-1)).toEqual([1]);
+  });
+
   it('marks the row of the Hop highlighted on the globe, and the row whose popup is open', async () => {
     await renderList({ highlightedHop: 2, selectedHop: 3 });
 
@@ -103,6 +123,27 @@ describe('HopList without WebGL (FR-27)', () => {
     const dialog = screen.getByRole('dialog', { name: 'Hop 3' });
     expect(dialog.textContent).toContain('Not placed: country only');
     expect(dialog.closest('tr')?.previousElementSibling).toBe(rowOf('Hop 3'));
+  });
+
+  it('scrolls the popup into view as it opens, leaving focus on the Hop button (NFR-4)', async () => {
+    // jsdom has no scrollIntoView: give elements one for this test only.
+    const scrolled = vi.fn<(options?: ScrollIntoViewOptions) => void>();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scrolled, configurable: true });
+    try {
+      const { rerender, detectChanges } = await renderList({ inlinePopup: true });
+      const button = screen.getByRole('button', { name: 'Hop 3' });
+      button.focus();
+
+      await rerender({ partialUpdate: true, inputs: { selectedHop: 3 } });
+      detectChanges();
+
+      expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+      const [target] = scrolled.mock.contexts;
+      expect(target instanceof Element && target.contains(screen.getByRole('dialog', { name: 'Hop 3' }))).toBe(true);
+      expect(document.activeElement).toBe(button);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
   });
 
   it('closes the popup on Escape', async () => {

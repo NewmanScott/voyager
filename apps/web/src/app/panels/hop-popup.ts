@@ -1,25 +1,23 @@
-import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, inject, input, output } from '@angular/core';
+import { KEEPS_POPUP } from '../trace/selection';
 import type { HopDetails } from './route-text';
 
 /** A click this far (px) from where the mouse went down was a drag, such as rotating the globe. */
 const DRAG_PX = 5;
 
-/**
- * Marks where a click leaves the popup open: the hop list and the globe markers, where a click picks a
- * Hop and so switches the popup instead.
- */
-export const KEEPS_POPUP = 'data-keeps-popup';
+/** Where Escape belongs to the typing, which it clears or cancels, rather than to the popup. */
+const TEXT_FIELD = 'input, textarea, [contenteditable]:not([contenteditable="false"])';
 
 /**
  * The popup of one Hop, or the Origin (FR-17): lays out the text from `hopDetails` or `originDetails`.
- * Non-modal, so focus stays where it was (NFR-4). It asks to close on Escape, or on a click outside
- * it that doesn't pick another Hop.
+ * Non-modal, so focus stays where it was (NFR-4). It asks to close on an Escape nothing else has
+ * handled, outside a text field, or on a click outside it that doesn't pick another Hop.
  */
 @Component({
   selector: 'app-hop-popup',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '(document:keydown.escape)': 'closed.emit()',
+    '(document:keydown.escape)': 'onEscape($event)',
     '(document:mousedown)': 'onMouseDown($event)',
     '(document:click)': 'onDocumentClick($event)',
   },
@@ -75,9 +73,27 @@ export const KEEPS_POPUP = 'data-keeps-popup';
 export class HopPopup {
   readonly details = input.required<HopDetails>();
   readonly closed = output();
+  /** Scrolls itself into view as it opens, for a popup in the hop list; focus stays where it is. */
+  readonly reveal = input(false);
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private down: { x: number; y: number } | null = null;
+
+  constructor() {
+    afterNextRender(() => {
+      const host = this.host.nativeElement;
+      // jsdom has no scrollIntoView.
+      if (this.reveal() && typeof host.scrollIntoView === 'function') host.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  /** Escape closes the popup, unless something else has handled it or it belongs to a text field. */
+  protected onEscape(event: Event): void {
+    if (event.defaultPrevented) return;
+    if (event.target instanceof Element && event.target.closest(TEXT_FIELD) !== null) return;
+    event.preventDefault();
+    this.closed.emit();
+  }
 
   protected onMouseDown(event: MouseEvent): void {
     this.down = { x: event.clientX, y: event.clientY };

@@ -188,12 +188,12 @@ describe('toGlobeRoute: arcs (FR-15)', () => {
     ];
     const arcs = toGlobeRoute(input({ hops })).arcs;
     expect(arcs.map(({ dashed, hiddenHops, label }) => ({ dashed, hiddenHops, label }))).toEqual([
-      { dashed: true, hiddenHops: 3, label: '3 hops not shown: 1 internal, 1 silent, 1 not located' },
+      { dashed: true, hiddenHops: 3, label: '3 hops not shown: 1 internal, 1 silent, 1 unplaced' },
       { dashed: true, hiddenHops: 1, label: '1 hop not shown (silent)' },
     ]);
   });
 
-  it('breaks the Hops not shown down by kind, counting every Responding Hop not Placed as not located', () => {
+  it('breaks the Hops not shown down by kind, counting every Responding Hop not Placed as unplaced', () => {
     const hops = [
       internal(1, 0.5),
       internal(2, 0.6),
@@ -204,13 +204,24 @@ describe('toGlobeRoute: arcs (FR-15)', () => {
       responding(7, 3, { placement: { placed: false, reason: 'no-location' } }),
       responding(8, 4),
     ];
-    expect(toGlobeRoute(input({ hops })).arcs[0]?.label).toBe('7 hops not shown: 3 internal, 1 silent, 3 not located');
+    expect(toGlobeRoute(input({ hops })).arcs[0]?.label).toBe('7 hops not shown: 3 internal, 1 silent, 3 unplaced');
   });
 
   it('keeps the short form for a gap of one kind', () => {
     const unplaced = { placement: { placed: false, reason: 'country-only' } } as const;
     const hops = [responding(1, 1, unplaced), responding(2, 2, unplaced), responding(3, 3)];
-    expect(toGlobeRoute(input({ hops })).arcs[0]?.label).toBe('2 hops not shown (not located)');
+    expect(toGlobeRoute(input({ hops })).arcs[0]?.label).toBe('2 hops not shown (unplaced)');
+  });
+
+  it('gives no breakdown while some Hops of the gap have not arrived, rather than a kind it cannot know', () => {
+    const hops = [silent(1), responding(4, 1)];
+    expect(toGlobeRoute(input({ phase: 'tracing', hops })).arcs[0]?.label).toBe('3 hops not shown');
+  });
+
+  it('gives no breakdown when a Hop of the gap is Placed but has no point to draw', () => {
+    const noPoint = { ...LONDON.location, point: null };
+    const hops = [silent(1), responding(2, 1, { location: noPoint }), responding(3, 2)];
+    expect(toGlobeRoute(input({ hops })).arcs[0]?.label).toBe('2 hops not shown');
   });
 
   it('labels each dashed arc halfway along the great circle between its two markers', () => {

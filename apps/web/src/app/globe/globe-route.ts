@@ -1,9 +1,7 @@
 import type { GeoPoint, Hop, Origin } from '@voyager/contracts';
 import { locationText } from '../panels/route-text';
+import type { HopSelection } from '../trace/selection';
 import type { ClientPhase } from '../trace/trace-store';
-
-/** A Hop of the Route by its TTL position, or the Origin: what the Viewer can highlight or inspect. */
-export type HopSelection = number | 'origin';
 
 /** What the globe is drawn from: the parts of the current Trace that have places. */
 export interface GlobeRouteInput {
@@ -168,6 +166,11 @@ export function toGlobeRoute({
   return { markers, arcs, labels: gapLabels(arcs) };
 }
 
+/** What a marker selects: its Hop, or the Origin. */
+export function selectionOf(marker: GlobeMarker): HopSelection {
+  return marker.hopIndex ?? 'origin';
+}
+
 /** The Origin is TTL 0, before the first Hop. */
 function ttl(marker: GlobeMarker): number {
   return marker.hopIndex ?? 0;
@@ -220,20 +223,22 @@ const NOT_SHOWN_KINDS = [
   ['internal', (hop: Hop) => hop.kind === 'internal'],
   ['silent', (hop: Hop) => hop.kind === 'silent'],
   // Whatever the reason: not yet enriched, no city-level location, or implausible.
-  ['not located', (hop: Hop) => hop.kind === 'responding'],
+  ['unplaced', (hop: Hop) => hop.kind === 'responding' && !hop.placement.placed],
 ] as const;
 
 /**
- * "7 hops not shown: 3 internal, 1 silent, 3 not located", or "2 hops not shown (not located)" for
- * a gap of one kind, so a gap of Hops that can never be placed doesn't look like a failure.
+ * "7 hops not shown: 3 internal, 1 silent, 3 unplaced", or "2 hops not shown (unplaced)" for a gap of
+ * one kind, so a gap of Hops that can never be placed doesn't look like a failure. `hidden` holds the
+ * Hops received in the gap: until they account for every one, there is no breakdown to give.
  */
 function hopsNotShownText(count: number, hidden: readonly Hop[]): string {
   const total = `${count} ${count === 1 ? 'hop' : 'hops'} not shown`;
   const kinds = NOT_SHOWN_KINDS.map(([name, isKind]) => [name, hidden.filter(isKind).length] as const).filter(
     ([, n]) => n > 0,
   );
+  const counted = kinds.reduce((sum, [, n]) => sum + n, 0);
   const [only] = kinds;
-  if (only === undefined) return total;
+  if (only === undefined || counted !== count) return total;
   if (kinds.length === 1) return `${total} (${only[0]})`;
   return `${total}: ${kinds.map(([name, n]) => `${n} ${name}`).join(', ')}`;
 }

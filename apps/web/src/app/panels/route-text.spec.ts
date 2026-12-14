@@ -5,6 +5,7 @@ import {
   hopCountText,
   hopDetails,
   originDetails,
+  selectionDetails,
   toHopRow,
   totalRttText,
 } from './route-text';
@@ -257,7 +258,7 @@ describe('hopDetails: the popup of a Hop (FR-17)', () => {
     const details = hopDetails({ index: 1, kind: 'internal', enriched: false, rtt: RTT }, null);
     expect(details.fields).toContainEqual({ label: 'Address', value: 'Internal hop' });
     expect(details.fields).toContainEqual({ label: 'RTT min / avg / max', value: '1.9 / 2.1 / 2.4 ms' });
-    expect(details.reason).toBe('Internal: a private address, so it has no location');
+    expect(details.reason).toBe('Internal: a private or reserved address, so it has no location');
   });
 
   it('titles the Hop that is the Destination as the Destination, keeping its name', () => {
@@ -286,3 +287,47 @@ describe('originDetails: the popup of the Origin (FR-17)', () => {
   });
 });
 
+describe('selectionDetails: the popup of the selected Hop or the Origin (FR-17)', () => {
+  const origin: Origin = {
+    kind: 'probe',
+    label: 'Globalping probe, Ashburn, US (AS14618)',
+    network: { asn: 14618, organisation: 'Amazon.com, Inc.' },
+    location: { city: 'Ashburn', country: 'US', point: { lat: 39.04, lng: -77.49 }, accuracyRadiusKm: 20 },
+  };
+  const hops: Hop[] = [
+    { index: 1, kind: 'internal', enriched: false, rtt: RTT },
+    { index: 2, kind: 'silent', enriched: false, lossPercent: 100 },
+  ];
+  const trace = { origin, hops, destinationIp: null };
+
+  it("gives the selected Hop's popup", () => {
+    expect(selectionDetails(2, trace)).toMatchObject({ name: 'Hop 2', reason: 'Silent: did not answer' });
+  });
+
+  it("gives the Origin's popup when the Origin is selected", () => {
+    expect(selectionDetails('origin', trace)).toMatchObject({ name: 'Origin', title: 'Origin' });
+  });
+
+  it('gives no popup when nothing is selected, or the selection is not in the Trace', () => {
+    expect(selectionDetails(null, trace)).toBeNull();
+    expect(selectionDetails(7, trace)).toBeNull();
+    expect(selectionDetails('origin', { ...trace, origin: null })).toBeNull();
+  });
+
+  it('titles the selected Hop that is the Destination as the Destination', () => {
+    const destination: Hop = {
+      index: 3,
+      kind: 'responding',
+      enriched: false,
+      ip: '203.0.113.9',
+      hostname: null,
+      rtt: RTT,
+      lossPercent: 0,
+      network: { asn: null, organisation: null },
+      location: { city: null, country: null, point: null, accuracyRadiusKm: null },
+      placement: { placed: false, reason: 'pending' },
+    };
+    const details = selectionDetails(3, { origin, hops: [destination], destinationIp: '203.0.113.9' });
+    expect(details?.title).toBe('Destination (Hop 3)');
+  });
+});

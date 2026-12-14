@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import type { Hop } from '@voyager/contracts';
-import type { HopSelection } from '../globe/globe-route';
-import { HopPopup, KEEPS_POPUP } from './hop-popup';
-import { hopDetails, toHopRow } from './route-text';
+import { type HopSelection, KEEPS_POPUP } from '../trace/selection';
+import { HopPopup } from './hop-popup';
+import { selectionDetails, toHopRow } from './route-text';
 
 /**
  * Every Hop of the Route in TTL order, filled in as each is discovered and updated as it is enriched
@@ -38,16 +38,16 @@ import { hopDetails, toHopRow } from './route-text';
               [class.highlighted]="highlightedHop() === row.index"
               [class.selected]="selectedHop() === row.index"
               (click)="selectedHopChange.emit(row.index)"
-              (mouseenter)="highlightedHopChange.emit(row.index)"
-              (mouseleave)="highlightedHopChange.emit(null)"
+              (mouseenter)="hover(row.index)"
+              (mouseleave)="hover(null)"
             >
               <td>
                 <button
                   type="button"
                   class="hop-button"
                   [attr.aria-expanded]="selectedHop() === row.index"
-                  (focusin)="highlightedHopChange.emit(row.index)"
-                  (focusout)="highlightedHopChange.emit(null)"
+                  (focusin)="focus(row.index)"
+                  (focusout)="focus(null)"
                 >
                   Hop {{ row.index }}
                 </button>
@@ -73,7 +73,7 @@ import { hopDetails, toHopRow } from './route-text';
             @if (selectedHop() === row.index && inlineDetails(); as details) {
               <tr class="popup-row">
                 <td colspan="7">
-                  <app-hop-popup [details]="details" (closed)="selectedHopChange.emit(null)" />
+                  <app-hop-popup [details]="details" [reveal]="true" (closed)="selectedHopChange.emit(null)" />
                 </td>
               </tr>
             }
@@ -138,15 +138,35 @@ export class HopList {
   /** The Hop whose popup is open (FR-17). */
   readonly selectedHop = input<HopSelection | null>(null);
   readonly selectedHopChange = output<HopSelection | null>();
-  /** Without WebGL there is no globe to hold the popup, so it opens under its row (FR-27). */
+  /**
+   * The popup opens under its row when the globe has no marker to hold it: for a Hop with no marker,
+   * or for any Hop without WebGL (FR-27).
+   */
   readonly inlinePopup = input(false);
 
   protected readonly rows = computed(() => this.hops().map(toHopRow));
 
-  /** The popup shown in the list, without WebGL. */
-  protected readonly inlineDetails = computed(() => {
-    const selected = this.selectedHop();
-    const hop = this.hops().find((candidate) => candidate.index === selected);
-    return this.inlinePopup() && hop !== undefined ? hopDetails(hop, this.destinationIp()) : null;
-  });
+  /**
+   * The row under the pointer and the Hop button with focus. Not a highlight of the list's own: they
+   * only decide what it asks to highlight, the hovered row first, so neither clears the other.
+   */
+  private hovered: number | null = null;
+  private focused: number | null = null;
+
+  protected hover(index: number | null): void {
+    this.hovered = index;
+    this.highlightedHopChange.emit(this.hovered ?? this.focused);
+  }
+
+  protected focus(index: number | null): void {
+    this.focused = index;
+    this.highlightedHopChange.emit(this.hovered ?? this.focused);
+  }
+
+  /** The popup shown in the list, when the globe can't hold it. */
+  protected readonly inlineDetails = computed(() =>
+    this.inlinePopup()
+      ? selectionDetails(this.selectedHop(), { origin: null, hops: this.hops(), destinationIp: this.destinationIp() })
+      : null,
+  );
 }
