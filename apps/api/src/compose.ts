@@ -3,6 +3,9 @@ import type { Config } from './config/config.js';
 import { createDns, type DnsClient } from './dns/dns.js';
 import { buildApp } from './http/app.js';
 import { TraceStore } from './store/store.js';
+import { FakeTraceSource, loadRecording } from './trace-sources/fake-trace-source.js';
+import { GlobalpingTraceSource } from './trace-sources/globalping-trace-source.js';
+import type { TraceSource } from './trace-sources/trace-source.js';
 import { Traces } from './traces/traces.js';
 
 /**
@@ -18,12 +21,26 @@ export interface ComposeOptions {
   now?: () => Date;
   /** Gap between SSE heartbeats. Defaults to 15 s (api.md). */
   heartbeatMs?: number;
+  /** The Trace Source. Defaults to the one `TRACE_SOURCE` names. */
+  traceSource?: TraceSource | undefined;
 }
 
 /** security.md §4: one DNS lookup may take at most 5 s. */
 const DNS_TIMEOUT_MS = 5000;
 /** How often expired Traces are dropped from memory. Reads check expiry themselves. */
 const SWEEP_INTERVAL_MS = 60_000;
+/** `TRACE_SOURCE=fake`: the pause between played-back Hops, so the hop list visibly fills in. */
+const FAKE_HOP_DELAY_MS = 150;
+
+/** The one Trace Source `TRACE_SOURCE` names. Never a fallback chain (ADR-0002). */
+async function configuredTraceSource(config: Config): Promise<TraceSource> {
+  switch (config.traceSource) {
+    case 'globalping':
+      return new GlobalpingTraceSource();
+    case 'fake':
+      return new FakeTraceSource({ recording: await loadRecording('reachable'), hopDelayMs: FAKE_HOP_DELAY_MS });
+  }
+}
 
 export async function composeApp(config: Config, options: ComposeOptions = {}): Promise<FastifyInstance> {
   const now = options.now ?? (() => new Date());
@@ -33,6 +50,7 @@ export async function composeApp(config: Config, options: ComposeOptions = {}): 
     timeoutMs: DNS_TIMEOUT_MS,
     now: () => performance.now(),
   });
+  const traceSource = options.traceSource ?? (await configuredTraceSource(config));
 
   const app = await buildApp(config, {
     ...(options.logStream ? { logStream: options.logStream } : {}),
@@ -41,6 +59,7 @@ export async function composeApp(config: Config, options: ComposeOptions = {}): 
       new Traces({
         store,
         dns,
+        traceSource,
         now,
         traceTimeoutMs: config.traceTimeoutMs,
         traceTtlMs: config.traceTtlMs,

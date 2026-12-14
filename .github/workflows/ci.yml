@@ -32,6 +32,27 @@ jobs:
           # Any valid URL: CI only proves the build works. Render supplies the real one.
           API_BASE_URL: https://voyager-api.example.invalid
 
+  e2e:
+    name: End-to-end (Playwright, fake Trace Source)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Starts the API (TRACE_SOURCE=fake) and the web dev server itself: e2e/playwright.config.ts.
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7
+
   api-image:
     name: API Docker image builds and answers /health
     runs-on: ubuntu-latest
