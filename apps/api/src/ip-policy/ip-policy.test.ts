@@ -17,9 +17,10 @@ const BLOCKED_EDGES: [range: string, first: string, last: string][] = [
   ['198.51.100.0/24', '198.51.100.0', '198.51.100.255'],
   ['203.0.113.0/24', '203.0.113.0', '203.0.113.255'],
   ['224.0.0.0/4', '224.0.0.0', '239.255.255.255'],
-  // 255.255.255.255/32 is listed on its own in the spec but already lies in 240.0.0.0/4, so it is
-  // reported as that range; 255.255.255.254 is the last address only 240.0.0.0/4 covers.
+  // 255.255.255.255/32 lies inside 240.0.0.0/4 but is checked first, so it is reported as itself;
+  // 255.255.255.254 is the last address only 240.0.0.0/4 covers.
   ['240.0.0.0/4', '240.0.0.0', '255.255.255.254'],
+  ['255.255.255.255/32', '255.255.255.255', '255.255.255.255'],
 ];
 
 /**
@@ -52,10 +53,6 @@ describe('ip-policy classify', () => {
   it.each(BLOCKED_EDGES)('blocks the first and last address of %s', (range, first, last) => {
     expect(classify(first)).toEqual({ allowed: false, range });
     expect(classify(last)).toEqual({ allowed: false, range });
-  });
-
-  it('blocks the broadcast address', () => {
-    expect(classify('255.255.255.255')).toEqual({ allowed: false, range: '240.0.0.0/4' });
   });
 
   it.each(JUST_OUTSIDE)('allows the public address just outside %s', (_range, below, above) => {

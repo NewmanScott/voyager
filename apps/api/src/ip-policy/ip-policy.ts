@@ -1,6 +1,9 @@
 import ipaddr from 'ipaddr.js';
 
-/** Blocked IPv4 ranges (security.md §4). */
+/**
+ * Blocked IPv4 ranges (security.md §4), checked in order: a range that lies inside another comes
+ * first, so an address is reported as its most specific range.
+ */
 const BLOCKED_RANGES = [
   '0.0.0.0/8',
   '10.0.0.0/8',
@@ -16,8 +19,8 @@ const BLOCKED_RANGES = [
   '198.51.100.0/24',
   '203.0.113.0/24',
   '224.0.0.0/4',
-  '240.0.0.0/4',
   '255.255.255.255/32',
+  '240.0.0.0/4',
 ].map((cidr) => ({ cidr, range: ipaddr.IPv4.parseCIDR(cidr) }));
 
 /** `range` is the blocked range the address falls in, or `null` when it can't be classified. */
