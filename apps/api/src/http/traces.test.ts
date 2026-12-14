@@ -875,6 +875,18 @@ describe('an HTTP Check that fails (#20)', () => {
     expect(spy.requests[0]?.signal.aborted).toBe(false);
   });
 
+  it("says the Trace stopped the HTTP Check, not its own timeout, when TRACE_TIMEOUT_MS passes first", async () => {
+    const api = await start({ traceSource: fakeSource({ stallAfterHops: 3, stallHttpCheck: true }) }, { traceTimeoutMs: 50 });
+    const { body } = await postTrace(api, 'https://example.com/');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', httpCheck: { outcome: 'timeout' } });
+    expect(snapshot.warnings.find((w) => w.code === 'HTTP_CHECK_FAILED')?.message).toBe(
+      'The HTTP Check of example.com was stopped with the Trace before a response came back.',
+    );
+  });
+
   it('stops the HTTP Check once the Trace has failed', async () => {
     const spy = spyingSource(fakeSource({ failAfterHops: 0, stallHttpCheck: true }));
     const api = await start({ traceSource: spy.source });

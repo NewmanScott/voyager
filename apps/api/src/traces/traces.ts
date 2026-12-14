@@ -123,6 +123,8 @@ function newTrace(id: string, target: Target, createdAt: string): Trace {
 interface SettledHttpCheck {
   check: HttpCheck;
   warnings: readonly SourceWarning[];
+  /** For a `timeout` check: whether its own `HTTP_CHECK_TIMEOUT_MS` stopped it, rather than the Trace. */
+  byOwnTimeout: boolean;
 }
 
 /** Records `next` as the Trace's snapshot and appends `event` to its log. */
@@ -371,7 +373,11 @@ export class Traces {
     log: FastifyBaseLogger,
   ): Promise<SettledHttpCheck | null> {
     // Read once settled, not before: the source adds a Warning as it arises.
-    const settled = (check: HttpCheck) => ({ check, warnings: [...httpCheckWarnings] });
+    const settled = (check: HttpCheck): SettledHttpCheck => ({
+      check,
+      warnings: [...httpCheckWarnings],
+      byOwnTimeout: httpCheckSignal.reason instanceof HttpCheckTimeout,
+    });
     try {
       const check = await untilAborted(httpCheck, httpCheckSignal);
       if (check !== null) return settled(check);
@@ -387,7 +393,7 @@ export class Traces {
   }
 
   /** Emits the HTTP Check, its Warnings, and `HTTP_CHECK_FAILED` if it got no response. */
-  private recordHttpCheck(current: () => Trace, { check, warnings }: SettledHttpCheck, record: RecordEvent, log: FastifyBaseLogger): void {
+  private recordHttpCheck(current: () => Trace, { check, warnings, byOwnTimeout }: SettledHttpCheck, record: RecordEvent, log: FastifyBaseLogger): void {
     const { hostname } = current().target;
     for (const { code, message } of warnings) this.warn(current, code, message, record);
     record({ ...current(), httpCheck: check }, { event: 'httpCheck', data: check });
@@ -395,7 +401,10 @@ export class Traces {
     if (check.outcome === 'failed') {
       this.warn(current, 'HTTP_CHECK_FAILED', `The HTTP Check of ${hostname} failed: no HTTP response came back.`, record);
     } else if (check.outcome === 'timeout') {
-      this.warn(current, 'HTTP_CHECK_FAILED', `The HTTP Check of ${hostname} took longer than ${this.options.httpCheckTimeoutMs / 1000} s.`, record);
+      const message = byOwnTimeout
+        ? `The HTTP Check of ${hostname} took longer than ${this.options.httpCheckTimeoutMs / 1000} s.`
+        : `The HTTP Check of ${hostname} was stopped with the Trace before a response came back.`;
+      this.warn(current, 'HTTP_CHECK_FAILED', message, record);
     }
   }
 
