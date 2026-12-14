@@ -15,6 +15,7 @@ const config: Config = {
   version: '0123abcd',
   traceTimeoutMs: 60_000,
   traceTtlMs: 600_000,
+  apiHostname: 'voyager-api.example.net',
 };
 
 let app: FastifyInstance | undefined;

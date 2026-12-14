@@ -19,6 +19,7 @@ const config: Config = {
   version: 'test',
   traceTimeoutMs: 60_000,
   traceTtlMs: 600_000,
+  apiHostname: 'voyager-api.example.net',
 };
 
 const ZONE: Record<string, FakeZoneEntry> = {
@@ -126,6 +127,55 @@ describe('POST /api/v1/traces', () => {
     expect(res.json()).toMatchObject({ code: 'INVALID_URL', status: 400 });
   });
 
+  it.each([
+    ['ftp://example.com', 'UNSUPPORTED_SCHEME', 'Only http:// and https:// URLs can be traced.'],
+    ['https://example.com:8443', 'PORT_NOT_ALLOWED', 'Only the default port for http or https can be traced.'],
+    ['http://user:pw@example.com', 'CREDENTIALS_NOT_ALLOWED', 'Remove the user name and password from the URL.'],
+    ['http://intranet', 'INVALID_URL', 'intranet is a local name. Enter a full public hostname such as example.com.'],
+    ['http://[::1]', 'INVALID_URL', 'IPv6 addresses cannot be traced. Enter a hostname or an IPv4 address.'],
+  ])('rejects %s with a 400 %s problem that says why', async (url, code, detail) => {
+    const api = await start();
+    const res = await api.inject({ method: 'POST', url: '/api/v1/traces', payload: { url } });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(res.json()).toEqual({
+      type: `https://voyager/errors/${code.toLowerCase().replaceAll('_', '-')}`,
+      title: expect.any(String) as unknown,
+      status: 400,
+      code,
+      detail,
+    });
+  });
+
+  it("rejects the API's own hostname, taken from config", async () => {
+    const api = await start({}, { apiHostname: 'api.voyager.example' });
+    const res = await api.inject({ method: 'POST', url: '/api/v1/traces', payload: { url: 'https://api.voyager.example/api/v1/health' } });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: 'INVALID_URL' });
+  });
+
+  it('rejects a blocked IP literal with 422 BLOCKED_DESTINATION before any DNS lookup', async () => {
+    let lookups = 0;
+    const api = await start({
+      dnsClient: () => {
+        lookups += 1;
+        return fakeDnsClient(ZONE);
+      },
+    });
+    const res = await api.inject({ method: 'POST', url: '/api/v1/traces', payload: { url: 'http://169.254.169.254/latest' } });
+
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toMatchObject({
+      code: 'BLOCKED_DESTINATION',
+      status: 422,
+      title: 'Blocked destination',
+      detail: '169.254.169.254 is a private or reserved address, which Voyager does not trace.',
+    });
+    expect(lookups).toBe(0);
+  });
+
   it('rejects a body without a url with a 400 BAD_REQUEST problem', async () => {
     const api = await start();
     const res = await api.inject({ method: 'POST', url: '/api/v1/traces', payload: { target: 'x' } });
@@ -169,6 +219,31 @@ describe('a Trace that resolves', () => {
       failure: null,
     });
     expect(snapshot.finishedAt).not.toBeNull();
+  });
+
+  it('traces a public IP literal as its own Destination, without a DNS lookup', async () => {
+    let lookups = 0;
+    const api = await start({
+      dnsClient: () => {
+        lookups += 1;
+        return fakeDnsClient(ZONE);
+      },
+    });
+    const { res: created, body } = await postTrace(api, 'http://1.1.1.1/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(created.statusCode).toBe(202);
+    expect(messages.map((m) => m.event.event)).toEqual(['phase', 'phase', 'completed']);
+    expect(messages[1]?.event.data).toMatchObject({ phase: 'ready' });
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({
+      phase: 'ready',
+      target: { url: 'http://1.1.1.1/', hostname: '1.1.1.1', scheme: 'http' },
+      dns: null,
+      destination: { ip: '1.1.1.1' },
+      failure: null,
+    });
+    expect(lookups).toBe(0);
   });
 
   it('adds https:// to a bare hostname', async () => {

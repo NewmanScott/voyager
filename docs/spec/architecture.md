@@ -178,6 +178,8 @@ src/app/
 | `TRACE_TIMEOUT_MS` | `60000` | |
 | `HTTP_CHECK_TIMEOUT_MS` | `10000` | |
 | `TRACE_TTL_SECONDS` | `600` | |
+| `API_HOSTNAME` | `voyager-api.onrender.com` | Optional. The API's own hostname, refused as a Target (security.md §3.7); defaults to Render's `RENDER_EXTERNAL_HOSTNAME` |
+| `RENDER_EXTERNAL_HOSTNAME` | `voyager-api-6zan.onrender.com` | Set by Render, not by us. The fallback for `API_HOSTNAME` |
 | `MAX_HOPS` | `30` | |
 | `RATE_LIMIT_PER_IP_MINUTE` / `_HOUR` | `3` / `20` | |
 | `RATE_LIMIT_GLOBAL_HOUR` | `200` | |
