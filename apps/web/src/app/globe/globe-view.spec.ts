@@ -58,6 +58,8 @@ const ORIGIN: GlobeMarker = {
   colour: '#e5e7eb',
   faint: false,
   label: 'Origin: Ashburn, US (approximate)',
+  highlighted: false,
+  selected: false,
 };
 const HOP: GlobeMarker = {
   id: 'hop-4',
@@ -68,6 +70,8 @@ const HOP: GlobeMarker = {
   colour: 'hsl(28 100% 50%)',
   faint: true,
   label: 'Hop 4: London, GB (approximate)',
+  highlighted: false,
+  selected: false,
 };
 const GAP: GlobeArc = {
   id: 'origin-hop-4',

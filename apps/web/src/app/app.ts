@@ -4,11 +4,12 @@ import {
   type ElementRef,
   computed,
   inject,
+  signal,
   viewChild,
 } from '@angular/core';
 import { HealthWarmup } from './core/health-warmup';
 import { GlobeFallback } from './globe/globe-fallback';
-import { toGlobeRoute } from './globe/globe-route';
+import { type HopSelection, toGlobeRoute } from './globe/globe-route';
 import { GlobeViewComponent } from './globe/globe-view';
 import { WEBGL_AVAILABLE } from './globe/webgl';
 import { DnsPanel } from './panels/dns-panel';
@@ -42,12 +43,18 @@ export class App {
 
   /** Without WebGL the globe is replaced by a text route summary (FR-27). */
   protected readonly webGl = inject(WEBGL_AVAILABLE);
+  /** The Hop the Viewer points at in the hop list or on the globe; each highlights it in the other (FR-14). */
+  protected readonly highlightedHop = signal<HopSelection | null>(null);
+  /** The Hop whose popup is open: only one at a time (FR-17). */
+  protected readonly selectedHop = signal<HopSelection | null>(null);
   protected readonly globeRoute = computed(() =>
     toGlobeRoute({
       phase: this.trace.phase(),
       origin: this.trace.origin(),
       destinationIp: this.trace.destination()?.ip ?? null,
       hops: this.trace.hops(),
+      highlightedHop: this.highlightedHop(),
+      selectedHop: this.selectedHop(),
     }),
   );
 

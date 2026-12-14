@@ -2,6 +2,9 @@ import type { GeoPoint, Hop, Origin } from '@voyager/contracts';
 import { locationText } from '../panels/route-text';
 import type { ClientPhase } from '../trace/trace-store';
 
+/** A Hop of the Route by its TTL position, or the Origin: what the Viewer can highlight or inspect. */
+export type HopSelection = number | 'origin';
+
 /** What the globe is drawn from: the parts of the current Trace that have places. */
 export interface GlobeRouteInput {
   phase: ClientPhase;
@@ -10,6 +13,10 @@ export interface GlobeRouteInput {
   destinationIp: string | null;
   /** The Route so far, in TTL order. */
   hops: readonly Hop[];
+  /** The Hop the Viewer points at, in the hop list or on the globe (FR-14). */
+  highlightedHop: HopSelection | null;
+  /** The Hop whose popup is open (FR-17). */
+  selectedHop: HopSelection | null;
 }
 
 /**
@@ -29,6 +36,10 @@ export interface GlobeMarker {
   faint: boolean;
   /** Says what the marker is and where, labelled approximate (FR-18). */
   label: string;
+  /** Its Hop is highlighted, in the hop list or on the globe (FR-14). */
+  highlighted: boolean;
+  /** Its Hop's popup is open, so the popup is attached here (FR-17). */
+  selected: boolean;
 }
 
 /**
@@ -109,8 +120,19 @@ function drawnHops(hops: readonly Hop[], destinationIp: string | null): DrawnHop
 }
 
 /** Maps the current Trace to globe markers and arcs. Pure: never guesses a position. */
-export function toGlobeRoute({ phase, origin, destinationIp, hops }: GlobeRouteInput): GlobeRoute {
+export function toGlobeRoute({
+  phase,
+  origin,
+  destinationIp,
+  hops,
+  highlightedHop,
+  selectedHop,
+}: GlobeRouteInput): GlobeRoute {
   const markers: GlobeMarker[] = [];
+  const marks = (selection: HopSelection) => ({
+    highlighted: highlightedHop === selection,
+    selected: selectedHop === selection,
+  });
   const faint = phase !== 'ready';
   const point = origin?.location.point;
   if (origin && point) {
@@ -123,6 +145,7 @@ export function toGlobeRoute({ phase, origin, destinationIp, hops }: GlobeRouteI
       colour: ORIGIN_COLOUR,
       faint,
       label: `Origin: ${locationText(origin.location)}`,
+      ...marks('origin'),
     });
   }
   const drawn = drawnHops(hops, destinationIp);
@@ -138,6 +161,7 @@ export function toGlobeRoute({ phase, origin, destinationIp, hops }: GlobeRouteI
       colour: rttColour(hop.rtt.avgMs, largestAvgMs),
       faint,
       label: `${isDestination ? `Destination (Hop ${hop.index})` : `Hop ${hop.index}`}: ${locationText(hop.location)}`,
+      ...marks(hop.index),
     });
   }
   const arcs = arcsBetween(markers, faint);

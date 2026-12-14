@@ -9,7 +9,15 @@ const ASHBURN: Origin = {
 };
 
 function input(overrides: Partial<GlobeRouteInput> = {}): GlobeRouteInput {
-  return { phase: 'ready', origin: ASHBURN, destinationIp: '203.0.113.9', hops: [], ...overrides };
+  return {
+    phase: 'ready',
+    origin: ASHBURN,
+    destinationIp: '203.0.113.9',
+    hops: [],
+    highlightedHop: null,
+    selectedHop: null,
+    ...overrides,
+  };
 }
 
 describe('toGlobeRoute: the Origin (FR-15)', () => {
@@ -209,6 +217,33 @@ describe('toGlobeRoute: arcs (FR-15)', () => {
     const hops = [silent(1), responding(2, 1)];
     expect(toGlobeRoute(input({ phase: 'tracing', hops })).labels.map((label) => label.faint)).toEqual([true]);
     expect(toGlobeRoute(input({ phase: 'ready', hops })).labels.map((label) => label.faint)).toEqual([false]);
+  });
+});
+
+describe('toGlobeRoute: the highlighted and the selected Hop (FR-14, FR-17)', () => {
+  const hops = [responding(1, 1), responding(2, 2, { ip: '203.0.113.9' })];
+  const flags = (overrides: Partial<GlobeRouteInput>) =>
+    toGlobeRoute(input({ hops, ...overrides })).markers.map(({ id, highlighted, selected }) => [id, highlighted, selected]);
+
+  it('highlights the marker of the highlighted Hop, the Destination included', () => {
+    expect(flags({ highlightedHop: 2 })).toEqual([
+      ['origin', false, false],
+      ['hop-1', false, false],
+      ['destination', true, false],
+    ]);
+  });
+
+  it('marks the marker of the selected Hop, or the Origin, as the one with the popup', () => {
+    expect(flags({ selectedHop: 1, highlightedHop: 'origin' })).toEqual([
+      ['origin', true, false],
+      ['hop-1', false, true],
+      ['destination', false, false],
+    ]);
+    expect(flags({ selectedHop: 'origin' }).filter(([, , selected]) => selected)).toEqual([['origin', false, true]]);
+  });
+
+  it('marks no marker for a Hop that has none', () => {
+    expect(flags({ selectedHop: 7, highlightedHop: 7 }).flatMap(([, highlighted, selected]) => [highlighted, selected])).not.toContain(true);
   });
 });
 
