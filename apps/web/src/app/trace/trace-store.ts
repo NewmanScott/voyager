@@ -34,14 +34,11 @@ export class TraceStore {
 
   private readonly phaseSignal = signal<ClientPhase>('idle');
   private readonly dnsSignal = signal<DnsResult | null>(null);
-  private readonly destinationIpSignal = signal<string | null>(null);
   private readonly warningsSignal = signal<readonly Warning[]>([]);
   private readonly failureSignal = signal<FailureExplanation | null>(null);
 
   readonly phase = this.phaseSignal.asReadonly();
   readonly dns = this.dnsSignal.asReadonly();
-  /** The traced IP, known once the Trace has completed. */
-  readonly destinationIp = this.destinationIpSignal.asReadonly();
   readonly warnings = this.warningsSignal.asReadonly();
   readonly failure = this.failureSignal.asReadonly();
   readonly running = computed(() => RUNNING.includes(this.phaseSignal()));
@@ -61,7 +58,6 @@ export class TraceStore {
     this.lastUrl = url;
     this.phaseSignal.set('submitting');
     this.dnsSignal.set(null);
-    this.destinationIpSignal.set(null);
     this.warningsSignal.set([]);
     this.failureSignal.set(null);
 
@@ -114,7 +110,6 @@ export class TraceStore {
         this.stopListening();
         this.phaseSignal.set(event.data.phase);
         this.dnsSignal.set(event.data.dns);
-        this.destinationIpSignal.set(event.data.destination?.ip ?? null);
         this.warningsSignal.set(event.data.warnings);
         return;
       case 'failed':

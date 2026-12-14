@@ -102,6 +102,7 @@ interface Trace {
 interface DnsResult {
   resolver: string;                   // e.g. "Voyager API (us-east)"
   records: Array<{ type: 'A' | 'AAAA' | 'CNAME'; value: string; ttl: number | null }>;
+  destinationIp: string;              // the A record picked as the Destination (the traced IP)
   durationMs: number;
 }
 

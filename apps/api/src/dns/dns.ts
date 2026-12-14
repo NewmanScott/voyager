@@ -19,9 +19,8 @@ export type DnsFailureCode = Extract<
 export type DnsOutcome =
   | {
       ok: true;
+      /** `dns.destinationIp` is the first A record that `ip-policy` allows: the only address a Trace may act on. */
       dns: DnsResult;
-      /** The first A record that `ip-policy` allows: the only address a Trace may act on. */
-      destination: string;
       /** How many A records `ip-policy` allows (more than one raises `MULTIPLE_DESTINATIONS`). */
       allowedCount: number;
     }
@@ -44,7 +43,8 @@ export interface Dns {
   resolve(hostname: string, signal: AbortSignal): Promise<DnsOutcome>;
 }
 
-const RESOLVER_LABEL = 'Voyager API';
+/** FR-10: the records are labelled "Resolved by Voyager API (us-east)". */
+const RESOLVER_LABEL = 'Voyager API (us-east)';
 /** Resolver codes that mean "no such name" or "no records of this type", not a failure. */
 const NO_DATA_CODES = new Set(['ENODATA', 'ENOTFOUND']);
 const MAX_CNAME_CHAIN = 8;
@@ -162,9 +162,13 @@ export function createDns(options: DnsOptions): Dns {
       if (destination === undefined) return { ok: false, code: 'BLOCKED_DESTINATION' };
       return {
         ok: true,
-        destination,
         allowedCount: allowed.length,
-        dns: { resolver: RESOLVER_LABEL, records: result.records, durationMs: options.now() - started },
+        dns: {
+          resolver: RESOLVER_LABEL,
+          records: result.records,
+          destinationIp: destination,
+          durationMs: options.now() - started,
+        },
       };
     },
   };

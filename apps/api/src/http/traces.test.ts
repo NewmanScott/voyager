@@ -149,7 +149,8 @@ describe('a Trace that resolves', () => {
     expect(messages.map((m) => m.event.event)).toEqual(['phase', 'dns', 'phase', 'completed']);
     expect(messages[0]?.event.data).toMatchObject({ phase: 'resolving' });
     expect(messages[1]?.event.data).toMatchObject({
-      resolver: 'Voyager API',
+      resolver: 'Voyager API (us-east)',
+      destinationIp: '93.184.215.14',
       records: [
         { type: 'A', value: '93.184.215.14', ttl: 300 },
         { type: 'AAAA', value: '2606:2800:21f:cb07:6820:80da:af6b:8b2c', ttl: 300 },

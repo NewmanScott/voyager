@@ -136,15 +136,16 @@ export class Traces {
         this.fail(trace, outcome.code, record, log);
         return;
       }
-      log.info({ phase: 'resolving', durationMs: outcome.dns.durationMs, destination: outcome.destination }, 'DNS resolved');
+      const { destinationIp } = outcome.dns;
+      log.info({ phase: 'resolving', durationMs: outcome.dns.durationMs, destination: destinationIp }, 'DNS resolved');
       record(
-        { ...trace, dns: outcome.dns, destination: { ip: outcome.destination, network: UNKNOWN_NETWORK, location: UNKNOWN_LOCATION } },
+        { ...trace, dns: outcome.dns, destination: { ip: destinationIp, network: UNKNOWN_NETWORK, location: UNKNOWN_LOCATION } },
         { event: 'dns', data: outcome.dns },
       );
       if (outcome.allowedCount > 1) {
         const warning: Warning = {
           code: 'MULTIPLE_DESTINATIONS',
-          message: `DNS returned ${outcome.allowedCount} usable IPv4 addresses; only ${outcome.destination} is traced.`,
+          message: `DNS returned ${outcome.allowedCount} usable IPv4 addresses; only ${destinationIp} is traced.`,
           at: this.options.now().toISOString(),
         };
         record({ ...trace, warnings: [...trace.warnings, warning] }, { event: 'warning', data: warning });

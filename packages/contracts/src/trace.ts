@@ -46,9 +46,11 @@ export const DnsRecord = z.object({
 export type DnsRecord = z.infer<typeof DnsRecord>;
 
 export const DnsResult = z.object({
-  /** Who resolved the records, e.g. "Voyager API". */
+  /** Who resolved the records, e.g. "Voyager API (us-east)". */
   resolver: z.string(),
   records: z.array(DnsRecord),
+  /** The A record picked as the Destination: the IP that is traced. */
+  destinationIp: z.string(),
   durationMs: z.number().nonnegative(),
 });
 export type DnsResult = z.infer<typeof DnsResult>;

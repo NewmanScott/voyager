@@ -41,7 +41,8 @@ class FakeEventSource implements EventSourceLike {
 }
 
 const DNS: DnsResult = {
-  resolver: 'Voyager API',
+  resolver: 'Voyager API (us-east)',
+  destinationIp: '93.184.215.14',
   durationMs: 14,
   records: [
     { type: 'CNAME', value: 'example.edgesuite.net', ttl: null },
@@ -137,17 +138,21 @@ describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
     expect(phaseAnnouncement().textContent).toContain('Ready');
   });
 
-  it('fills the DNS panel, labelled as resolved by Voyager API, and marks the traced IP', async () => {
+  it('fills the DNS panel, labelled as resolved by Voyager API (us-east), and marks the traced IP', async () => {
     const view = await renderApp();
     const stream = await submit(view);
     send(view, stream, 'phase', { phase: 'resolving', at: AT });
     send(view, stream, 'dns', DNS);
 
     const panel = screen.getByRole('region', { name: 'DNS' });
-    expect(within(panel).getByText('Resolved by Voyager API')).toBeTruthy();
+    expect(within(panel).getByText('Resolved by Voyager API (us-east)')).toBeTruthy();
     expect(within(panel).getByText('example.edgesuite.net')).toBeTruthy();
     expect(within(panel).getByText('2606:2800:21f:cb07:6820:80da:af6b:8b2c')).toBeTruthy();
     expect(within(panel).getAllByRole('row')).toHaveLength(1 + DNS.records.length);
+
+    // The traced IP is known from the dns event, before the Trace completes.
+    const tracedEarly = within(panel).getByText('93.184.215.14').closest('tr');
+    expect(tracedEarly?.textContent).toContain('Traced');
 
     send(view, stream, 'phase', { phase: 'ready', at: AT });
     send(view, stream, 'completed', readyTrace());
