@@ -1,51 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import type { Hop } from '@voyager/contracts';
-
-/** One row of the hop list, as text. */
-interface HopRow {
-  index: number;
-  kind: Hop['kind'];
-  address: string;
-  hostname: string;
-  rtt: string;
-  loss: string;
-}
-
-const NONE = '—';
-
-function ms(value: number): string {
-  return `${value} ms`;
-}
-
-function percent(value: number | null): string {
-  return value === null ? NONE : `${value} %`;
-}
-
-/** FR-12: an Internal Hop shows only its latency; a Silent Hop has no address and no RTT. */
-function toRow(hop: Hop): HopRow {
-  switch (hop.kind) {
-    case 'responding':
-      return {
-        index: hop.index,
-        kind: hop.kind,
-        address: hop.ip,
-        hostname: hop.hostname ?? NONE,
-        rtt: ms(hop.rtt.avgMs),
-        loss: percent(hop.lossPercent),
-      };
-    case 'silent':
-      return { index: hop.index, kind: hop.kind, address: 'No response', hostname: NONE, rtt: NONE, loss: percent(hop.lossPercent) };
-    case 'internal':
-      return {
-        index: hop.index,
-        kind: hop.kind,
-        address: 'Internal hop',
-        hostname: NONE,
-        rtt: hop.rtt === null ? NONE : ms(hop.rtt.avgMs),
-        loss: NONE,
-      };
-  }
-}
+import { toHopRow } from './route-text';
 
 /** Every Hop of the Route in TTL order, filled in as each is discovered (FR-6, FR-11, FR-12). */
 @Component({
@@ -105,5 +60,5 @@ function toRow(hop: Hop): HopRow {
 export class HopList {
   readonly hops = input.required<readonly Hop[]>();
 
-  protected readonly rows = computed(() => this.hops().map(toRow));
+  protected readonly rows = computed(() => this.hops().map(toHopRow));
 }

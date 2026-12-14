@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import type { TraceSummary } from '@voyager/contracts';
+import { hopCountText, totalRttText } from './route-text';
 
 /** The Hop counts, whether the Destination answered, and the total RTT of a ready Trace (FR-10). */
 @Component({
@@ -21,17 +22,7 @@ import type { TraceSummary } from '@voyager/contracts';
 export class TraceSummaryPanel {
   readonly summary = input.required<TraceSummary>();
 
-  protected readonly hopCounts = computed(() => {
-    const { total, responding, silent, internal } = this.summary().hopCount;
-    return `${total} ${total === 1 ? 'Hop' : 'Hops'}: ${responding} responding, ${silent} silent, ${internal} internal`;
-  });
+  protected readonly hopCounts = computed(() => hopCountText(this.summary()));
 
-  /** "to destination" only when the Destination answered: otherwise it's the RTT at the last Responding Hop. */
-  protected readonly totalRtt = computed(() => {
-    const { totalRttMs, destinationReached } = this.summary();
-    if (totalRttMs === null) return null;
-    return destinationReached
-      ? `Total RTT to destination: ${totalRttMs} ms`
-      : `Total RTT at the last responding Hop: ${totalRttMs} ms`;
-  });
+  protected readonly totalRtt = computed(() => totalRttText(this.summary()));
 }
