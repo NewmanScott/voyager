@@ -84,6 +84,10 @@ _Avoid_: Unknown hop, interpolated hop
 Where a Placed Hop's location came from: RIPE IPmap, the city code in its hostname, or GeoLite2. Sources are tried in order, and the first credible city-level location is used.
 _Avoid_: Provider, geo backend
 
+**Carrier**:
+A network operator whose Hop hostnames carry a city code in a fixed position, such as Arelion, Cogent or GTT. A Hop is placed from its hostname only for a carrier Voyager knows, using that carrier's own codes where they differ from the IATA or metro code.
+_Avoid_: ISP, transit provider, operator
+
 **Anycast**:
 An address announced from many places at once, so each Probe reaches the nearest one. It has no single location, so an anycast Hop or Destination is never placed; it is shown as "served from many locations".
 _Avoid_: CDN address, multi-location
