@@ -4,6 +4,47 @@ import angular from 'angular-eslint';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+/**
+ * Module boundaries for apps/api/src: docs/spec/architecture.md §3.1, "Depends on" column.
+ * Every module may also import `config` (modules receive config as arguments, CODING_STANDARDS §10).
+ * compose.ts and server.ts are the composition root and may import anything; tests may import fakes.
+ * Change this table and §3.1 together.
+ */
+const API_MODULES = {
+  http: ['traces', 'viewer'],
+  traces: ['target', 'dns', 'trace-sources', 'enrichment', 'store'],
+  target: ['ip-policy'],
+  'ip-policy': [],
+  dns: ['ip-policy'],
+  'trace-sources': ['ip-policy'],
+  enrichment: [],
+  store: [],
+  limits: [],
+  viewer: ['enrichment'],
+  config: [],
+};
+
+const apiBoundaries = Object.entries(API_MODULES).map(([module, allowed]) => {
+  const forbidden = Object.keys(API_MODULES).filter(
+    (other) => other !== module && other !== 'config' && !allowed.includes(other),
+  );
+  return {
+    files: [`apps/api/src/${module}/**/*.ts`],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: forbidden.map((other) => ({
+            group: [`../${other}/*`],
+            message: `${module}/ may not import ${other}/ (architecture.md §3.1: ${module} depends on ${allowed.join(', ') || 'nothing'}).`,
+          })),
+        },
+      ],
+    },
+  };
+});
+
 export default tseslint.config(
   {
     ignores: ['**/dist/**', '**/out-tsc/**', '**/.angular/**', '**/coverage/**', '**/node_modules/**'],
@@ -24,6 +65,7 @@ export default tseslint.config(
     files: ['apps/api/**/*.ts', 'packages/contracts/**/*.ts', 'apps/web/scripts/**/*.ts'],
     languageOptions: { globals: globals.node },
   },
+  ...apiBoundaries,
   {
     files: ['apps/web/src/**/*.ts'],
     extends: [...angular.configs.tsRecommended],
