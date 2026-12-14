@@ -26,15 +26,11 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - name: Build
-        run: npm run build
+      # The same gate as local `npm run check` (package.json): one list, in one place.
+      - run: npm run check
         env:
           # Any valid URL: CI only proves the build works. Render supplies the real one.
           API_BASE_URL: https://voyager-api.example.invalid
-      - run: npm audit --omit=dev --audit-level=high
 
   api-image:
     name: API Docker image builds and answers /health

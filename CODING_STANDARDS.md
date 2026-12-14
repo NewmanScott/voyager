@@ -16,7 +16,7 @@ Severity: **MUST** rules are hard violations. **SHOULD** rules are judgement cal
 
 ## 2. Module boundaries (`apps/api`)
 
-- **MUST** keep the dependency directions in [architecture.md §3.1](./docs/spec/architecture.md). A module imports only what its "Depends on" column lists. For example, `ip-policy`, `enrichment`, `store`, `limits` and `config` import no other app module.
+- Dependency directions between `apps/api` modules ([architecture.md §3.1](./docs/spec/architecture.md)) are enforced by ESLint (`API_MODULES` in `eslint.config.js`), so reviewers skip them. Changing §3.1 means changing that table in the same PR.
 - **MUST** keep pure modules pure: `ip-policy`, `target`, the parsers, the plausibility and placement logic, and (web) the replay engine and globe mappers do no I/O, read no clock and read no environment. Pass time and config in as arguments.
 - **MUST** talk to Globalping only through the `TraceSource` interface. Nothing outside `trace-sources/` knows Globalping's request or response shapes.
 - **MUST NOT** fall back from one Trace Source to another, ever (ADR-0002). If the configured source fails, the Trace fails with a code.
@@ -92,4 +92,5 @@ Severity: **MUST** rules are hard violations. **SHOULD** rules are judgement cal
 
 - **MUST** keep one ticket per branch and reference the issue (`#15`) in commits.
 - **MUST** record a hard-to-reverse decision as an ADR in `docs/adr/` in the same PR that makes it.
+- **MUST** list every edit to `docs/spec/`, `GLOSSARY.md` or an ADR in the PR body under **Spec changes**, one line each, so the owner approves it on purpose. A spec edit nobody listed is a finding.
 - **SHOULD** keep diffs small enough to review in one sitting. If a ticket turns out large, split it.
