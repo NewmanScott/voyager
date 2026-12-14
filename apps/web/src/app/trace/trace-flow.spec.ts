@@ -383,9 +383,9 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     send(view, stream, 'hop', HOPS[2]);
     send(view, stream, 'hop', HOPS[0]);
 
-    expect(hopRows().map((cells) => cells[0])).toEqual(['1', '3']);
+    expect(hopRows().map((cells) => cells[0])).toEqual(['Hop 1', 'Hop 3']);
     send(view, stream, 'hop', HOPS[1]);
-    expect(hopRows().map((cells) => cells[0])).toEqual(['1', '2', '3']);
+    expect(hopRows().map((cells) => cells[0])).toEqual(['Hop 1', 'Hop 2', 'Hop 3']);
   });
 
   it('shows Responding Hops with IP, hostname, RTT and loss, not yet located; Silent as "No response"; Internal as "Internal hop" with latency only', async () => {
@@ -395,10 +395,10 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     for (const hop of HOPS) send(view, stream, 'hop', hop);
 
     expect(hopRows()).toEqual([
-      ['1', 'Internal hop', '—', '—', '—', '0.5 ms', '—'],
-      ['2', '52.93.28.155', '—', '—', 'Not located yet', '2.1 ms', '0 %'],
-      ['3', 'No response', '—', '—', '—', '—', '100 %'],
-      ['4', '93.184.215.14', 'edge.example.net', '—', 'Not located yet', '3.6 ms', '33.3 %'],
+      ['Hop 1', 'Internal hop', '—', '—', '—', '0.5 ms', '—'],
+      ['Hop 2', '52.93.28.155', '—', '—', 'Not located yet', '2.1 ms', '0 %'],
+      ['Hop 3', 'No response', '—', '—', '—', '—', '100 %'],
+      ['Hop 4', '93.184.215.14', 'edge.example.net', '—', 'Not located yet', '3.6 ms', '33.3 %'],
     ]);
   });
 
@@ -408,7 +408,7 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     send(view, stream, 'hop', HOPS[1]);
     send(view, stream, 'hop', { ...HOPS[1], enriched: true, hostname: 'renamed.example.net' });
 
-    expect(hopRows()).toEqual([['2', '52.93.28.155', 'renamed.example.net', '—', '—', '2.1 ms', '0 %']]);
+    expect(hopRows()).toEqual([['Hop 2', '52.93.28.155', 'renamed.example.net', '—', '—', '2.1 ms', '0 %']]);
   });
 
   it("shows an enriched Hop's network and approximate location, and why it is not placed", async () => {
@@ -424,7 +424,7 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     });
 
     expect(hopRows()).toEqual([
-      ['2', '52.93.28.155', '—', 'AS16509 Amazon.com, Inc.', 'Ashburn, US (approximate) Not placed: implausible location for its round-trip time', '2.1 ms', '0 %'],
+      ['Hop 2', '52.93.28.155', '—', 'AS16509 Amazon.com, Inc.', 'Ashburn, US (approximate) Not placed: implausible location for its round-trip time', '2.1 ms', '0 %'],
     ]);
   });
 
@@ -573,7 +573,7 @@ describe('The Route on the globe (FR-15, FR-27)', () => {
     const route = screen.getByRole('region', { name: 'Route' });
     expect(within(route).getAllByRole('listitem').map((item) => item.textContent.trim())).toEqual([
       'Origin: Ashburn, US (approximate)',
-      '2 hops not shown',
+      '2 hops not shown (silent)',
       'Hop 3: Washington, US (approximate)',
     ]);
     expect(within(screen.getByRole('region', { name: 'Hops' })).getAllByRole('row')).toHaveLength(1 + 3);

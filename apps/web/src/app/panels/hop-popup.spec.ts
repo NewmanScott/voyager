@@ -114,10 +114,10 @@ describe('HopPopup (FR-17)', () => {
     expect(closed).toHaveBeenCalledTimes(1);
   });
 
-  it('stays open on a click on something that picks a Hop, which switches the popup instead', async () => {
+  it('stays open on a click in the hop list or on a marker, which picks a Hop instead', async () => {
     const { closed } = await renderPopup(hopDetails(responding(), null));
     const row = document.createElement('div');
-    row.setAttribute('data-picks-hop', '');
+    row.setAttribute('data-keeps-popup', '');
     const cell = row.appendChild(document.createElement('span'));
     document.body.appendChild(row);
 

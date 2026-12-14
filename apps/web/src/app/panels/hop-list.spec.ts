@@ -1,0 +1,108 @@
+import { render, screen, within } from '@testing-library/angular';
+import type { Hop } from '@voyager/contracts';
+import type { HopSelection } from '../globe/globe-route';
+import { HopList } from './hop-list';
+
+const RTT = { minMs: 1.9, avgMs: 2.1, maxMs: 2.4, samples: 3 };
+
+const HOPS: Hop[] = [
+  { index: 1, kind: 'internal', enriched: false, rtt: RTT },
+  { index: 2, kind: 'silent', enriched: false, lossPercent: 100 },
+  {
+    index: 3,
+    kind: 'responding',
+    enriched: true,
+    ip: '89.160.20.128',
+    hostname: null,
+    rtt: RTT,
+    lossPercent: 0,
+    network: { asn: 29518, organisation: 'Bredband2 AB' },
+    location: { city: null, country: 'SE', point: null, accuracyRadiusKm: null },
+    placement: { placed: false, reason: 'country-only' },
+  },
+];
+
+async function renderList(
+  inputs: { selectedHop?: HopSelection | null; highlightedHop?: HopSelection | null; inlinePopup?: boolean } = {},
+) {
+  const selectedHopChange = vi.fn<(hop: HopSelection | null) => void>();
+  const highlightedHopChange = vi.fn<(hop: HopSelection | null) => void>();
+  const view = await render(HopList, {
+    inputs: { hops: HOPS, destinationIp: null, selectedHop: null, highlightedHop: null, inlinePopup: false, ...inputs },
+  });
+  // Two-way bound in the page: the list writes the Hop the Viewer picks or points at.
+  view.fixture.componentInstance.selectedHop.subscribe(selectedHopChange);
+  view.fixture.componentInstance.highlightedHop.subscribe(highlightedHopChange);
+  return { ...view, selectedHopChange, highlightedHopChange };
+}
+
+const rowOf = (name: string) => screen.getByRole('button', { name }).closest('tr') as HTMLElement;
+
+describe('HopList: linked to the globe (FR-14)', () => {
+  it('gives each Hop a native button, so Enter and Space open its popup from the keyboard (NFR-4)', async () => {
+    const { selectedHopChange } = await renderList();
+    const button = screen.getByRole('button', { name: 'Hop 3' });
+
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.getAttribute('type')).toBe('button');
+    button.focus();
+    // A browser turns Enter or Space on a focused button into this click.
+    button.click();
+
+    expect(selectedHopChange).toHaveBeenCalledWith(3);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('opens the popup from a click anywhere on the row', async () => {
+    const { selectedHopChange } = await renderList();
+
+    within(rowOf('Hop 2')).getByText('No response').click();
+
+    expect(selectedHopChange).toHaveBeenCalledWith(2);
+  });
+
+  it('highlights a Hop while the pointer is over its row, or its button has focus', async () => {
+    const { highlightedHopChange } = await renderList();
+    const row = rowOf('Hop 1');
+
+    row.dispatchEvent(new MouseEvent('mouseenter'));
+    row.dispatchEvent(new MouseEvent('mouseleave'));
+    screen.getByRole('button', { name: 'Hop 3' }).dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    screen.getByRole('button', { name: 'Hop 3' }).dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+
+    expect(highlightedHopChange.mock.calls).toEqual([[1], [null], [3], [null]]);
+  });
+
+  it('marks the row of the Hop highlighted on the globe, and the row whose popup is open', async () => {
+    await renderList({ highlightedHop: 2, selectedHop: 3 });
+
+    expect(rowOf('Hop 2').classList).toContain('highlighted');
+    expect(rowOf('Hop 1').classList).not.toContain('highlighted');
+    expect(screen.getByRole('button', { name: 'Hop 3' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Hop 1' }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('leaves the popup to the globe when there is one', async () => {
+    await renderList({ selectedHop: 3 });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('HopList without WebGL (FR-27)', () => {
+  it('shows the popup under the selected row, with why the Hop is not on the globe', async () => {
+    await renderList({ selectedHop: 3, inlinePopup: true });
+
+    const dialog = screen.getByRole('dialog', { name: 'Hop 3' });
+    expect(dialog.textContent).toContain('Not placed: country only');
+    expect(dialog.closest('tr')?.previousElementSibling).toBe(rowOf('Hop 3'));
+  });
+
+  it('closes the popup on Escape', async () => {
+    const { selectedHopChange } = await renderList({ selectedHop: 3, inlinePopup: true });
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(selectedHopChange).toHaveBeenCalledWith(null);
+  });
+});
