@@ -7,7 +7,7 @@ import { App } from '../app';
 import { EVENT_SOURCE_FACTORY, type EventSourceLike } from '../core/trace-stream';
 import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
-import { GLOBE_LIBRARY } from '../globe/globe-view';
+import { GLOBE_LIBRARY, type GlobeLibrary } from '../globe/globe-view';
 import { WEBGL_AVAILABLE } from '../globe/webgl';
 import { TraceStore } from './trace-store';
 
@@ -84,7 +84,7 @@ function readyTrace(overrides: Partial<Trace> = {}): Trace {
 async function renderApp({
   webGl = false,
   globe = () => new Promise<never>(() => undefined),
-}: { webGl?: boolean; globe?: () => Promise<never> } = {}) {
+}: { webGl?: boolean; globe?: () => Promise<GlobeLibrary> } = {}) {
   FakeEventSource.instances.length = 0;
   const view = await render(App, {
     providers: [
@@ -753,6 +753,101 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(hopButton('Hop 1').closest('tr')?.classList).not.toContain('highlighted');
+  });
+
+  describe('bringing the globe into view (#43)', () => {
+    /**
+     * Stands in for globe.gl, which needs WebGL: it puts the HTML elements it is given (the markers)
+     * in its container, where the Viewer can click them.
+     */
+    function fakeGlobeLibrary(): GlobeLibrary {
+      function Globe(container: HTMLElement): object {
+        let toElement: (datum: object) => HTMLElement = () => document.createElement('span');
+        const globe: object = new Proxy(
+          {},
+          {
+            get: (_target, method) => {
+              if (typeof method !== 'string' || method === 'then') return undefined;
+              return (...args: unknown[]) => {
+                const [arg] = args;
+                if (method === 'htmlElement' && typeof arg === 'function') toElement = arg as typeof toElement;
+                if (method === 'htmlElementsData' && Array.isArray(arg)) container.replaceChildren(...arg.map(toElement));
+                if (method === 'pointOfView' && args.length === 0) return { lat: 0, lng: 0, altitude: 2 };
+                return globe;
+              };
+            },
+          },
+        );
+        return globe;
+      }
+      return { Globe: Globe as unknown as GlobeLibrary['Globe'], land: [] };
+    }
+
+    /** jsdom has neither scrollIntoView nor matchMedia: give them for these tests only. */
+    let scrolled: ReturnType<typeof vi.fn<(options?: ScrollIntoViewOptions) => void>>;
+    beforeEach(() => {
+      scrolled = vi.fn<(options?: ScrollIntoViewOptions) => void>();
+      Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scrolled, configurable: true });
+      Object.defineProperty(window, 'matchMedia', { value: () => ({ matches: false }), configurable: true });
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      Reflect.deleteProperty(window, 'matchMedia');
+    });
+
+    const globeView = () => document.querySelector('app-globe-view');
+    const globeScrolls = () => scrolled.mock.contexts.filter((element) => element === globeView()).length;
+
+    async function placedRoute() {
+      const view = await renderApp({ webGl: true, globe: () => Promise.resolve(fakeGlobeLibrary()) });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const stream = await submit(view);
+      send(view, stream, 'phase', { phase: 'tracing', at: AT });
+      send(view, stream, 'origin', ORIGIN);
+      send(view, stream, 'hop', { index: 1, kind: 'silent', enriched: false, lossPercent: 100 });
+      send(view, stream, 'hop', UNPLACED);
+      send(view, stream, 'hop', PLACED);
+      return view;
+    }
+
+    it('scrolls the globe into view when a Placed Hop is picked from the hop list, again on each pick, leaving focus on its button', async () => {
+      const view = await placedRoute();
+      const button = hopButton('Hop 3');
+      button.focus();
+
+      button.click();
+      view.detectChanges();
+
+      expect(globeScrolls()).toBe(1);
+      expect(scrolled).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+      expect(screen.getByRole('dialog', { name: 'Hop 3' }).closest('.globe-view')).not.toBeNull();
+      expect(document.activeElement).toBe(button);
+
+      button.click();
+      view.detectChanges();
+      expect(globeScrolls()).toBe(2);
+    });
+
+    it('does not scroll the page when a marker on the globe is clicked', async () => {
+      const view = await placedRoute();
+      const marker = screen.getByRole('button', { name: 'Hop 3: Washington, US (approximate)' });
+
+      marker.click();
+      view.detectChanges();
+
+      expect(screen.getByRole('dialog', { name: 'Hop 3' }).closest('.globe-view')).not.toBeNull();
+      expect(globeScrolls()).toBe(0);
+    });
+
+    it('leaves the globe where it is for a Hop with no marker, whose popup opens under its row', async () => {
+      const view = await placedRoute();
+
+      hopButton('Hop 2').click();
+      view.detectChanges();
+
+      expect(within(screen.getByRole('region', { name: 'Hops' })).getByRole('dialog', { name: 'Hop 2' })).toBeTruthy();
+      expect(globeScrolls()).toBe(0);
+    });
   });
 
   it('without WebGL, opens the popup under the row', async () => {

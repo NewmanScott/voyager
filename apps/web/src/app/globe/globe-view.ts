@@ -214,6 +214,8 @@ export class GlobeViewComponent {
    */
   reveal(): void {
     const host = this.host.nativeElement;
+    // jsdom has neither scrollIntoView nor matchMedia.
+    if (typeof host.scrollIntoView !== 'function' || typeof window.matchMedia !== 'function') return;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     host.scrollIntoView({ block: 'nearest', behavior: reducedMotion ? 'auto' : 'smooth' });
   }
