@@ -60,7 +60,7 @@ describe('target parseTarget', () => {
       ok: true,
       target: { url: 'https://xn--mnchen-3ya.de/stra%C3%9Fe', hostname: 'xn--mnchen-3ya.de', scheme: 'https' },
       path: '/stra%C3%9Fe',
-      destinationIp: null,
+      lookup: { by: 'dns' },
     });
   });
 
@@ -69,7 +69,7 @@ describe('target parseTarget', () => {
       ok: true,
       target: { url: 'https://example.com/a/b?q=1', hostname: 'example.com', scheme: 'https' },
       path: '/a/b?q=1',
-      destinationIp: null,
+      lookup: { by: 'dns' },
     });
   });
 
@@ -117,7 +117,7 @@ describe('target parseTarget', () => {
       ok: true,
       target: { url: 'http://1.1.1.1/dns-query', hostname: '1.1.1.1', scheme: 'http' },
       path: '/dns-query',
-      destinationIp: '1.1.1.1',
+      lookup: { by: 'ipLiteral', destinationIp: '1.1.1.1' },
     });
   });
 
@@ -132,7 +132,7 @@ describe('target parseTarget', () => {
     for (const input of ['http://2130706433', 'http://0x7f.1', 'http://0177.0.0.1', 'http://127.1']) {
       expect(parse(input), input).toMatchObject({ ok: false, code: 'BLOCKED_DESTINATION' });
     }
-    expect(parse('http://0x08080808')).toMatchObject({ ok: true, destinationIp: '8.8.8.8' });
+    expect(parse('http://0x08080808')).toMatchObject({ ok: true, lookup: { by: 'ipLiteral', destinationIp: '8.8.8.8' } });
   });
 
   it('rejects an IPv4 literal that is out of range', () => {

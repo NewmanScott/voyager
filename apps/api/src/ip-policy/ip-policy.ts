@@ -23,8 +23,19 @@ const BLOCKED_RANGES = [
   '240.0.0.0/4',
 ].map((cidr) => ({ cidr, range: ipaddr.IPv4.parseCIDR(cidr) }));
 
-/** `range` is the blocked range the address falls in, or `null` when it can't be classified. */
-export type IpClassification = { allowed: true } | { allowed: false; range: string | null };
+declare const allowedIpBrand: unique symbol;
+
+/**
+ * An IPv4 address (dotted quad) that `classify()` allowed: the only kind of address a Trace may
+ * act on (security.md §4). Only `classify()` makes one, so the type checker rejects a plain string.
+ */
+export type AllowedIp = string & { readonly [allowedIpBrand]: true };
+
+/**
+ * `ip` is the allowed address as a dotted quad (an IPv4-mapped IPv6 address becomes its IPv4 part).
+ * `range` is the blocked range the address falls in, or `null` when it can't be classified.
+ */
+export type IpClassification = { allowed: true; ip: AllowedIp } | { allowed: false; range: string | null };
 
 const UNCLASSIFIABLE: IpClassification = { allowed: false, range: null };
 
@@ -46,5 +57,7 @@ export function classify(ip: string): IpClassification {
   const v4 = toIPv4(ip);
   if (v4 === null) return UNCLASSIFIABLE;
   const blocked = BLOCKED_RANGES.find(({ range }) => v4.match(range));
-  return blocked ? { allowed: false, range: blocked.cidr } : { allowed: true };
+  if (blocked) return { allowed: false, range: blocked.cidr };
+  // The one place an AllowedIp is made: the address has just passed every blocked range.
+  return { allowed: true, ip: v4.toString() as AllowedIp };
 }

@@ -10,7 +10,6 @@ import {
   tracePath,
   type Trace,
 } from '@voyager/contracts';
-import { parseTarget } from '../target/target.js';
 import type { StoredEvent, Traces } from '../traces/traces.js';
 import { problem, sendProblem } from './problem.js';
 
@@ -18,8 +17,6 @@ export interface TraceRoutesOptions {
   traces: Traces;
   /** Gap between `: heartbeat` comments on an idle stream (api.md: 15 s). */
   heartbeatMs: number;
-  /** The API's own public hostname, rejected as a Target (security.md §3.7). */
-  apiHostname: string | null;
 }
 
 /** Headers of the spike-0001 setup that streamed unbuffered through Render's proxy. */
@@ -46,7 +43,7 @@ function formatEvent({ id, event }: StoredEvent): string {
 }
 
 /** `POST /traces`, `GET /traces/:id` and `GET /traces/:id/events` (api.md §1). */
-export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api, { traces, heartbeatMs, apiHostname }) => {
+export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api, { traces, heartbeatMs }) => {
   /** Ends each open stream when the API shuts down, so closing the server doesn't wait on them. */
   const openStreams = new Set<() => void>();
   api.addHook('preClose', async () => {
@@ -58,9 +55,9 @@ export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api
     TRACES_ROUTE,
     { schema: { body: CreateTraceRequest } },
     async (request, reply) => {
-      const parsed = parseTarget(request.body.url, { apiHostname });
-      if (!parsed.ok) return sendProblem(reply, problem(parsed.code, parsed.message));
-      const trace = traces.start(parsed.target, parsed.destinationIp);
+      const created = traces.create(request.body.url);
+      if (!created.ok) return sendProblem(reply, problem(created.code, created.message));
+      const { trace } = created;
       request.log.info({ traceId: trace.id, hostname: trace.target.hostname }, 'Trace started');
       const body: CreateTraceResponse = {
         traceId: trace.id,
