@@ -1,4 +1,4 @@
-import { checkTargetUrl, type Target, type TargetRuleCode, type TargetRulesOptions } from '@voyager/contracts';
+import { checkTargetUrl, type Target, type TargetProblemCode, type TargetRulesOptions } from '@voyager/contracts';
 import { classify } from '../ip-policy/ip-policy.js';
 
 export type TargetOutcome =
@@ -10,7 +10,7 @@ export type TargetOutcome =
       /** Set when the Target is an allowed IPv4 literal: it is the Destination, and DNS is skipped. */
       destinationIp: string | null;
     }
-  | { ok: false; code: TargetRuleCode | 'BLOCKED_DESTINATION'; message: string };
+  | { ok: false; code: TargetProblemCode; message: string };
 
 /**
  * Parses and normalises the URL a Viewer submitted. Applies every URL rule (shared with the
