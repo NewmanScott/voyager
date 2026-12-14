@@ -29,10 +29,8 @@ async function renderList(
   const highlightedHopChange = vi.fn<(hop: HopSelection | null) => void>();
   const view = await render(HopList, {
     inputs: { hops: HOPS, destinationIp: null, selectedHop: null, highlightedHop: null, inlinePopup: false, ...inputs },
+    on: { selectedHopChange, highlightedHopChange },
   });
-  // Two-way bound in the page: the list writes the Hop the Viewer picks or points at.
-  view.fixture.componentInstance.selectedHop.subscribe(selectedHopChange);
-  view.fixture.componentInstance.highlightedHop.subscribe(highlightedHopChange);
   return { ...view, selectedHopChange, highlightedHopChange };
 }
 
@@ -80,6 +78,15 @@ describe('HopList: linked to the globe (FR-14)', () => {
     expect(rowOf('Hop 1').classList).not.toContain('highlighted');
     expect(screen.getByRole('button', { name: 'Hop 3' }).getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('button', { name: 'Hop 1' }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('shows only the highlight it is given, so it never drifts from the globe', async () => {
+    const { highlightedHopChange } = await renderList({ highlightedHop: 2 });
+
+    rowOf('Hop 2').dispatchEvent(new MouseEvent('mouseleave'));
+
+    expect(highlightedHopChange).toHaveBeenCalledWith(null);
+    expect(rowOf('Hop 2').classList).toContain('highlighted');
   });
 
   it('leaves the popup to the globe when there is one', async () => {

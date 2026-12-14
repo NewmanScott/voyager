@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, model } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import type { Hop } from '@voyager/contracts';
 import type { HopSelection } from '../globe/globe-route';
 import { HopPopup, KEEPS_POPUP } from './hop-popup';
@@ -37,17 +37,17 @@ import { hopDetails, toHopRow } from './route-text';
               [class]="row.kind"
               [class.highlighted]="highlightedHop() === row.index"
               [class.selected]="selectedHop() === row.index"
-              (click)="selectedHop.set(row.index)"
-              (mouseenter)="highlightedHop.set(row.index)"
-              (mouseleave)="highlightedHop.set(null)"
+              (click)="selectedHopChange.emit(row.index)"
+              (mouseenter)="highlightedHopChange.emit(row.index)"
+              (mouseleave)="highlightedHopChange.emit(null)"
             >
               <td>
                 <button
                   type="button"
                   class="hop-button"
                   [attr.aria-expanded]="selectedHop() === row.index"
-                  (focusin)="highlightedHop.set(row.index)"
-                  (focusout)="highlightedHop.set(null)"
+                  (focusin)="highlightedHopChange.emit(row.index)"
+                  (focusout)="highlightedHopChange.emit(null)"
                 >
                   Hop {{ row.index }}
                 </button>
@@ -73,7 +73,7 @@ import { hopDetails, toHopRow } from './route-text';
             @if (selectedHop() === row.index && inlineDetails(); as details) {
               <tr class="popup-row">
                 <td colspan="7">
-                  <app-hop-popup [details]="details" (closed)="selectedHop.set(null)" />
+                  <app-hop-popup [details]="details" (closed)="selectedHopChange.emit(null)" />
                 </td>
               </tr>
             }
@@ -129,10 +129,15 @@ export class HopList {
   readonly hops = input.required<readonly Hop[]>();
   /** So the popup can title the Hop that is the Destination. */
   readonly destinationIp = input<string | null>(null);
-  /** The Hop highlighted here or on the globe (FR-14). */
-  readonly highlightedHop = model<HopSelection | null>(null);
+  /**
+   * The Hop highlighted here or on the globe (FR-14). An input and an output rather than a `model`:
+   * the list never keeps a highlight of its own, so it can't drift from the globe's.
+   */
+  readonly highlightedHop = input<HopSelection | null>(null);
+  readonly highlightedHopChange = output<HopSelection | null>();
   /** The Hop whose popup is open (FR-17). */
-  readonly selectedHop = model<HopSelection | null>(null);
+  readonly selectedHop = input<HopSelection | null>(null);
+  readonly selectedHopChange = output<HopSelection | null>();
   /** Without WebGL there is no globe to hold the popup, so it opens under its row (FR-27). */
   readonly inlinePopup = input(false);
 
