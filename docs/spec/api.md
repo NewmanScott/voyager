@@ -182,8 +182,8 @@ interface Warning { code: WarningCode; message: string; at: string }
 |---|---|
 | `DESTINATION_NOT_REACHED` | The Route ended before the Destination answered. Common, because many hosts filter traceroute. |
 | `HTTP_CHECK_FAILED` | The HTTP Check got a connection or TLS error, timed out (`HTTP_CHECK_TIMEOUT_MS`), or the Trace Source could not run it. The Trace is still `ready`, with an `httpCheck` whose outcome is `failed` or `timeout`. |
-| `ENRICHMENT_PARTIAL` | Some Responding Hops couldn't be located. |
-| `PROBE_LOCATION_FALLBACK` | The Viewer's country is unknown or has no Probe; `DEFAULT_PROBE_LOCATION` was used instead. Until the Viewer's country is looked up (#21), it is unknown, so every Globalping Trace carries this Warning. |
+| `ENRICHMENT_PARTIAL` | Some Responding Hops couldn't be located: at least one is Unplaced (`no-location`, `country-only` or `implausible`). |
+| `PROBE_LOCATION_FALLBACK` | The Viewer's country (from GeoLite2 City) is unknown or has no Probe; `DEFAULT_PROBE_LOCATION` was used instead. |
 | `MULTIPLE_DESTINATIONS` | DNS returned several usable IPv4 addresses; only one was traced. |
 | `HOST_OVERRIDE_UNSUPPORTED` | The HTTP Check had to let the Probe resolve the hostname itself, so it may have hit a different IP. |
 | `TRACE_TRUNCATED` | The Trace stopped at the timeout, at `MAX_HOPS`, or because the Trace Source failed after the first Hop, before finishing. |

@@ -11,3 +11,5 @@ docs
 apps/web/src
 apps/web/public
 **/*.test.ts
+# The MaxMind account (the GeoLite2 build secret) must never be in the build context.
+**/GeoIP.conf

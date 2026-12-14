@@ -23,6 +23,9 @@ test('submitting a Target streams its Route into the hop list until the Trace is
   await expect(rows.nth(4)).toContainText('No response');
   await expect(rows.nth(6)).toContainText('1.1.1.1');
   await expect(hops).not.toContainText('192.168.1.1');
+  // Enriched while `enriching`: no recorded Hop is in the GeoLite2 test databases.
+  await expect(rows.nth(6)).toContainText('Not placed: no location');
+  await expect(page.getByText('3 of 3 Responding Hops could not be placed on the globe')).toBeVisible();
 
   const summary = page.getByRole('region', { name: 'Summary' });
   await expect(summary).toContainText('6 Hops: 3 responding, 1 silent, 2 internal');
@@ -34,4 +37,19 @@ test('submitting a Target streams its Route into the hop list until the Trace is
   await expect(httpCheck).toContainText('HTTP 200 over HTTP/2');
   await expect(httpCheck).toContainText('First byte');
   await expect(httpCheck).toContainText('21 ms');
+});
+
+test('an enriched Hop shows its approximate location, or why it is not placed on the globe', async ({ page }) => {
+  await page.goto('/');
+  const submit = page.getByRole('button', { name: 'Trace route' });
+  await expect(submit).toBeEnabled();
+
+  // London in the GeoLite2 test database: 3.1 ms from the recording's Probe in Ashburn is too fast.
+  await page.getByLabel('Website URL').fill('http://81.2.69.142/');
+  await submit.click();
+
+  await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
+  const destination = page.getByRole('region', { name: 'Hops' }).getByRole('row').nth(6);
+  await expect(destination).toContainText('London, GB (approximate)');
+  await expect(destination).toContainText('Not placed: implausible location for its round-trip time');
 });

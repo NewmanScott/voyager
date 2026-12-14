@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
-import { CreateTraceResponse, Trace, TraceEvent } from '@voyager/contracts';
+import { CreateTraceResponse, Trace, TraceEvent, type RawHop, type TraceRecording } from '@voyager/contracts';
 import type { Config } from '../config/config.js';
 import {
   fakeDnsClient,
@@ -11,6 +11,7 @@ import {
   type FakeZoneEntry,
 } from '../dns/fake-dns-client.js';
 import { composeApp, type ComposeOptions } from '../compose.js';
+import { GEOLITE_TEST_PATHS } from '../enrichment/fake-geolite.js';
 import { FakeTraceSource, loadRecording, type FakeTraceSourceOptions } from '../trace-sources/fake-trace-source.js';
 import {
   FAKE_GLOBALPING_API_URL,
@@ -35,6 +36,8 @@ const config: Config = {
   apiHostname: 'voyager-api.example.net',
   traceSource: 'fake',
   globalping: { apiUrl: 'https://globalping.test/v1', token: null, defaultProbeLocation: 'Virginia+US' },
+  // MaxMind's test databases: made-up locations, listed in apps/api/test-data/geolite2/README.md.
+  geolite: GEOLITE_TEST_PATHS,
 };
 
 const REACHABLE = await loadRecording('reachable');
@@ -244,8 +247,11 @@ describe('a Trace that resolves', () => {
       phase: 'ready',
       target: { url: 'https://example.com/path', hostname: 'example.com', scheme: 'https' },
       destination: { ip: '93.184.215.14' },
-      warnings: [],
       failure: null,
+    });
+    // The recording's Hops are not in the GeoLite2 test databases, so none can be placed.
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
+    expect(snapshot).toMatchObject({
     });
     expect(snapshot.finishedAt).not.toBeNull();
   });
@@ -294,7 +300,7 @@ describe('a Trace that resolves', () => {
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot.destination?.ip).toBe('93.184.215.20');
     expect(snapshot.dns?.records[0]).toEqual({ type: 'CNAME', value: 'example.org', ttl: null });
-    expect(snapshot.warnings).toEqual([expect.objectContaining({ code: 'MULTIPLE_DESTINATIONS' })]);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['MULTIPLE_DESTINATIONS', 'ENRICHMENT_PARTIAL']);
   });
 
   it('traces the first allowed A record and raises no warning when the others are blocked', async () => {
@@ -304,7 +310,8 @@ describe('a Trace that resolves', () => {
 
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot.destination?.ip).toBe('93.184.215.30');
-    expect(snapshot.warnings).toEqual([]);
+    // Only the Enrichment Warning: the recording's Hops are not in the GeoLite2 test databases.
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
   });
 });
 
@@ -481,13 +488,16 @@ describe('discovering the Route with the fake Trace Source', () => {
     const { body } = await postTrace(api, 'https://example.com/');
     const { messages } = await readEvents(api, body.links.events);
 
+    // Each Hop as it is discovered, then the three Responding Hops again, enriched (none placed:
+    // they are not in the GeoLite2 test databases, hence ENRICHMENT_PARTIAL).
     expect(messages.map((m) => m.event.event)).toEqual([
-      'phase', 'dns', 'phase', 'origin', 'hop', 'hop', 'hop', 'hop', 'hop', 'hop', 'phase', 'httpCheck', 'phase', 'completed',
+      'phase', 'dns', 'phase', 'origin', 'hop', 'hop', 'hop', 'hop', 'hop', 'hop',
+      'phase', 'hop', 'hop', 'hop', 'warning', 'httpCheck', 'phase', 'completed',
     ]);
     const phases = messages.flatMap((m) => (m.event.event === 'phase' ? [m.event.data.phase] : []));
     expect(phases).toEqual(['resolving', 'tracing', 'enriching', 'ready']);
     expect(messages[3]?.event.data).toMatchObject({ kind: 'probe', label: 'Globalping probe, Ashburn, US (AS14618)' });
-    const hops = messages.flatMap((m) => (m.event.event === 'hop' ? [m.event.data] : []));
+    const hops = messages.slice(0, 10).flatMap((m) => (m.event.event === 'hop' ? [m.event.data] : []));
     expect(hops.map((hop) => [hop.index, hop.kind])).toEqual([
       [1, 'internal'], [2, 'internal'], [3, 'responding'], [4, 'silent'], [5, 'responding'], [6, 'responding'],
     ]);
@@ -518,7 +528,7 @@ describe('discovering the Route with the fake Trace Source', () => {
       source: 'fake',
       origin: { label: 'Globalping probe, Ashburn, US (AS14618)' },
       httpCheck: { outcome: 'ok', statusCode: 200 },
-      warnings: [],
+      warnings: [expect.objectContaining({ code: 'ENRICHMENT_PARTIAL' })],
       summary: {
         hopCount: { total: 6, responding: 3, silent: 1, internal: 2, placed: 0 },
         destinationReached: true,
@@ -562,11 +572,12 @@ describe('discovering the Route with the fake Trace Source', () => {
     const { messages } = await readEvents(api, body.links.events);
 
     const names = messages.map((m) => m.event.event);
-    expect(names.indexOf('warning')).toBeGreaterThan(names.lastIndexOf('hop'));
-    expect(names.indexOf('warning')).toBeLessThan(names.indexOf('httpCheck'));
+    const enriching = messages.findIndex((m) => m.event.event === 'phase' && m.event.data.phase === 'enriching');
+    expect(names.indexOf('warning')).toBeGreaterThan(names.slice(0, enriching).lastIndexOf('hop'));
+    expect(names.indexOf('warning')).toBeLessThan(enriching);
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot.phase).toBe('ready');
-    expect(snapshot.warnings.map((w) => w.code)).toEqual(['DESTINATION_NOT_REACHED']);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['DESTINATION_NOT_REACHED', 'ENRICHMENT_PARTIAL']);
     expect(snapshot.summary).toEqual({
       hopCount: { total: 6, responding: 3, silent: 2, internal: 1, placed: 0 },
       destinationReached: false,
@@ -595,7 +606,7 @@ describe('a Trace that runs out of time while tracing', () => {
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot.phase).toBe('ready');
     expect(snapshot.hops.map((hop) => hop.index)).toEqual([1, 2, 3]);
-    expect(snapshot.warnings.map((w) => w.code)).toEqual(['TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED']);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED', 'ENRICHMENT_PARTIAL']);
     expect(snapshot.summary).toMatchObject({ destinationReached: false, totalRttMs: 2.1 });
   });
 
@@ -677,7 +688,7 @@ describe("the Viewer's country, for choosing the Probe", () => {
     expect(spy.requests.map((request) => request.viewerCountry)).toEqual(['GB']);
   });
 
-  it('is null when the lookup knows nothing about the IP (no GeoLite2 until #21)', async () => {
+  it('is null when the lookup knows nothing about the IP', async () => {
     const spy = spyingSource(fakeSource());
     const api = await start({ traceSource: spy.source, viewerCountry: () => null });
     const { body } = await postTrace(api, 'https://example.com/');
@@ -772,7 +783,7 @@ describe('a Route and HTTP Check measured by Globalping (recorded)', () => {
       summary: { hopCount: { total: 6 }, destinationReached: true },
     });
     expect(messages.map(({ event }) => event)).toContainEqual({ event: 'httpCheck', data: snapshot.httpCheck });
-    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK']);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'ENRICHMENT_PARTIAL']);
   });
 
   it('raises HOST_OVERRIDE_UNSUPPORTED when the Probe had to resolve the hostname itself', async () => {
@@ -783,7 +794,7 @@ describe('a Route and HTTP Check measured by Globalping (recorded)', () => {
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot.phase).toBe('ready');
     expect(snapshot.httpCheck).toMatchObject({ outcome: 'ok', statusCode: 200 });
-    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'HOST_OVERRIDE_UNSUPPORTED']);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'ENRICHMENT_PARTIAL', 'HOST_OVERRIDE_UNSUPPORTED']);
   });
 
   it('keeps HOST_OVERRIDE_UNSUPPORTED when the HTTP Check then fails', async () => {
@@ -795,7 +806,7 @@ describe('a Route and HTTP Check measured by Globalping (recorded)', () => {
 
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot).toMatchObject({ phase: 'ready', httpCheck: { outcome: 'failed' } });
-    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'HOST_OVERRIDE_UNSUPPORTED', 'HTTP_CHECK_FAILED']);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'ENRICHMENT_PARTIAL', 'HOST_OVERRIDE_UNSUPPORTED', 'HTTP_CHECK_FAILED']);
   });
 
   it('keeps HOST_OVERRIDE_UNSUPPORTED when the HTTP Check then times out', async () => {
@@ -812,7 +823,7 @@ describe('a Route and HTTP Check measured by Globalping (recorded)', () => {
 
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot).toMatchObject({ phase: 'ready', httpCheck: { outcome: 'timeout' } });
-    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'HOST_OVERRIDE_UNSUPPORTED', 'HTTP_CHECK_FAILED']);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'ENRICHMENT_PARTIAL', 'HOST_OVERRIDE_UNSUPPORTED', 'HTTP_CHECK_FAILED']);
   });
 
   it('is ready with HTTP_CHECK_FAILED when Globalping could not run the HTTP Check', async () => {
@@ -823,7 +834,7 @@ describe('a Route and HTTP Check measured by Globalping (recorded)', () => {
 
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot).toMatchObject({ phase: 'ready', httpCheck: { outcome: 'failed', statusCode: null } });
-    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'HTTP_CHECK_FAILED']);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'ENRICHMENT_PARTIAL', 'HTTP_CHECK_FAILED']);
   });
 });
 
@@ -841,6 +852,7 @@ describe('an HTTP Check that fails (#20)', () => {
     expect(snapshot.hops).toHaveLength(6);
     expect(snapshot.httpCheck).toEqual({ outcome: 'failed', statusCode: null, redirectLocation: null, timings: NO_TIMINGS, protocol: null });
     expect(snapshot.warnings.map(({ code, message }) => ({ code, message }))).toEqual([
+      { code: 'ENRICHMENT_PARTIAL', message: '3 of 3 Responding Hops could not be placed on the globe: they have no credible city-level location.' },
       { code: 'HTTP_CHECK_FAILED', message: 'The HTTP Check of example.com failed: no HTTP response came back.' },
     ]);
   });
@@ -852,10 +864,10 @@ describe('an HTTP Check that fails (#20)', () => {
     const { messages } = await readEvents(api, body.links.events);
 
     const names = messages.map((m) => m.event.event);
-    expect(names.indexOf('warning')).toBe(names.indexOf('httpCheck') + 1);
+    expect(names.lastIndexOf('warning')).toBe(names.indexOf('httpCheck') + 1);
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot).toMatchObject({ phase: 'ready', httpCheck: failed });
-    expect(snapshot.warnings.map((w) => w.code)).toEqual(['HTTP_CHECK_FAILED']);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL', 'HTTP_CHECK_FAILED']);
   });
 
   it('times out after HTTP_CHECK_TIMEOUT_MS with HTTP_CHECK_FAILED, and the Trace is still ready', async () => {
@@ -869,6 +881,7 @@ describe('an HTTP Check that fails (#20)', () => {
     expect(snapshot.phase).toBe('ready');
     expect(snapshot.httpCheck).toEqual({ outcome: 'timeout', statusCode: null, redirectLocation: null, timings: NO_TIMINGS, protocol: null });
     expect(snapshot.warnings.map(({ code, message }) => ({ code, message }))).toEqual([
+      { code: 'ENRICHMENT_PARTIAL', message: '3 of 3 Responding Hops could not be placed on the globe: they have no credible city-level location.' },
       { code: 'HTTP_CHECK_FAILED', message: 'The HTTP Check of example.com took longer than 0.03 s.' },
     ]);
     expect(spy.requests[0]?.httpCheckSignal.aborted).toBe(true);
@@ -910,7 +923,7 @@ describe('a Trace Source that fails after the first Hop (#19, PRD principle 4)',
     expect(snapshot.phase).toBe('ready');
     expect(snapshot.failure).toBeNull();
     expect(snapshot.hops.map((hop) => hop.index)).toEqual([1, 2, 3]);
-    expect(snapshot.warnings.map((w) => w.code)).toEqual(['TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED']);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED', 'ENRICHMENT_PARTIAL']);
     expect(snapshot.warnings[0]?.message).toBe('The Trace Source stopped before the Route was complete.');
   });
 
@@ -951,7 +964,7 @@ describe('a Globalping measurement that stops before it finishes (architecture.m
     expect(snapshot).toMatchObject({ phase: 'ready', failure: null });
     expect(snapshot.hops.map((hop) => hop.index)).toEqual([1, 2, 3, 4]);
     // The recording has no `http` measurement, so the HTTP Check fails too.
-    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED', 'HTTP_CHECK_FAILED']);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED', 'ENRICHMENT_PARTIAL', 'HTTP_CHECK_FAILED']);
   });
 
   it('is ready with the Hops answered so far and TRACE_TRUNCATED when TRACE_TIMEOUT_MS ends it mid-poll', async () => {
@@ -964,7 +977,7 @@ describe('a Globalping measurement that stops before it finishes (architecture.m
     expect(snapshot).toMatchObject({ phase: 'ready', failure: null });
     expect(snapshot.hops.map((hop) => hop.index)).toEqual([1, 2, 3, 4]);
     // The recording has no `http` measurement, so the HTTP Check fails too.
-    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED', 'HTTP_CHECK_FAILED']);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED', 'ENRICHMENT_PARTIAL', 'HTTP_CHECK_FAILED']);
     expect(snapshot.warnings[1]?.message).toMatch(/stopped after 0.2 s/);
   });
 
@@ -974,5 +987,168 @@ describe('a Globalping measurement that stops before it finishes (architecture.m
     const { messages } = await readEvents(api, body.links.events);
 
     expect(messages.at(-1)?.event).toMatchObject({ event: 'failed', data: { code: 'TRACE_TIMEOUT' } });
+  });
+});
+
+describe('enriching the Route (#21)', () => {
+  const rtt = (minMs: number) => ({ minMs, avgMs: minMs + 0.5, maxMs: minMs + 1, samples: 3 });
+  /** From a Probe in London, through Hops whose locations the test databases know (or don't). */
+  const FROM_LONDON: TraceRecording = {
+    ...REACHABLE,
+    description: 'Hops the GeoLite2 test databases place, or not, from a Probe in London.',
+    destinationIp: '198.51.100.99',
+    origin: {
+      kind: 'probe',
+      label: 'Globalping probe, London, GB (AS2856)',
+      network: { asn: 2856, organisation: 'BTnet UK Regional network' },
+      location: { city: 'London', country: 'GB', point: { lat: 51.5142, lng: -0.0931 }, accuracyRadiusKm: 10 },
+    },
+    hops: [
+      { index: 1, kind: 'responding', ip: '192.168.1.1', hostname: null, rtt: rtt(0.4), lossPercent: 0 },
+      { index: 2, kind: 'responding', ip: '81.2.69.142', hostname: null, rtt: rtt(1), lossPercent: 0 }, // London
+      { index: 3, kind: 'silent', lossPercent: 100 },
+      { index: 4, kind: 'responding', ip: '89.160.20.128', hostname: null, rtt: rtt(14), lossPercent: 0 }, // Linköping, ~1260 km
+      { index: 5, kind: 'responding', ip: '67.43.156.1', hostname: null, rtt: rtt(20), lossPercent: 0 }, // BT, no city
+      { index: 6, kind: 'responding', ip: '216.160.83.57', hostname: null, rtt: rtt(30), lossPercent: 0 }, // Milton, US, ~7700 km
+      { index: 7, kind: 'responding', ip: '198.51.100.99', hostname: null, rtt: rtt(31), lossPercent: 0 }, // the Destination
+    ],
+  };
+
+  function fromLondon(overrides: Partial<TraceRecording> = {}) {
+    return fakeSource({ recording: { ...FROM_LONDON, ...overrides } });
+  }
+
+  it('sends each Responding Hop again, enriched under the same index, once the Trace is enriching', async () => {
+    const api = await start({ traceSource: fromLondon() });
+    const { body } = await postTrace(api, 'http://1.1.1.1/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    const enrichingAt = messages.findIndex((m) => m.event.event === 'phase' && m.event.data.phase === 'enriching');
+    const updates = messages.slice(enrichingAt + 1).flatMap((m) => (m.event.event === 'hop' ? [m.event.data] : []));
+    expect(updates.map((hop) => [hop.index, hop.kind, hop.enriched])).toEqual([
+      [2, 'responding', true], [4, 'responding', true], [5, 'responding', true], [6, 'responding', true], [7, 'responding', true],
+    ]);
+    expect(updates[1]).toMatchObject({
+      network: { asn: 29518, organisation: 'Bredband2 AB' },
+      location: { city: 'Linköping', country: 'SE', point: { lat: 58.4167, lng: 15.6167 }, accuracyRadiusKm: 76 },
+    });
+  });
+
+  it('never enriches Internal or Silent Hops', async () => {
+    const api = await start({ traceSource: fromLondon() });
+    const { body } = await postTrace(api, 'http://1.1.1.1/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    const hopEvents = messages.flatMap((m) => (m.event.event === 'hop' ? [m.event.data] : []));
+    expect(hopEvents.filter((hop) => hop.index === 1)).toEqual([{ index: 1, kind: 'internal', enriched: false, rtt: rtt(0.4) }]);
+    expect(hopEvents.filter((hop) => hop.index === 3)).toEqual([{ index: 3, kind: 'silent', enriched: false, lossPercent: 100 }]);
+  });
+
+  it('places each Responding Hop, or gives the reason it is not placed, and counts the placed ones', async () => {
+    const api = await start({ traceSource: fromLondon() });
+    const { body } = await postTrace(api, 'http://1.1.1.1/');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot.hops.map((hop) => (hop.kind === 'responding' ? [hop.index, hop.placement] : [hop.index, hop.kind]))).toEqual([
+      [1, 'internal'],
+      [2, { placed: true }],
+      [3, 'silent'],
+      [4, { placed: true }],
+      [5, { placed: false, reason: 'country-only' }],
+      [6, { placed: false, reason: 'implausible' }],
+      [7, { placed: false, reason: 'no-location' }],
+    ]);
+    expect(snapshot.summary?.hopCount).toEqual({ total: 7, responding: 5, silent: 1, internal: 1, placed: 2 });
+  });
+
+  it('raises ENRICHMENT_PARTIAL when some Responding Hops cannot be located', async () => {
+    const api = await start({ traceSource: fromLondon() });
+    const { body } = await postTrace(api, 'http://1.1.1.1/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    const warnings = messages.flatMap((m) => (m.event.event === 'warning' ? [m.event.data] : []));
+    expect(warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
+    expect(warnings[0]?.message).toBe('3 of 5 Responding Hops could not be placed on the globe: they have no credible city-level location.');
+  });
+
+  it('raises no ENRICHMENT_PARTIAL when every Responding Hop is placed', async () => {
+    const hops: RawHop[] = [
+      { index: 1, kind: 'responding', ip: '81.2.69.142', hostname: null, rtt: rtt(1), lossPercent: 0 },
+      { index: 2, kind: 'silent', lossPercent: 100 },
+      { index: 3, kind: 'responding', ip: '198.51.100.99', hostname: null, rtt: rtt(14), lossPercent: 0 },
+    ];
+    const api = await start({ traceSource: fromLondon({ hops }) });
+    const { body } = await postTrace(api, 'http://89.160.20.128/');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot.summary?.hopCount.placed).toBe(2);
+    expect(snapshot.warnings).toEqual([]);
+  });
+
+  it('enriches the Destination', async () => {
+    const api = await start({ traceSource: fromLondon() });
+    const { body } = await postTrace(api, 'http://89.160.20.128/');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot.destination).toEqual({
+      ip: '89.160.20.128',
+      network: { asn: 29518, organisation: 'Bredband2 AB' },
+      location: { city: 'Linköping', country: 'SE', point: { lat: 58.4167, lng: 15.6167 }, accuracyRadiusKm: 76 },
+    });
+  });
+
+  it('skips the latency vs location check when the Origin has no point', async () => {
+    const origin = { ...FROM_LONDON.origin, location: { city: null, country: null, point: null, accuracyRadiusKm: null } };
+    const api = await start({ traceSource: fromLondon({ origin }) });
+    const { body } = await postTrace(api, 'http://1.1.1.1/');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot.hops[5]).toMatchObject({ index: 6, location: { city: 'Milton' }, placement: { placed: true } });
+  });
+
+  it("looks the Viewer's country up in GeoLite2 to choose the Probe", async () => {
+    const spy = spyingSource(fakeSource());
+    const api = await start({ traceSource: spy.source });
+    const res = await api.inject({
+      method: 'POST',
+      url: '/api/v1/traces',
+      payload: { url: 'https://example.com/' },
+      // The client is 81.2.69.142 (London in the test database), behind Render's three proxies.
+      headers: { 'x-forwarded-for': '81.2.69.142, 104.16.0.1, 10.0.0.5' },
+      remoteAddress: '127.0.0.1',
+    });
+    await readEvents(api, CreateTraceResponse.parse(res.json()).links.events);
+
+    expect(spy.requests.map((request) => request.viewerCountry)).toEqual(['GB']);
+  });
+});
+
+describe('without the GeoLite2 databases', () => {
+  const missing = { cityPath: '/no/such/GeoLite2-City.mmdb', asnPath: '/no/such/GeoLite2-ASN.mmdb' };
+
+  it('refuses to start in production', async () => {
+    await expect(
+      composeApp({ ...config, nodeEnv: 'production', traceSource: 'globalping', geolite: missing }, { dnsClient: () => fakeDnsClient(ZONE) }),
+    ).rejects.toThrow(/GeoLite2/);
+  });
+
+  it('starts in development with one warning, and places no Hop: every one is no-location, with ENRICHMENT_PARTIAL', async () => {
+    const entries: Record<string, unknown>[] = [];
+    const logStream = { write: (line: string) => void entries.push(JSON.parse(line) as Record<string, unknown>) };
+    const api = await start({ logStream }, { nodeEnv: 'development', logLevel: 'warn', geolite: missing });
+    const { body } = await postTrace(api, 'https://example.com/');
+    await readEvents(api, body.links.events);
+
+    expect(entries.filter((entry) => String(entry['msg']).includes('GeoLite2'))).toHaveLength(1);
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    const responding = snapshot.hops.filter((hop) => hop.kind === 'responding');
+    expect(responding.map((hop) => hop.placement)).toEqual([
+      { placed: false, reason: 'no-location' }, { placed: false, reason: 'no-location' }, { placed: false, reason: 'no-location' },
+    ]);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
   });
 });

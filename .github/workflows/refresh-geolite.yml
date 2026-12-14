@@ -1,0 +1,30 @@
+# Weekly GeoLite2 refresh (ADR-0005): redeploying voyager-api rebuilds its image, and the Docker
+# build downloads the latest GeoLite2 City and ASN. The licence requires an outdated copy to be
+# replaced within 30 days of a new release; MaxMind releases twice a week.
+name: Refresh GeoLite2
+
+on:
+  schedule:
+    # Wednesdays 06:00 UTC, after MaxMind's Tuesday release.
+    - cron: "0 6 * * 3"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  redeploy:
+    name: Trigger the voyager-api deploy hook
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: POST the Render deploy hook
+        env:
+          # Render dashboard > voyager-api > Settings > Deploy Hook. A secret: anyone with it can deploy.
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "${RENDER_DEPLOY_HOOK_URL}" ]; then
+            echo "::error::The RENDER_DEPLOY_HOOK_URL secret is not set (docs/deployment.md), so GeoLite2 was not refreshed."
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 30 -X POST "${RENDER_DEPLOY_HOOK_URL}" -o /dev/null
+          echo "Deploy triggered: Render rebuilds voyager-api with the latest GeoLite2."
