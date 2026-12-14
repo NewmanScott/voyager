@@ -13,6 +13,8 @@ const config: Config = {
   trustProxyHops: 3,
   logLevel: 'silent',
   version: '0123abcd',
+  traceTimeoutMs: 60_000,
+  traceTtlMs: 600_000,
 };
 
 let app: FastifyInstance | undefined;

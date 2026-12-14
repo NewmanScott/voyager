@@ -33,3 +33,10 @@
 .server-status {
   color: #555;
 }
+
+.notice {
+  border-left: 4px solid #ca8a04;
+  background: #fefce8;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.9em;
+}

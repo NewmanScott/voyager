@@ -8,6 +8,8 @@ const validEnv = {
   TRUST_PROXY_HOPS: '3',
   LOG_LEVEL: 'info',
   RENDER_GIT_COMMIT: 'abc1234',
+  TRACE_TIMEOUT_MS: '45000',
+  TRACE_TTL_SECONDS: '300',
 };
 
 describe('loadConfig', () => {
@@ -19,6 +21,8 @@ describe('loadConfig', () => {
       trustProxyHops: 3,
       logLevel: 'info',
       version: 'abc1234',
+      traceTimeoutMs: 45000,
+      traceTtlMs: 300_000,
     });
   });
 
@@ -30,6 +34,8 @@ describe('loadConfig', () => {
       trustProxyHops: 3,
       logLevel: 'info',
       version: 'dev',
+      traceTimeoutMs: 60_000,
+      traceTtlMs: 600_000,
     });
   });
 
@@ -55,5 +61,10 @@ describe('loadConfig', () => {
   it('rejects a non-numeric PORT and an unknown LOG_LEVEL', () => {
     expect(() => loadConfig({ ...validEnv, PORT: 'eighty' })).toThrow(/PORT/);
     expect(() => loadConfig({ ...validEnv, LOG_LEVEL: 'loud' })).toThrow(/LOG_LEVEL/);
+  });
+
+  it('rejects a Trace timeout or time-to-live that is not a positive whole number', () => {
+    expect(() => loadConfig({ ...validEnv, TRACE_TIMEOUT_MS: '0' })).toThrow(/TRACE_TIMEOUT_MS/);
+    expect(() => loadConfig({ ...validEnv, TRACE_TTL_SECONDS: 'ten' })).toThrow(/TRACE_TTL_SECONDS/);
   });
 });

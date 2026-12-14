@@ -2,11 +2,13 @@ import { z } from 'zod';
 
 /**
  * Problem codes reported as HTTP errors (api.md §5).
- * Later milestones add the Trace-specific codes. The generic codes cover what the
+ * Later milestones add the remaining URL-rule and rate-limit codes. The generic codes cover what the
  * framework rejects before any route runs: malformed requests, unknown routes,
  * oversized bodies, unsupported content types, and any other client error.
  */
 export const ProblemCode = z.enum([
+  'INVALID_URL',
+  'TRACE_NOT_FOUND',
   'BAD_REQUEST',
   'NOT_FOUND',
   'PAYLOAD_TOO_LARGE',

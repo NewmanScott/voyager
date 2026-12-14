@@ -1,0 +1,68 @@
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import type { DnsResult } from '@voyager/contracts';
+
+/** Every resolved record with its TTL, labelled with who resolved it, the traced IP marked (FR-10). */
+@Component({
+  selector: 'app-dns-panel',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <section aria-labelledby="dns-heading">
+      <h2 id="dns-heading">DNS</h2>
+      <p class="resolver">Resolved by {{ dns().resolver }}</p>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Type</th>
+            <th scope="col">Value</th>
+            <th scope="col">TTL</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (record of dns().records; track $index) {
+            <tr [class.traced]="record.type === 'A' && record.value === destinationIp()">
+              <td>{{ record.type }}</td>
+              <td>
+                <code>{{ record.value }}</code>
+                @if (record.type === 'A' && record.value === destinationIp()) {
+                  <span class="badge">Traced</span>
+                }
+              </td>
+              <td>{{ record.ttl === null ? '—' : record.ttl + ' s' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  `,
+  styles: `
+    table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+    th,
+    td {
+      text-align: left;
+      padding: 0.25rem 0.5rem;
+      border-bottom: 1px solid #ddd;
+    }
+    .traced {
+      background: #eef6ff;
+    }
+    .badge {
+      margin-left: 0.5rem;
+      padding: 0 0.4rem;
+      border-radius: 0.25rem;
+      background: #1d4ed8;
+      color: #fff;
+      font-size: 0.8em;
+    }
+    .resolver {
+      color: #555;
+    }
+  `,
+})
+export class DnsPanel {
+  readonly dns = input.required<DnsResult>();
+  /** The traced IP, once known. */
+  readonly destinationIp = input<string | null>(null);
+}

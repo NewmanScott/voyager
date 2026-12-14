@@ -2,6 +2,8 @@ import type { FastifyError, FastifyInstance, FastifyReply } from 'fastify';
 import { PROBLEM_CONTENT_TYPE, type Problem, type ProblemCode } from '@voyager/contracts';
 
 const TITLES: Record<ProblemCode, string> = {
+  INVALID_URL: 'Invalid URL',
+  TRACE_NOT_FOUND: 'Trace not found',
   BAD_REQUEST: 'Bad request',
   NOT_FOUND: 'Not found',
   PAYLOAD_TOO_LARGE: 'Payload too large',
@@ -18,7 +20,7 @@ const CLIENT_ERRORS: Partial<Record<number, { code: ProblemCode; detail: string 
   415: { code: 'UNSUPPORTED_MEDIA_TYPE', detail: 'The request content type is not supported.' },
 };
 
-function problem(code: ProblemCode, status: number, detail?: string): Problem {
+export function problem(code: ProblemCode, status: number, detail?: string): Problem {
   return {
     type: `https://voyager/errors/${code.toLowerCase().replaceAll('_', '-')}`,
     title: TITLES[code],
@@ -28,7 +30,7 @@ function problem(code: ProblemCode, status: number, detail?: string): Problem {
   };
 }
 
-function send(reply: FastifyReply, body: Problem): FastifyReply {
+export function sendProblem(reply: FastifyReply, body: Problem): FastifyReply {
   return reply.code(body.status).type(PROBLEM_CONTENT_TYPE).send(body);
 }
 
@@ -39,7 +41,7 @@ function send(reply: FastifyReply, body: Problem): FastifyReply {
  */
 export function registerProblemHandlers(app: FastifyInstance): void {
   app.setNotFoundHandler((request, reply) =>
-    send(reply, problem('NOT_FOUND', 404, `No route for ${request.method} ${request.url}.`)),
+    sendProblem(reply, problem('NOT_FOUND', 404, `No route for ${request.method} ${request.url}.`)),
   );
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
@@ -47,7 +49,7 @@ export function registerProblemHandlers(app: FastifyInstance): void {
     if (status >= 400 && status < 500) {
       request.log.info({ err: error }, 'client error');
       const known = CLIENT_ERRORS[status];
-      return send(
+      return sendProblem(
         reply,
         known
           ? problem(known.code, status, known.detail)
@@ -55,6 +57,6 @@ export function registerProblemHandlers(app: FastifyInstance): void {
       );
     }
     request.log.error({ err: error }, 'unhandled error');
-    return send(reply, { ...problem('INTERNAL', 500), requestId: request.id });
+    return sendProblem(reply, { ...problem('INTERNAL', 500), requestId: request.id });
   });
 }
