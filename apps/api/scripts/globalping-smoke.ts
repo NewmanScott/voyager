@@ -15,7 +15,11 @@ import { GLOBALPING_EXCHANGES_DIR } from '@voyager/contracts/recordings';
 import { CountryCode, type RawHop } from '@voyager/contracts';
 import { loadConfig } from '../src/config/config.js';
 import { classify } from '../src/ip-policy/ip-policy.js';
-import { type GlobalpingExchange, GlobalpingExchanges } from '../src/trace-sources/fake-globalping-fetch.js';
+import {
+  type GlobalpingExchange,
+  GlobalpingExchanges,
+  recordedRequest,
+} from '../src/trace-sources/fake-globalping-fetch.js';
 import { GlobalpingTraceSource } from '../src/trace-sources/globalping-trace-source.js';
 import { toHop } from '../src/trace-sources/trace-source.js';
 
@@ -51,17 +55,9 @@ const { apiUrl, token, defaultProbeLocation } = config.globalping;
 const exchanges: GlobalpingExchange[] = [];
 const recordingFetch: typeof fetch = async (input, init = {}) => {
   const response = await fetch(input, init);
-  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-  const headers = new Headers(init.headers);
-  const method = init.method === 'POST' ? 'POST' : 'GET';
   const text = await response.clone().text();
   exchanges.push({
-    request: {
-      method,
-      path: url.slice(apiUrl.length),
-      ...(typeof init.body === 'string' ? { body: JSON.parse(init.body) as unknown } : {}),
-      ...(method === 'GET' ? { ifNoneMatch: headers.get('if-none-match') } : {}),
-    },
+    request: recordedRequest(apiUrl, input, init),
     response: {
       status: response.status,
       etag: response.headers.get('etag'),

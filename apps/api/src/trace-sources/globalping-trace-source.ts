@@ -11,7 +11,7 @@ import {
 } from './trace-source.js';
 
 /** Globalping asks clients to wait 500 ms after each response before polling again. */
-export const POLL_INTERVAL_MS = 500;
+const POLL_INTERVAL_MS = 500;
 
 export interface GlobalpingTraceSourceOptions {
   /** `GLOBALPING_API_URL`, e.g. https://api.globalping.io/v1 */
@@ -238,7 +238,7 @@ export class GlobalpingTraceSource implements TraceSource {
       body: JSON.stringify({ type: 'mtr', target: request.destinationIp, locations: [location], limit: 1 }),
     });
     if (response.status === 422) {
-      const error = ErrorBody.safeParse(await response.json().catch(() => null));
+      const error = await readBody(response, ErrorBody);
       if (error.data?.error.type === 'no_probes_found') return null;
       throw new TraceSourceUnavailable(`Globalping refused the measurement (422 ${error.data?.error.type ?? 'no details'}).`);
     }
@@ -284,14 +284,20 @@ export class GlobalpingTraceSource implements TraceSource {
 
 /** Why Globalping refused a request: 429 is the rate limit or quota; anything else is an error. */
 async function unavailable(response: Response, doing: string): Promise<TraceSourceUnavailable> {
-  const error = ErrorBody.safeParse(await response.json().catch(() => null));
+  const error = await readBody(response, ErrorBody);
   const what = response.status === 429 ? 'Globalping rate limit or quota reached' : 'Globalping error';
   return new TraceSourceUnavailable(`${what} while ${doing} (${response.status} ${error.data?.error.type ?? 'no details'}).`);
 }
 
+/** A Globalping response body checked against `schema`. */
+async function readBody<T>(response: Response, schema: z.ZodType<T>): Promise<z.ZodSafeParseResult<T>> {
+  // A body that is empty or not JSON is read as `null`, which fails the check like any wrong shape.
+  return schema.safeParse(await response.json().catch(() => null));
+}
+
 /** A Globalping response body, or an unavailable run if it isn't the expected shape. */
 async function parse<T>(response: Response, schema: z.ZodType<T>, what: string): Promise<T> {
-  const result = schema.safeParse(await response.json().catch(() => null));
+  const result = await readBody(response, schema);
   if (!result.success) throw new TraceSourceUnavailable(`Globalping sent an unexpected ${what}.`, { cause: result.error });
   return result.data;
 }

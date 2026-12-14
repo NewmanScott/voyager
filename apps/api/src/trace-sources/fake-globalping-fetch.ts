@@ -25,6 +25,21 @@ export async function loadGlobalpingExchanges(name: string): Promise<GlobalpingE
   return GlobalpingExchanges.parse(JSON.parse(text));
 }
 
+/**
+ * A request to the Globalping API at `apiUrl` in the shape it is recorded in: its method, path,
+ * body and `If-None-Match`, never its other headers (so never the token).
+ */
+export function recordedRequest(apiUrl: string, input: string | URL | Request, init: RequestInit): GlobalpingExchange['request'] {
+  const url = input instanceof Request ? input.url : input instanceof URL ? input.href : input;
+  const method = init.method === 'POST' ? 'POST' : 'GET';
+  return {
+    method,
+    path: url.slice(apiUrl.length),
+    ...(typeof init.body === 'string' ? { body: JSON.parse(init.body) as unknown } : {}),
+    ...(method === 'GET' ? { ifNoneMatch: new Headers(init.headers).get('if-none-match') } : {}),
+  };
+}
+
 export const FAKE_GLOBALPING_API_URL = 'https://globalping.test/v1';
 
 /** A request the fake received, in the shape it was recorded in. */
@@ -39,15 +54,9 @@ export function fakeGlobalpingFetch(exchanges: readonly GlobalpingExchange[]) {
   const requests: ReceivedRequest[] = [];
   const fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
     init.signal?.throwIfAborted();
-    const url = new URL(input instanceof Request ? input.url : input);
-    const headers = new Headers(init.headers);
-    const method = init.method === 'POST' ? 'POST' : 'GET';
     requests.push({
-      method,
-      path: url.href.slice(FAKE_GLOBALPING_API_URL.length),
-      ...(typeof init.body === 'string' ? { body: JSON.parse(init.body) as unknown } : {}),
-      ...(method === 'GET' ? { ifNoneMatch: headers.get('if-none-match') } : {}),
-      authorization: headers.get('authorization'),
+      ...recordedRequest(FAKE_GLOBALPING_API_URL, input, init),
+      authorization: new Headers(init.headers).get('authorization'),
     });
     const exchange = exchanges[Math.min(requests.length, exchanges.length) - 1];
     if (!exchange) throw new TypeError('fetch failed');
