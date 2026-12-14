@@ -386,24 +386,10 @@ describe('GlobeViewComponent (ADR-0001)', () => {
   });
 
   describe('reveal (#43)', () => {
-    /** jsdom has neither scrollIntoView nor matchMedia: give them for these tests only. */
-    function stubBrowser({ reducedMotion }: { reducedMotion: boolean }) {
-      const scrolled = vi.fn<(options?: ScrollIntoViewOptions) => void>();
-      Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scrolled, configurable: true });
-      const matchMedia = vi.fn((query: string) => ({
-        matches: reducedMotion && query === '(prefers-reduced-motion: reduce)',
-      }));
-      Object.defineProperty(window, 'matchMedia', { value: matchMedia, configurable: true });
-      return scrolled;
-    }
-
-    afterEach(() => {
-      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-      Reflect.deleteProperty(window, 'matchMedia');
-    });
+    /** Spies on the test setup's stub: jsdom has no scrollIntoView. */
+    const scrolled = () => vi.spyOn(Element.prototype, 'scrollIntoView');
 
     it('scrolls the globe into view smoothly, by as little as it takes, leaving focus where it is', async () => {
-      const scrolled = stubBrowser({ reducedMotion: false });
       const { fixture } = await renderGlobe();
       const outside = document.createElement('button');
       document.body.appendChild(outside);
@@ -411,19 +397,20 @@ describe('GlobeViewComponent (ADR-0001)', () => {
 
       fixture.componentInstance.reveal();
 
-      expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'smooth' });
-      expect(scrolled.mock.contexts[0]).toBe(fixture.nativeElement);
+      expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'smooth' });
+      expect(scrolled().mock.contexts[0]).toBe(fixture.nativeElement);
       expect(document.activeElement).toBe(outside);
       outside.remove();
     });
 
     it('scrolls at once when the Viewer prefers reduced motion', async () => {
-      const scrolled = stubBrowser({ reducedMotion: true });
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+      vi.spyOn(window, 'matchMedia').mockReturnValue(Object.assign(reduced, { matches: true }));
       const { fixture } = await renderGlobe();
 
       fixture.componentInstance.reveal();
 
-      expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'auto' });
+      expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'auto' });
     });
   });
 
