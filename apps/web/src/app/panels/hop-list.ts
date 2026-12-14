@@ -73,7 +73,7 @@ import { selectionDetails, toHopRow } from './route-text';
             @if (selectedHop() === row.index && inlineDetails(); as details) {
               <tr class="popup-row">
                 <td colspan="7">
-                  <app-hop-popup [details]="details" (closed)="selectedHopChange.emit(null)" />
+                  <app-hop-popup [details]="details" [reveal]="true" (closed)="selectedHopChange.emit(null)" />
                 </td>
               </tr>
             }

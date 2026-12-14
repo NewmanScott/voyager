@@ -73,7 +73,7 @@ test('a Hop can be inspected from the hop list by keyboard, with why it is not o
   // A Hop with no marker has its popup under its row, where the Viewer is, never on the globe.
   const popup = page.getByRole('region', { name: 'Hops' }).getByRole('dialog', { name: 'Hop 6' });
   await expect(popup).toBeVisible();
-  await expect(popup).toBeInViewport();
+  await expect(popup).toBeInViewport({ ratio: 1 });
   await expect(popup).toContainText('Destination (Hop 6)');
   await expect(popup).toContainText('Not placed: no location');
 

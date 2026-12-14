@@ -125,6 +125,27 @@ describe('HopList without WebGL (FR-27)', () => {
     expect(dialog.closest('tr')?.previousElementSibling).toBe(rowOf('Hop 3'));
   });
 
+  it('scrolls the popup into view as it opens, leaving focus on the Hop button (NFR-4)', async () => {
+    // jsdom has no scrollIntoView: give elements one for this test only.
+    const scrolled = vi.fn<(options?: ScrollIntoViewOptions) => void>();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scrolled, configurable: true });
+    try {
+      const { rerender, detectChanges } = await renderList({ inlinePopup: true });
+      const button = screen.getByRole('button', { name: 'Hop 3' });
+      button.focus();
+
+      await rerender({ partialUpdate: true, inputs: { selectedHop: 3 } });
+      detectChanges();
+
+      expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+      const [target] = scrolled.mock.contexts;
+      expect(target instanceof Element && target.contains(screen.getByRole('dialog', { name: 'Hop 3' }))).toBe(true);
+      expect(document.activeElement).toBe(button);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
   it('closes the popup on Escape', async () => {
     const { selectedHopChange } = await renderList({ selectedHop: 3, inlinePopup: true });
 
