@@ -8,7 +8,7 @@ import {
   hangingDnsClient,
   type FakeZoneEntry,
 } from '../dns/fake-dns-client.js';
-import { buildApp, type BuildOptions } from './app.js';
+import { composeApp, type ComposeOptions } from '../compose.js';
 
 const config: Config = {
   nodeEnv: 'test',
@@ -51,8 +51,8 @@ afterEach(async () => {
   app = undefined;
 });
 
-async function start(options: BuildOptions = {}, overrides: Partial<Config> = {}) {
-  app = await buildApp({ ...config, ...overrides }, { dnsClient: () => fakeDnsClient(ZONE), ...options });
+async function start(options: ComposeOptions = {}, overrides: Partial<Config> = {}) {
+  app = await composeApp({ ...config, ...overrides }, { dnsClient: () => fakeDnsClient(ZONE), ...options });
   return app;
 }
 

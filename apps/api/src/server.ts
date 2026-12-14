@@ -1,5 +1,5 @@
 import { ConfigError, loadConfig } from './config/config.js';
-import { buildApp } from './http/app.js';
+import { composeApp } from './compose.js';
 
 async function main(): Promise<void> {
   let config;
@@ -14,7 +14,7 @@ async function main(): Promise<void> {
     throw error;
   }
 
-  const app = await buildApp(config);
+  const app = await composeApp(config);
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => {
       app.log.info({ signal }, 'shutting down');
@@ -36,7 +36,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  // Only reached before buildApp has returned an app (and its logger).
+  // Only reached before composeApp has returned an app (and its logger).
   console.error(error);
   process.exit(1);
 });

@@ -4,6 +4,9 @@ import type { FailureCode, Phase, Target, Trace, TraceEvent, Warning } from '@vo
 import type { Dns, DnsOutcome } from '../dns/dns.js';
 import type { EventListener, TraceStore } from '../store/store.js';
 
+/** An event in a Trace's log with its SSE `id`; `http/` formats these without importing `store/`. */
+export type { StoredEvent } from '../store/store.js';
+
 export interface TracesOptions {
   store: TraceStore;
   dns: Dns;

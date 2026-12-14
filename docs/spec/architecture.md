@@ -57,6 +57,8 @@ render.yaml            Render Blueprint for both services
 | `viewer/` | Viewer Location from the request IP | `enrichment` |
 | `config/` | Loads and checks environment variables with Zod at startup (fails fast) | — |
 
+The composition root (`apps/api/src/compose.ts`) is the only place allowed to import every module, to wire them.
+
 ### 3.2 The `TraceSource` interface
 
 ```ts
