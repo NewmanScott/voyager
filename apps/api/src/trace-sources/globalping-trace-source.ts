@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { CountryCode, HttpCheck, Origin, RawHop } from '@voyager/contracts';
 import {
   TraceSourceUnavailable,
-  type HttpCheckResult,
+  unansweredCheck,
   type OriginChoice,
   type SourceWarning,
   type TraceRun,
@@ -191,9 +191,7 @@ function toHttpCheck(result: HttpResult): HttpCheck {
     downloadMs: result.timings?.download ?? null,
   };
   const statusCode = result.statusCode ?? null;
-  if (result.status !== 'finished' || statusCode === null) {
-    return { outcome: 'failed', statusCode: null, redirectLocation: null, timings, protocol: null };
-  }
+  if (result.status !== 'finished' || statusCode === null) return unansweredCheck('failed', timings);
   const location = result.headers?.location;
   const redirectLocation = statusCode >= 300 && statusCode < 400 ? ([location].flat()[0] ?? null) : null;
   const protocol = STATUS_LINE.exec(result.rawOutput ?? '')?.[1] ?? null;
@@ -234,11 +232,12 @@ export class GlobalpingTraceSource implements TraceSource {
       // Handled by whoever awaits `origin`; a caller that only reads `hops` sees the same failure there.
     });
     // Created as soon as the `mtr` has its ID, so it runs on the same Probe alongside the Route.
-    const httpCheck = created.then(({ id }) => this.check(request, id));
+    const httpCheckWarnings: SourceWarning[] = [];
+    const httpCheck = created.then(({ id }) => this.runHttpCheck(request, id, httpCheckWarnings));
     httpCheck.catch(() => {
       // Handled by whoever awaits `httpCheck`; a failed `mtr` also fails `hops`.
     });
-    return { origin, hops: this.hops(finished, progress), httpCheck };
+    return { origin, hops: this.hops(finished, progress), httpCheck, httpCheckWarnings };
   }
 
   /**
@@ -264,11 +263,10 @@ export class GlobalpingTraceSource implements TraceSource {
 
   /**
    * Runs the HTTP Check as an `http` measurement on the `mtr` measurement's Probe and waits for it.
-   * If Globalping refuses the Host override, the Probe resolves the hostname itself instead, with
-   * `HOST_OVERRIDE_UNSUPPORTED`.
+   * If Globalping refuses the Host override, the Probe resolves the hostname itself instead, and
+   * `HOST_OVERRIDE_UNSUPPORTED` is added to `warnings` at once, so it holds whatever happens next.
    */
-  private async check(request: TraceSourceRequest, mtrId: string): Promise<HttpCheckResult> {
-    const warnings: SourceWarning[] = [];
+  private async runHttpCheck(request: TraceSourceRequest, mtrId: string, warnings: SourceWarning[]): Promise<HttpCheck> {
     let id = await this.postHttp(request, mtrId, { hostOverride: true });
     if (id === null) {
       id = await this.postHttp(request, mtrId, { hostOverride: false });
@@ -279,15 +277,15 @@ export class GlobalpingTraceSource implements TraceSource {
       });
     }
     const result = await this.poll(id, HttpMeasurement, request.httpCheckSignal, () => {});
-    return { check: toHttpCheck(result), warnings };
+    return toHttpCheck(result);
   }
 
-  /** Polls a measurement until it finishes, calling `onPoll` with its one result after each poll. */
+  /** Polls a measurement until it finishes, calling `onPoll` with its one Probe's result after each poll. */
   private async poll<R>(
     id: string,
     schema: z.ZodType<Measurement<R>>,
     signal: AbortSignal,
-    onPoll: (first: { probe: Probe; result: R }) => void,
+    onPoll: (probeResult: { probe: Probe; result: R }) => void,
   ): Promise<R> {
     let etag: string | null = null;
     let measurement: Measurement<R> | null = null;
@@ -302,10 +300,10 @@ export class GlobalpingTraceSource implements TraceSource {
         measurement = await parse(response, schema, 'measurement');
         etag = response.headers.get('etag');
       }
-      const first = measurement.results[0];
-      if (!first) throw new TraceSourceUnavailable('The Globalping measurement has no Probe.');
-      onPoll(first);
-      if (measurement.status === 'finished') return first.result;
+      const probeResult = measurement.results[0];
+      if (!probeResult) throw new TraceSourceUnavailable('The Globalping measurement has no Probe.');
+      onPoll(probeResult);
+      if (measurement.status === 'finished') return probeResult.result;
       await this.wait(POLL_INTERVAL_MS, signal);
     }
   }

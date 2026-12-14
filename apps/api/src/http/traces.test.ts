@@ -1,4 +1,6 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { CreateTraceResponse, Trace, TraceEvent } from '@voyager/contracts';
 import type { Config } from '../config/config.js';
@@ -708,15 +710,42 @@ describe("the Viewer's country, for choosing the Probe", () => {
   });
 });
 
-/** The Globalping Trace Source replaying `exchanges`, with no pause between polls. */
-function recordedGlobalping(exchanges: readonly GlobalpingExchange[]) {
+/** The Globalping Trace Source replaying `exchanges`, with no pause between polls unless `wait` says otherwise. */
+function recordedGlobalping(exchanges: readonly GlobalpingExchange[], wait: (ms: number, signal: AbortSignal) => Promise<void> = async () => {}) {
   return new GlobalpingTraceSource({
     apiUrl: FAKE_GLOBALPING_API_URL,
     token: null,
     defaultProbeLocation: 'Virginia+US',
     fetch: fakeGlobalpingFetch(exchanges).fetch,
-    wait: async () => {},
+    wait,
   });
+}
+
+const CreatedId = z.object({ id: z.string() });
+
+/**
+ * The recorded `http-check` run, but with Globalping refusing the Host override first, so the HTTP
+ * Check falls back to letting the Probe resolve the hostname. `httpPolls` replace the recorded
+ * polls of the fallback `http` measurement, given those polls.
+ */
+async function hostOverrideRefused(
+  httpPolls?: (recorded: GlobalpingExchange[]) => GlobalpingExchange[],
+): Promise<GlobalpingExchange[]> {
+  const recorded = await loadGlobalpingExchanges('http-check');
+  const rejected = await loadGlobalpingExchanges('host-override-rejected');
+  const refused = rejected.exchanges.find((exchange) => exchange.response.status === 400);
+  const httpPost = recorded.exchanges.find(
+    (exchange) => exchange.request.method === 'POST' && z.object({ type: z.literal('http') }).safeParse(exchange.request.body).success,
+  );
+  if (!refused || !httpPost) throw new Error('short recording');
+  const id = CreatedId.parse(httpPost.response.body).id;
+  const isHttpPoll = (exchange: GlobalpingExchange) => exchange.request.path === `/measurements/${id}`;
+  const exchanges = recorded.exchanges.flatMap((exchange) => {
+    if (exchange === httpPost) return [refused, httpPost];
+    if (httpPolls && isHttpPoll(exchange)) return [];
+    return [exchange];
+  });
+  return httpPolls ? [...exchanges, ...httpPolls(recorded.exchanges.filter(isHttpPoll))] : exchanges;
 }
 
 describe('a Route and HTTP Check measured by Globalping (recorded)', () => {
@@ -747,13 +776,7 @@ describe('a Route and HTTP Check measured by Globalping (recorded)', () => {
   });
 
   it('raises HOST_OVERRIDE_UNSUPPORTED when the Probe had to resolve the hostname itself', async () => {
-    const recorded = await loadGlobalpingExchanges('http-check');
-    const rejected = await loadGlobalpingExchanges('host-override-rejected');
-    const refused = rejected.exchanges.find((exchange) => exchange.response.status === 400);
-    const at = recorded.exchanges.findIndex((exchange) => exchange.request.method === 'POST' && exchange.response.status === 202) + 1;
-    if (!refused || at === 0) throw new Error('short recording');
-    const exchanges = [...recorded.exchanges.slice(0, at), refused, ...recorded.exchanges.slice(at)];
-    const api = await start({ traceSource: recordedGlobalping(exchanges) });
+    const api = await start({ traceSource: recordedGlobalping(await hostOverrideRefused()) });
     const { body } = await postTrace(api, 'https://one.one.one.one/help/?lang=en');
     await readEvents(api, body.links.events);
 
@@ -761,6 +784,35 @@ describe('a Route and HTTP Check measured by Globalping (recorded)', () => {
     expect(snapshot.phase).toBe('ready');
     expect(snapshot.httpCheck).toMatchObject({ outcome: 'ok', statusCode: 200 });
     expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'HOST_OVERRIDE_UNSUPPORTED']);
+  });
+
+  it('keeps HOST_OVERRIDE_UNSUPPORTED when the HTTP Check then fails', async () => {
+    const broken = ([poll]: GlobalpingExchange[]): GlobalpingExchange[] =>
+      poll ? [{ ...poll, response: { status: 500, etag: null } }] : [];
+    const api = await start({ traceSource: recordedGlobalping(await hostOverrideRefused(broken)) });
+    const { body } = await postTrace(api, 'https://one.one.one.one/help/?lang=en');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', httpCheck: { outcome: 'failed' } });
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'HOST_OVERRIDE_UNSUPPORTED', 'HTTP_CHECK_FAILED']);
+  });
+
+  it('keeps HOST_OVERRIDE_UNSUPPORTED when the HTTP Check then times out', async () => {
+    // The recorded result, but the measurement never finishes.
+    const stillRunning = ([poll]: GlobalpingExchange[]): GlobalpingExchange[] =>
+      poll ? [{ ...poll, response: { ...poll.response, body: { ...z.looseObject({}).parse(poll.response.body), status: 'in-progress' } } }] : [];
+    const exchanges = await hostOverrideRefused(stillRunning);
+    const api = await start(
+      { traceSource: recordedGlobalping(exchanges, (_ms, signal) => delay(1, undefined, { signal })) },
+      { httpCheckTimeoutMs: 50 },
+    );
+    const { body } = await postTrace(api, 'https://one.one.one.one/help/?lang=en');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', httpCheck: { outcome: 'timeout' } });
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK', 'HOST_OVERRIDE_UNSUPPORTED', 'HTTP_CHECK_FAILED']);
   });
 
   it('is ready with HTTP_CHECK_FAILED when Globalping could not run the HTTP Check', async () => {

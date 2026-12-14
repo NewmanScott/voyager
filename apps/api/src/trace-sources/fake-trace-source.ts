@@ -1,10 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { TraceRecording, type RawHop } from '@voyager/contracts';
+import { TraceRecording, type HttpCheck, type RawHop } from '@voyager/contracts';
 import { RECORDINGS_DIR } from '@voyager/contracts/recordings';
 import {
   TraceSourceUnavailable,
-  type HttpCheckResult,
   type TraceRun,
   type TraceSource,
   type TraceSourceRequest,
@@ -52,13 +51,14 @@ export class FakeTraceSource implements TraceSource {
       origin: Promise.resolve({ origin: recording.origin, warnings: [] }),
       hops: this.play(hops, request.signal),
       httpCheck: this.check(request.httpCheckSignal),
+      httpCheckWarnings: [],
     };
   }
 
-  private async check(signal: AbortSignal): Promise<HttpCheckResult> {
+  private async check(signal: AbortSignal): Promise<HttpCheck> {
     if (this.options.stallHttpCheck) await delay(FOREVER_MS, undefined, { signal });
     if (this.options.failHttpCheck) throw new TraceSourceUnavailable('The recording was told to fail the HTTP Check.');
-    return { check: this.options.recording.httpCheck, warnings: [] };
+    return this.options.recording.httpCheck;
   }
 
   private async *play(hops: RawHop[], signal: AbortSignal): AsyncGenerator<RawHop> {

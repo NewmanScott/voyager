@@ -436,7 +436,7 @@ describe('GlobalpingTraceSource: the HTTP Check (#20)', () => {
     const controller = new AbortController();
     const run = start(traceSource, { path: '/help/?lang=en', signal: controller.signal, httpCheckSignal: new AbortController().signal });
 
-    await expect(run.httpCheck).resolves.toMatchObject({ check: { outcome: 'ok' } });
+    await expect(run.httpCheck).resolves.toMatchObject({ outcome: 'ok' });
     expect(requests.filter((request) => request.method === 'GET')).toHaveLength(1);
     controller.abort(new Error('done'));
     await expect(collect(run.hops)).rejects.toThrow(/aborted/);
@@ -446,15 +446,13 @@ describe('GlobalpingTraceSource: the HTTP Check (#20)', () => {
     const run = start(source(HTTP_CHECK.exchanges).traceSource, { path: '/help/?lang=en' });
 
     await expect(run.httpCheck).resolves.toEqual({
-      check: {
-        outcome: 'ok',
-        statusCode: 200,
-        redirectLocation: null,
-        timings: { totalMs: 92, dnsMs: null, tcpMs: 1, tlsMs: 7, firstByteMs: 84, downloadMs: 0 },
-        protocol: 'HTTP/1.1',
-      },
-      warnings: [],
+      outcome: 'ok',
+      statusCode: 200,
+      redirectLocation: null,
+      timings: { totalMs: 92, dnsMs: null, tcpMs: 1, tlsMs: 7, firstByteMs: 84, downloadMs: 0 },
+      protocol: 'HTTP/1.1',
     });
+    expect(run.httpCheckWarnings).toEqual([]);
   });
 
   it('shows a redirect without following it, over plain HTTP', async () => {
@@ -462,15 +460,13 @@ describe('GlobalpingTraceSource: the HTTP Check (#20)', () => {
     const run = start(traceSource, { destination: '140.82.112.3', hostname: 'github.com', scheme: 'http' });
 
     await expect(run.httpCheck).resolves.toEqual({
-      check: {
-        outcome: 'ok',
-        statusCode: 301,
-        redirectLocation: 'https://github.com/',
-        timings: { totalMs: 3, dnsMs: null, tcpMs: 1, tlsMs: null, firstByteMs: 2, downloadMs: 0 },
-        protocol: 'HTTP/1.1',
-      },
-      warnings: [],
+      outcome: 'ok',
+      statusCode: 301,
+      redirectLocation: 'https://github.com/',
+      timings: { totalMs: 3, dnsMs: null, tcpMs: 1, tlsMs: null, firstByteMs: 2, downloadMs: 0 },
+      protocol: 'HTTP/1.1',
     });
+    expect(run.httpCheckWarnings).toEqual([]);
     expect(httpRequests.filter((request) => request.method === 'POST').map((request) => request.body)).toEqual([
       expect.objectContaining({ target: '140.82.112.3', measurementOptions: { protocol: 'HTTP', request: { method: 'HEAD', path: '/', host: 'github.com' } } }),
     ]);
@@ -495,7 +491,7 @@ describe('GlobalpingTraceSource: the HTTP Check (#20)', () => {
     const { traceSource, httpRequests } = source(exchanges);
     const run = start(traceSource, { path: '/help/?lang=en' });
 
-    await expect(run.httpCheck).resolves.toMatchObject({ check: { outcome: 'ok', statusCode: 200 } });
+    await expect(run.httpCheck).resolves.toMatchObject({ outcome: 'ok', statusCode: 200 });
     expect(httpRequests.filter((request) => request.method === 'GET').map((request) => request.ifNoneMatch)).toEqual([
       null,
       finished.response.etag,
@@ -522,15 +518,13 @@ describe('GlobalpingTraceSource: the HTTP Check (#20)', () => {
     const run = start(source(exchanges).traceSource, { path: '/help/?lang=en' });
 
     await expect(run.httpCheck).resolves.toEqual({
-      check: {
-        outcome: 'failed',
-        statusCode: null,
-        redirectLocation: null,
-        timings: { totalMs: 15000, dnsMs: null, tcpMs: null, tlsMs: null, firstByteMs: null, downloadMs: null },
-        protocol: null,
-      },
-      warnings: [],
+      outcome: 'failed',
+      statusCode: null,
+      redirectLocation: null,
+      timings: { totalMs: 15000, dnsMs: null, tcpMs: null, tlsMs: null, firstByteMs: null, downloadMs: null },
+      protocol: null,
     });
+    expect(run.httpCheckWarnings).toEqual([]);
   });
 
   it('lets the Probe resolve the hostname, with HOST_OVERRIDE_UNSUPPORTED, when Globalping refuses the Host override', async () => {
@@ -540,7 +534,7 @@ describe('GlobalpingTraceSource: the HTTP Check (#20)', () => {
     const { traceSource, httpRequests } = source(exchanges);
     const run = start(traceSource, { path: '/help/?lang=en' });
 
-    const result = await run.httpCheck;
+    const check = await run.httpCheck;
     const posted = httpRequests.filter((request) => request.method === 'POST').map((request) => request.body);
     expect(posted[0]).toMatchObject({ target: '1.1.1.1', measurementOptions: { request: { host: 'one.one.one.one' } } });
     expect(posted[1]).toMatchObject({
@@ -548,8 +542,8 @@ describe('GlobalpingTraceSource: the HTTP Check (#20)', () => {
       measurementOptions: { protocol: 'HTTPS', request: { method: 'HEAD', path: '/help/', query: 'lang=en' } },
     });
     expect(JSON.stringify(posted[1])).not.toContain('"host"');
-    expect(result?.check).toMatchObject({ outcome: 'ok', statusCode: 200 });
-    expect(result?.warnings).toEqual([
+    expect(check).toMatchObject({ outcome: 'ok', statusCode: 200 });
+    expect(run.httpCheckWarnings).toEqual([
       {
         code: 'HOST_OVERRIDE_UNSUPPORTED',
         message:
