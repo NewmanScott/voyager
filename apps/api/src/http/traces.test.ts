@@ -232,6 +232,46 @@ describe('a Trace that fails', () => {
   });
 });
 
+describe('an unexpected error while running a Trace', () => {
+  /** Captures the API's log lines as parsed JSON. */
+  function logCapture() {
+    const entries: Record<string, unknown>[] = [];
+    return { entries, logStream: { write: (line: string) => void entries.push(JSON.parse(line) as Record<string, unknown>) } };
+  }
+
+  it('fails the Trace with INTERNAL, exposes no details, and logs the error with the trace ID', async () => {
+    const { entries, logStream } = logCapture();
+    const brokenClient = () => ({
+      ...fakeDnsClient(ZONE),
+      resolve4: () => Promise.reject(new TypeError('secret internal state is undefined')),
+    });
+    const api = await start({ dnsClient: brokenClient, logStream }, { logLevel: 'error' });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.at(-1)?.event).toMatchObject({ event: 'failed', data: { code: 'INTERNAL' } });
+    expect(JSON.stringify(messages)).not.toContain('secret internal state');
+    const logged = entries.find((entry) => entry['traceId'] === body.traceId && entry['level'] === 50);
+    expect(JSON.stringify(logged)).toContain('secret internal state');
+  });
+
+  it('logs a crash of the run itself instead of leaving an unhandled rejection', async () => {
+    const { entries, logStream } = logCapture();
+    let calls = 0;
+    const clockThatBreaks = () => {
+      calls += 1;
+      if (calls > 1) throw new Error('clock broke');
+      return new Date('2026-12-13T10:00:00.000Z');
+    };
+    const api = await start({ now: clockThatBreaks, logStream }, { logLevel: 'error' });
+    const { body } = await postTrace(api, 'https://servfail.example/');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const logged = entries.find((entry) => entry['traceId'] === body.traceId && entry['msg'] === 'Trace run crashed');
+    expect(JSON.stringify(logged)).toContain('clock broke');
+  });
+});
+
 describe('expiry', () => {
   it('keeps a finished Trace for 10 minutes, then answers 404 TRACE_NOT_FOUND', async () => {
     const clock = manualClock();

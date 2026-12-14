@@ -43,6 +43,8 @@ function failureMessage(code: FailureCode, trace: Trace, traceTimeoutMs: number)
       return `The Trace of ${hostname} took longer than ${traceTimeoutMs / 1000} s.`;
     case 'TRACE_SOURCE_UNAVAILABLE':
       return `No Trace Source could measure ${hostname}.`;
+    case 'INTERNAL':
+      return 'Unexpected error; no details exposed.';
   }
 }
 
@@ -90,10 +92,15 @@ export class Traces {
     const timer = setTimeout(() => {
       controller.abort(new TraceTimeout());
     }, traceTimeoutMs);
-    const done = this.run(trace, controller.signal).finally(() => {
-      clearTimeout(timer);
-      this.running.delete(trace.id);
-    });
+    const done = this.run(trace, controller.signal)
+      .catch((error: unknown) => {
+        // Handled here, at creation, so a crash never becomes an unhandled rejection.
+        this.options.log.error({ err: error, traceId: trace.id }, 'Trace run crashed');
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        this.running.delete(trace.id);
+      });
     this.running.set(trace.id, { controller, done });
     return trace;
   }
@@ -153,10 +160,9 @@ export class Traces {
       } else if (signal.reason instanceof Shutdown) {
         log.info('Trace stopped by shutdown');
       } else {
-        // A bug, not a resolver answer (dns turns those into codes). The only work in this
-        // Phase is the DNS lookup, so the Viewer sees DNS_FAILURE; the error itself is logged.
+        // A bug, not a resolver answer (dns turns those into codes): logged, never exposed.
         log.error({ err: error }, 'Trace crashed');
-        this.fail(trace, 'DNS_FAILURE', record, log);
+        this.fail(trace, 'INTERNAL', record, log);
       }
     } finally {
       // A Trace stopped by shutdown never finished: forget it now.

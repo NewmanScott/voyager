@@ -16,6 +16,7 @@ export const FailureCode = z.enum([
   'BLOCKED_DESTINATION',
   'TRACE_SOURCE_UNAVAILABLE',
   'TRACE_TIMEOUT',
+  'INTERNAL',
 ]);
 export type FailureCode = z.infer<typeof FailureCode>;
 

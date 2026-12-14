@@ -187,6 +187,7 @@ describe('A failed Trace (FR-8)', () => {
     ['DNS_FAILURE', /DNS lookup failed/i, 'Try again'],
     ['NO_IPV4', /only IPv6/i, 'Try another URL'],
     ['BLOCKED_DESTINATION', /private or reserved/i, 'Try another URL'],
+    ['INTERNAL', /went wrong on the measurement server/i, 'Try again'],
   ])('explains %s and offers an action', async (code, explanation, action) => {
     const view = await renderApp();
     const stream = await submit(view);

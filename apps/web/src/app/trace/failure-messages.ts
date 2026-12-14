@@ -35,6 +35,10 @@ export const FAILURE_EXPLANATIONS: Record<FailureCode, FailureExplanation> = {
     message: 'The Trace took too long and was stopped before any Hop answered.',
     action: 'retry',
   },
+  INTERNAL: {
+    message: 'Something went wrong on the measurement server. This is often temporary.',
+    action: 'retry',
+  },
 };
 
 export const INVALID_RESPONSE: FailureExplanation = {

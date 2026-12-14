@@ -126,6 +126,13 @@ describe('dns: resolving a Target hostname and picking the Destination', () => {
     expect(client.cancelled).toBe(true);
   });
 
+  it('rethrows an error that did not come from the resolver', async () => {
+    const bug = new TypeError('not a resolver error');
+    const dns = dnsWith({ ...fakeDnsClient({}), resolve4: () => Promise.reject(bug) });
+
+    await expect(dns.resolve('example.com', signal())).rejects.toBe(bug);
+  });
+
   it('stops and rethrows the abort reason when the Trace is aborted', async () => {
     const client = hangingDnsClient();
     const dns = dnsWith(client);

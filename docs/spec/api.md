@@ -219,6 +219,7 @@ interface Warning { code: WarningCode; message: string; at: string }
 | `BLOCKED_DESTINATION` | Every resolved IPv4 address is blocked |
 | `TRACE_SOURCE_UNAVAILABLE` | Globalping error, quota reached, or no Probe available |
 | `TRACE_TIMEOUT` | No Hop arrived before `TRACE_TIMEOUT_MS` |
+| `INTERNAL` | Unexpected error; no details exposed |
 
 ### Problem body
 
