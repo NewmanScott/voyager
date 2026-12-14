@@ -21,8 +21,12 @@ The stage a Trace is in: `resolving`, `tracing`, `enriching`, `ready` or `failed
 _Avoid_: Status, step, state
 
 **Trace Source**:
-The mechanism that discovers the hops of a Trace, either a local traceroute or an external measurement network.
+The mechanism that discovers the hops of a Trace: an external measurement network (Globalping), a local traceroute, or, in development and tests only, the fake that plays back a Recording. Exactly one is configured; there is never a fallback.
 _Avoid_: Provider, backend, engine
+
+**Recording**:
+A Trace Source run written down in advance (Origin, Route, HTTP Check) that the fake Trace Source plays back. Never shown as a real measurement.
+_Avoid_: Fixture (for the run itself), mock, sample
 
 **Warning**:
 A non-fatal problem recorded on a `ready` Trace, such as the Destination not being reached or the HTTP Check failing.
@@ -39,6 +43,10 @@ _Avoid_: Agent, node, sensor
 **HTTP Check**:
 A single HTTP request to the Target, made during a Trace, that records the response status and timing.
 _Avoid_: Ping, health check, fetch
+
+**Trace Summary**:
+The totals of a finished Route: Hop counts by kind, whether the Destination answered, and the total round-trip time.
+_Avoid_: Stats, result, report
 
 ## Route
 
