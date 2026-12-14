@@ -32,6 +32,7 @@ Severity: **MUST** rules are hard violations. **SHOULD** rules are judgement cal
 ## 4. Security (from [security.md](./docs/spec/security.md))
 
 - **MUST** pass only an IP that has passed `ip-policy.classify()` to anything that touches the network. Never pass a hostname onward: it might resolve differently next time.
+  - The one exception: the `HOST_OVERRIDE_UNSUPPORTED` fallback, where the HTTP Check hands Globalping the hostname to resolve ([security.md §4](./docs/spec/security.md)).
 - **MUST** fail closed: an IP or URL that can't be classified is blocked.
 - **MUST** redact Internal Hops (blocked-range addresses) on the server *before* any event is emitted or any snapshot is stored.
 - **MUST** derive the client IP only through Fastify's `trustProxy` set from `TRUST_PROXY_HOPS` (3 on Render, spike 0001). Never read `X-Forwarded-For`, `True-Client-IP` or `CF-Connecting-IP` directly.
