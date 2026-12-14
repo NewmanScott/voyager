@@ -81,13 +81,16 @@ function readyTrace(overrides: Partial<Trace> = {}): Trace {
 }
 
 /** Renders the page. jsdom has no WebGL, so by default the globe's text fallback is shown (FR-27). */
-async function renderApp({ webGl = false } = {}) {
+async function renderApp({
+  webGl = false,
+  globe = () => new Promise<never>(() => undefined),
+}: { webGl?: boolean; globe?: () => Promise<never> } = {}) {
   FakeEventSource.instances.length = 0;
   const view = await render(App, {
     providers: [
       { provide: WEBGL_AVAILABLE, useValue: webGl },
       // globe.gl needs WebGL; the page tests only check that the globe is mounted.
-      { provide: GLOBE_LIBRARY, useValue: () => new Promise(() => undefined) },
+      { provide: GLOBE_LIBRARY, useValue: globe },
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: API } },
@@ -102,16 +105,18 @@ async function renderApp({ webGl = false } = {}) {
 }
 
 /** Types `url` into the form and submits it. */
-function typeUrl(url: string) {
+function typeUrl(url: string, { byEnter = false } = {}) {
   const input = screen.getByLabelText('Website URL');
   (input as HTMLInputElement).value = url;
   input.dispatchEvent(new Event('input'));
-  screen.getByRole('button', { name: 'Trace route' }).click();
+  // Enter in the field submits the form without a click anywhere on the page.
+  if (byEnter) input.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+  else screen.getByRole('button', { name: 'Trace route' }).click();
 }
 
 /** Submits `url` and answers the POST with 202; returns the opened event stream. */
-async function submit(view: Awaited<ReturnType<typeof renderApp>>, url = 'https://example.com/') {
-  typeUrl(url);
+async function submit(view: Awaited<ReturnType<typeof renderApp>>, url = 'https://example.com/', { byEnter = false } = {}) {
+  typeUrl(url, { byEnter });
 
   const post = view.http.expectOne(`${API}/api/v1/traces`);
   expect(post.request.method).toBe('POST');
@@ -383,9 +388,9 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     send(view, stream, 'hop', HOPS[2]);
     send(view, stream, 'hop', HOPS[0]);
 
-    expect(hopRows().map((cells) => cells[0])).toEqual(['1', '3']);
+    expect(hopRows().map((cells) => cells[0])).toEqual(['Hop 1', 'Hop 3']);
     send(view, stream, 'hop', HOPS[1]);
-    expect(hopRows().map((cells) => cells[0])).toEqual(['1', '2', '3']);
+    expect(hopRows().map((cells) => cells[0])).toEqual(['Hop 1', 'Hop 2', 'Hop 3']);
   });
 
   it('shows Responding Hops with IP, hostname, RTT and loss, not yet located; Silent as "No response"; Internal as "Internal hop" with latency only', async () => {
@@ -395,10 +400,10 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     for (const hop of HOPS) send(view, stream, 'hop', hop);
 
     expect(hopRows()).toEqual([
-      ['1', 'Internal hop', '—', '—', '—', '0.5 ms', '—'],
-      ['2', '52.93.28.155', '—', '—', 'Not located yet', '2.1 ms', '0 %'],
-      ['3', 'No response', '—', '—', '—', '—', '100 %'],
-      ['4', '93.184.215.14', 'edge.example.net', '—', 'Not located yet', '3.6 ms', '33.3 %'],
+      ['Hop 1', 'Internal hop', '—', '—', '—', '0.5 ms', '—'],
+      ['Hop 2', '52.93.28.155', '—', '—', 'Not located yet', '2.1 ms', '0 %'],
+      ['Hop 3', 'No response', '—', '—', '—', '—', '100 %'],
+      ['Hop 4', '93.184.215.14', 'edge.example.net', '—', 'Not located yet', '3.6 ms', '33.3 %'],
     ]);
   });
 
@@ -408,7 +413,7 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     send(view, stream, 'hop', HOPS[1]);
     send(view, stream, 'hop', { ...HOPS[1], enriched: true, hostname: 'renamed.example.net' });
 
-    expect(hopRows()).toEqual([['2', '52.93.28.155', 'renamed.example.net', '—', '—', '2.1 ms', '0 %']]);
+    expect(hopRows()).toEqual([['Hop 2', '52.93.28.155', 'renamed.example.net', '—', '—', '2.1 ms', '0 %']]);
   });
 
   it("shows an enriched Hop's network and approximate location, and why it is not placed", async () => {
@@ -424,7 +429,7 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     });
 
     expect(hopRows()).toEqual([
-      ['2', '52.93.28.155', '—', 'AS16509 Amazon.com, Inc.', 'Ashburn, US (approximate) Not placed: implausible location for its round-trip time', '2.1 ms', '0 %'],
+      ['Hop 2', '52.93.28.155', '—', 'AS16509 Amazon.com, Inc.', 'Ashburn, US (approximate) Not placed: implausible location for its round-trip time', '2.1 ms', '0 %'],
     ]);
   });
 
@@ -533,26 +538,26 @@ describe('The HTTP Check panel (FR-10, #20)', () => {
   });
 });
 
-describe('The Route on the globe (FR-15, FR-27)', () => {
-  const ORIGIN: Origin = {
-    kind: 'probe',
-    label: 'Globalping probe, Ashburn, US (AS14618)',
-    network: { asn: 14618, organisation: 'Amazon.com, Inc.' },
-    location: { city: 'Ashburn', country: 'US', point: { lat: 39.04, lng: -77.49 }, accuracyRadiusKm: 20 },
-  };
-  const PLACED: Hop = {
-    index: 3,
-    kind: 'responding',
-    enriched: true,
-    ip: '52.93.28.155',
-    hostname: null,
-    rtt: { minMs: 1.8, avgMs: 2.1, maxMs: 2.6, samples: 3 },
-    lossPercent: 0,
-    network: { asn: null, organisation: null },
-    location: { city: 'Washington', country: 'US', point: { lat: 38.9, lng: -77.04 }, accuracyRadiusKm: 20 },
-    placement: { placed: true },
-  };
+const ORIGIN: Origin = {
+  kind: 'probe',
+  label: 'Globalping probe, Ashburn, US (AS14618)',
+  network: { asn: 14618, organisation: 'Amazon.com, Inc.' },
+  location: { city: 'Ashburn', country: 'US', point: { lat: 39.04, lng: -77.49 }, accuracyRadiusKm: 20 },
+};
+const PLACED: Hop = {
+  index: 3,
+  kind: 'responding',
+  enriched: true,
+  ip: '52.93.28.155',
+  hostname: null,
+  rtt: { minMs: 1.8, avgMs: 2.1, maxMs: 2.6, samples: 3 },
+  lossPercent: 0,
+  network: { asn: null, organisation: null },
+  location: { city: 'Washington', country: 'US', point: { lat: 38.9, lng: -77.04 }, accuracyRadiusKm: 20 },
+  placement: { placed: true },
+};
 
+describe('The Route on the globe (FR-15, FR-27)', () => {
   it('shows the globe, labelled approximate, when the browser has WebGL', async () => {
     await renderApp({ webGl: true });
 
@@ -573,7 +578,7 @@ describe('The Route on the globe (FR-15, FR-27)', () => {
     const route = screen.getByRole('region', { name: 'Route' });
     expect(within(route).getAllByRole('listitem').map((item) => item.textContent.trim())).toEqual([
       'Origin: Ashburn, US (approximate)',
-      '2 hops not shown',
+      '2 hops not shown (silent)',
       'Hop 3: Washington, US (approximate)',
     ]);
     expect(within(screen.getByRole('region', { name: 'Hops' })).getAllByRole('row')).toHaveLength(1 + 3);
@@ -589,5 +594,174 @@ describe('The Route on the globe (FR-15, FR-27)', () => {
 
     await submit(view);
     expect(route().textContent).not.toContain('Origin');
+  });
+});
+
+describe('Inspecting a Hop (FR-14, FR-17)', () => {
+  const UNPLACED: Hop = {
+    index: 2,
+    kind: 'responding',
+    enriched: true,
+    ip: '52.93.28.155',
+    hostname: null,
+    rtt: { minMs: 1.8, avgMs: 2.1, maxMs: 2.6, samples: 3 },
+    lossPercent: 0,
+    network: { asn: 16509, organisation: 'Amazon.com, Inc.' },
+    location: { city: null, country: 'US', point: null, accuracyRadiusKm: null },
+    placement: { placed: false, reason: 'country-only' },
+  };
+
+  async function tracedRoute(webGl: boolean) {
+    const view = await renderApp({ webGl });
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'tracing', at: AT });
+    send(view, stream, 'hop', { index: 1, kind: 'silent', enriched: false, lossPercent: 100 });
+    send(view, stream, 'hop', UNPLACED);
+    return view;
+  }
+
+  const hopButton = (name: string) =>
+    within(screen.getByRole('region', { name: 'Hops' })).getByRole('button', { name });
+
+  it('opens an Unplaced Hop under its row in the hop list, never on the globe, saying why it is not there', async () => {
+    const view = await tracedRoute(true);
+
+    hopButton('Hop 2').click();
+    view.detectChanges();
+
+    const dialog = screen.getByRole('dialog', { name: 'Hop 2' });
+    expect(dialog.textContent).toContain('1.8 / 2.1 / 2.6 ms');
+    expect(dialog.textContent).toContain('Not placed: country only');
+    expect(dialog.closest('.globe-view')).toBeNull();
+    expect(dialog.closest('tr')?.previousElementSibling).toBe(hopButton('Hop 2').closest('tr'));
+  });
+
+  it("opens a Placed Hop's popup on the globe, at its marker", async () => {
+    const view = await tracedRoute(true);
+    const stream = FakeEventSource.instances.at(-1);
+    if (!stream) throw new Error('no event stream');
+    send(view, stream, 'origin', ORIGIN);
+    send(view, stream, 'hop', PLACED);
+
+    hopButton('Hop 3').click();
+    view.detectChanges();
+
+    // globe.gl never loads here, so the popup waits, hidden, for the anchor at its marker.
+    const dialog = screen.getByRole('dialog', { name: 'Hop 3', hidden: true });
+    expect(dialog.closest('.globe-view')).not.toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Hops' })).queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps one popup open: picking another Hop switches to it', async () => {
+    const view = await tracedRoute(true);
+
+    hopButton('Hop 2').click();
+    view.detectChanges();
+    hopButton('Hop 1').click();
+    view.detectChanges();
+
+    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Hop 1']);
+    expect(screen.getByRole('dialog').textContent).toContain('Silent: did not answer');
+  });
+
+  it('closes the popup on Escape and keeps focus on the Hop button (NFR-4)', async () => {
+    const view = await tracedRoute(true);
+    const button = hopButton('Hop 2');
+    button.focus();
+    button.click();
+    view.detectChanges();
+
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    view.detectChanges();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('closes the popup on a click outside it and outside the list', async () => {
+    const view = await tracedRoute(true);
+    hopButton('Hop 2').click();
+    view.detectChanges();
+
+    screen.getByRole('heading', { name: 'Hops' }).click();
+    view.detectChanges();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    document.body.click();
+    view.detectChanges();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens every popup under its row when the globe could not be loaded (FR-27)', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const view = await renderApp({ webGl: true, globe: () => Promise.reject(new Error('chunk failed')) });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'tracing', at: AT });
+    send(view, stream, 'origin', ORIGIN);
+    send(view, stream, 'hop', PLACED);
+
+    hopButton('Hop 3').click();
+    view.detectChanges();
+
+    const dialog = within(screen.getByRole('region', { name: 'Hops' })).getByRole('dialog', { name: 'Hop 3' });
+    expect(dialog.closest('.globe-view')).toBeNull();
+    quiet.mockRestore();
+  });
+
+  it('forgets the selected and the highlighted Hop when a new Trace starts', async () => {
+    const view = await tracedRoute(true);
+    hopButton('Hop 2').click();
+    hopButton('Hop 1').closest('tr')?.dispatchEvent(new MouseEvent('mouseenter'));
+    const first = FakeEventSource.instances.at(-1);
+    if (!first) throw new Error('no event stream');
+    send(view, first, 'phase', { phase: 'ready', at: AT });
+    send(view, first, 'completed', readyTrace({ hops: [{ index: 1, kind: 'silent', enriched: false, lossPercent: 100 }, UNPLACED] }));
+    expect(screen.getByRole('dialog', { name: 'Hop 2' })).toBeTruthy();
+
+    const stream = await submit(view, 'https://example.com/', { byEnter: true });
+    send(view, stream, 'phase', { phase: 'tracing', at: AT });
+    send(view, stream, 'hop', { index: 1, kind: 'silent', enriched: false, lossPercent: 100 });
+    send(view, stream, 'hop', UNPLACED);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hopButton('Hop 1').closest('tr')?.classList).not.toContain('highlighted');
+  });
+
+  it('forgets the selected and the highlighted Hop when "Try again" starts a new Trace', async () => {
+    const view = await tracedRoute(true);
+    hopButton('Hop 2').click();
+    hopButton('Hop 1').closest('tr')?.dispatchEvent(new MouseEvent('mouseenter'));
+    const first = FakeEventSource.instances.at(-1);
+    if (!first) throw new Error('no event stream');
+    send(view, first, 'failed', { code: 'DNS_FAILURE', message: 'server message', at: AT });
+    expect(screen.getByRole('dialog', { name: 'Hop 2' })).toBeTruthy();
+
+    // Not bubbling, so the popup's close-on-click-outside can't be what closes it.
+    screen.getByRole('button', { name: 'Try again' }).dispatchEvent(new MouseEvent('click', { bubbles: false }));
+    view.http.expectOne(`${API}/api/v1/traces`).flush({
+      traceId: TRACE_ID,
+      phase: 'resolving',
+      links: { self: `/api/v1/traces/${TRACE_ID}`, events: `/api/v1/traces/${TRACE_ID}/events` },
+    });
+    view.detectChanges();
+    const stream = FakeEventSource.instances.at(-1);
+    if (!stream) throw new Error('no event stream');
+    send(view, stream, 'phase', { phase: 'tracing', at: AT });
+    send(view, stream, 'hop', { index: 1, kind: 'silent', enriched: false, lossPercent: 100 });
+    send(view, stream, 'hop', UNPLACED);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hopButton('Hop 1').closest('tr')?.classList).not.toContain('highlighted');
+  });
+
+  it('without WebGL, opens the popup under the row', async () => {
+    const view = await tracedRoute(false);
+
+    hopButton('Hop 2').click();
+    view.detectChanges();
+
+    const dialog = within(screen.getByRole('region', { name: 'Hops' })).getByRole('dialog', { name: 'Hop 2' });
+    expect(dialog.textContent).toContain('Not placed: country only');
   });
 });

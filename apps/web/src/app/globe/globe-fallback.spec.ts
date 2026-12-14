@@ -4,8 +4,8 @@ import type { GlobeRoute } from './globe-route';
 
 const ROUTE: GlobeRoute = {
   markers: [
-    { id: 'origin', kind: 'origin', hopIndex: null, lat: 39, lng: -77, colour: '#fff', faint: false, label: 'Origin: Ashburn, US (approximate)' },
-    { id: 'hop-4', kind: 'hop', hopIndex: 4, lat: 51, lng: 0, colour: '#fff', faint: false, label: 'Hop 4: London, GB (approximate)' },
+    { id: 'origin', kind: 'origin', hopIndex: null, lat: 39, lng: -77, colour: '#fff', faint: false, label: 'Origin: Ashburn, US (approximate)', highlighted: false, selected: false },
+    { id: 'hop-4', kind: 'hop', hopIndex: 4, lat: 51, lng: 0, colour: '#fff', faint: false, label: 'Hop 4: London, GB (approximate)', highlighted: false, selected: false },
   ],
   arcs: [
     {

@@ -4,20 +4,24 @@ import {
   type ElementRef,
   computed,
   inject,
+  signal,
   viewChild,
 } from '@angular/core';
 import { HealthWarmup } from './core/health-warmup';
 import { GlobeFallback } from './globe/globe-fallback';
-import { toGlobeRoute } from './globe/globe-route';
-import { GlobeViewComponent } from './globe/globe-view';
+import { type GlobeMarker, selectionOf, toGlobeRoute } from './globe/globe-route';
+import { GlobeViewComponent, type HopFocus } from './globe/globe-view';
 import { WEBGL_AVAILABLE } from './globe/webgl';
 import { DnsPanel } from './panels/dns-panel';
 import { FailureNotice } from './panels/failure-notice';
 import { HopList } from './panels/hop-list';
+import { HopPopup } from './panels/hop-popup';
 import { HttpCheckPanel } from './panels/http-check-panel';
 import { PhaseIndicator } from './panels/phase-indicator';
+import { selectionDetails } from './panels/route-text';
 import { TraceSummaryPanel } from './panels/trace-summary';
 import type { FailureAction } from './trace/failure-messages';
+import type { HopSelection } from './trace/selection';
 import { TraceStore } from './trace/trace-store';
 
 @Component({
@@ -32,6 +36,7 @@ import { TraceStore } from './trace/trace-store';
     TraceSummaryPanel,
     HttpCheckPanel,
     HopList,
+    HopPopup,
     GlobeViewComponent,
     GlobeFallback,
   ],
@@ -42,12 +47,42 @@ export class App {
 
   /** Without WebGL the globe is replaced by a text route summary (FR-27). */
   protected readonly webGl = inject(WEBGL_AVAILABLE);
+  /** The Hop the Viewer points at in the hop list or on the globe; each highlights it in the other (FR-14). */
+  protected readonly highlightedHop = signal<HopSelection | null>(null);
+  /** The Hop whose popup is open: only one at a time (FR-17). */
+  protected readonly selectedHop = signal<HopSelection | null>(null);
+  /** The IP being traced, once DNS has picked it. */
+  protected readonly destinationIp = computed(() => this.trace.destination()?.ip ?? null);
   protected readonly globeRoute = computed(() =>
     toGlobeRoute({
       phase: this.trace.phase(),
       origin: this.trace.origin(),
-      destinationIp: this.trace.destination()?.ip ?? null,
+      destinationIp: this.destinationIp(),
       hops: this.trace.hops(),
+      highlightedHop: this.highlightedHop(),
+      selectedHop: this.selectedHop(),
+    }),
+  );
+
+  /** globe.gl could not be loaded, so, as without WebGL, every popup opens in the hop list (FR-27). */
+  protected readonly globeFailed = signal(false);
+  /**
+   * Whether the open popup sits on the globe, at its marker (FR-17). A Hop with no marker (Unplaced,
+   * Silent or Internal) has its popup under its row in the hop list instead, as without WebGL (FR-27).
+   */
+  protected readonly popupOnGlobe = computed(
+    () => this.webGl && !this.globeFailed() && this.globeRoute().markers.some((marker) => marker.selected),
+  );
+
+  /** The camera turns to a Hop each time the Viewer opens its popup, even the one already open (FR-14). */
+  protected readonly focusedHopId = signal<HopFocus | null>(null);
+
+  /** The text of the open popup on the globe; `null` when none is open. */
+  protected readonly popupDetails = computed(() =>
+    selectionDetails(this.selectedHop(), {
+      origin: this.trace.origin(),
+      hops: this.trace.hops(),
+      destinationIp: this.destinationIp(),
     }),
   );
 
@@ -64,19 +99,41 @@ export class App {
     this.warmup.start();
   }
 
+  /** Opens the popup of a Hop or the Origin, from the hop list or the globe, or closes it (`null`). */
+  protected select(selection: HopSelection | null): void {
+    this.selectedHop.set(selection);
+    if (typeof selection === 'number') this.focusedHopId.set({ hopId: selection });
+  }
+
+  protected onMarkerClick(marker: GlobeMarker): void {
+    this.select(selectionOf(marker));
+  }
+
+  protected onMarkerHover(marker: GlobeMarker | null): void {
+    this.highlightedHop.set(marker === null ? null : selectionOf(marker));
+  }
+
   protected onSubmit(event: Event, url: string): void {
     event.preventDefault();
     if (url.trim().length === 0) return;
+    this.forgetHops();
     this.trace.submit(url.trim());
   }
 
   protected onFailureAction(action: FailureAction): void {
     if (action === 'retry') {
+      this.forgetHops();
       this.trace.retry();
       return;
     }
     const input = this.urlInput().nativeElement;
     input.focus();
     input.select();
+  }
+
+  /** A new Trace has new Hops: a popup or highlight of the last one would name a Hop it doesn't have. */
+  private forgetHops(): void {
+    this.select(null);
+    this.highlightedHop.set(null);
   }
 }

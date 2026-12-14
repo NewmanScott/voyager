@@ -57,3 +57,32 @@ test('an enriched Hop shows its approximate location, or why it is not placed on
     'Destination location: London, GB (approximate)',
   );
 });
+
+test('a Hop can be inspected from the hop list by keyboard, with why it is not on the globe (#24)', async ({ page }) => {
+  await page.goto('/');
+  const submit = page.getByRole('button', { name: 'Trace route' });
+  await expect(submit).toBeEnabled();
+  await page.getByLabel('Website URL').fill('http://1.1.1.1/');
+  await submit.click();
+  await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
+
+  const hopButton = page.getByRole('region', { name: 'Hops' }).getByRole('button', { name: 'Hop 6' });
+  await hopButton.focus();
+  await page.keyboard.press('Enter');
+
+  // A Hop with no marker has its popup under its row, where the Viewer is, never on the globe.
+  const popup = page.getByRole('region', { name: 'Hops' }).getByRole('dialog', { name: 'Hop 6' });
+  await expect(popup).toBeVisible();
+  await expect(popup).toBeInViewport({ ratio: 1 });
+  await expect(popup).toContainText('Destination (Hop 6)');
+  await expect(popup).toContainText('Not placed: no location');
+
+  await page.keyboard.press('Escape');
+  await expect(popup).toBeHidden();
+  await expect(hopButton).toBeFocused();
+
+  // A Silent Hop has no marker either: Space opens it too.
+  await page.getByRole('region', { name: 'Hops' }).getByRole('button', { name: 'Hop 4' }).focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('dialog', { name: 'Hop 4' })).toContainText('Silent: did not answer');
+});

@@ -1,5 +1,6 @@
 import type { GeoPoint, Hop, Origin } from '@voyager/contracts';
 import { locationText } from '../panels/route-text';
+import type { HopSelection } from '../trace/selection';
 import type { ClientPhase } from '../trace/trace-store';
 
 /** What the globe is drawn from: the parts of the current Trace that have places. */
@@ -10,6 +11,10 @@ export interface GlobeRouteInput {
   destinationIp: string | null;
   /** The Route so far, in TTL order. */
   hops: readonly Hop[];
+  /** The Hop the Viewer points at, in the hop list or on the globe (FR-14). */
+  highlightedHop: HopSelection | null;
+  /** The Hop whose popup is open (FR-17). */
+  selectedHop: HopSelection | null;
 }
 
 /**
@@ -29,6 +34,10 @@ export interface GlobeMarker {
   faint: boolean;
   /** Says what the marker is and where, labelled approximate (FR-18). */
   label: string;
+  /** Its Hop is highlighted, in the hop list or on the globe (FR-14). */
+  highlighted: boolean;
+  /** Its Hop's popup is open, so the popup is attached here (FR-17). */
+  selected: boolean;
 }
 
 /**
@@ -45,12 +54,12 @@ export interface GlobeArc {
   /** The Hops between the two markers that are not drawn. */
   hiddenHops: number;
   dashed: boolean;
-  /** "N hops not shown" on a dashed arc; `null` on a solid one. */
+  /** "N hops not shown", broken down by kind, on a dashed arc; `null` on a solid one. */
   label: string | null;
   faint: boolean;
 }
 
-/** The "N hops not shown" label of a dashed arc, halfway along its great circle. */
+/** The "N hops not shown" label of a dashed arc, halfway along its great circle. Takes no pointer events. */
 export interface GlobeLabel {
   /** The id of the arc it labels. */
   id: string;
@@ -64,7 +73,7 @@ export interface GlobeRoute {
   /** In Route order: the Origin, then Placed Hops in TTL order, the Destination last. */
   markers: GlobeMarker[];
   arcs: GlobeArc[];
-  /** One for each dashed arc, in Route order. */
+  /** One for each dashed arc long enough to hold it, in Route order. */
   labels: GlobeLabel[];
 }
 
@@ -109,8 +118,19 @@ function drawnHops(hops: readonly Hop[], destinationIp: string | null): DrawnHop
 }
 
 /** Maps the current Trace to globe markers and arcs. Pure: never guesses a position. */
-export function toGlobeRoute({ phase, origin, destinationIp, hops }: GlobeRouteInput): GlobeRoute {
+export function toGlobeRoute({
+  phase,
+  origin,
+  destinationIp,
+  hops,
+  highlightedHop,
+  selectedHop,
+}: GlobeRouteInput): GlobeRoute {
   const markers: GlobeMarker[] = [];
+  const marks = (selection: HopSelection) => ({
+    highlighted: highlightedHop === selection,
+    selected: selectedHop === selection,
+  });
   const faint = phase !== 'ready';
   const point = origin?.location.point;
   if (origin && point) {
@@ -123,6 +143,7 @@ export function toGlobeRoute({ phase, origin, destinationIp, hops }: GlobeRouteI
       colour: ORIGIN_COLOUR,
       faint,
       label: `Origin: ${locationText(origin.location)}`,
+      ...marks('origin'),
     });
   }
   const drawn = drawnHops(hops, destinationIp);
@@ -138,10 +159,16 @@ export function toGlobeRoute({ phase, origin, destinationIp, hops }: GlobeRouteI
       colour: rttColour(hop.rtt.avgMs, largestAvgMs),
       faint,
       label: `${isDestination ? `Destination (Hop ${hop.index})` : `Hop ${hop.index}`}: ${locationText(hop.location)}`,
+      ...marks(hop.index),
     });
   }
-  const arcs = arcsBetween(markers, faint);
+  const arcs = arcsBetween(markers, hops, faint);
   return { markers, arcs, labels: gapLabels(arcs) };
+}
+
+/** What a marker selects: its Hop, or the Origin. */
+export function selectionOf(marker: GlobeMarker): HopSelection {
+  return marker.hopIndex ?? 'origin';
 }
 
 /** The Origin is TTL 0, before the first Hop. */
@@ -149,18 +176,19 @@ function ttl(marker: GlobeMarker): number {
   return marker.hopIndex ?? 0;
 }
 
-function arcsBetween(markers: readonly GlobeMarker[], faint: boolean): GlobeArc[] {
+function arcsBetween(markers: readonly GlobeMarker[], hops: readonly Hop[], faint: boolean): GlobeArc[] {
   const arcs: GlobeArc[] = [];
   let from: GlobeMarker | null = null;
   for (const to of markers) {
-    if (from !== null) arcs.push(arcBetween(from, to, faint));
+    if (from !== null) arcs.push(arcBetween(from, to, hops, faint));
     from = to;
   }
   return arcs;
 }
 
-function arcBetween(from: GlobeMarker, to: GlobeMarker, faint: boolean): GlobeArc {
+function arcBetween(from: GlobeMarker, to: GlobeMarker, hops: readonly Hop[], faint: boolean): GlobeArc {
   const hiddenHops = ttl(to) - ttl(from) - 1;
+  const hidden = hops.filter((hop) => hop.index > ttl(from) && hop.index < ttl(to));
   return {
     id: `${from.id}-${to.id}`,
     toId: to.id,
@@ -170,24 +198,60 @@ function arcBetween(from: GlobeMarker, to: GlobeMarker, faint: boolean): GlobeAr
     endLng: to.lng,
     hiddenHops,
     dashed: hiddenHops > 0,
-    label: hiddenHops > 0 ? hopsNotShownText(hiddenHops) : null,
+    label: hiddenHops > 0 ? hopsNotShownText(hiddenHops, hidden) : null,
     faint,
   };
 }
 
+/**
+ * An arc shorter than this has no room for a label: it would sit on the markers at its ends. Its
+ * hover tooltip still says what is not shown, and the hop list has every Hop.
+ */
+const SHORTEST_LABELLED_ARC_DEGREES = 3;
+
 function gapLabels(arcs: readonly GlobeArc[]): GlobeLabel[] {
   return arcs.flatMap((arc) => {
-    if (arc.label === null) return [];
-    const middle = greatCircleMidpoint({ lat: arc.startLat, lng: arc.startLng }, { lat: arc.endLat, lng: arc.endLng });
-    return [{ id: arc.id, text: arc.label, ...middle, faint: arc.faint }];
+    const start = { lat: arc.startLat, lng: arc.startLng };
+    const end = { lat: arc.endLat, lng: arc.endLng };
+    if (arc.label === null || greatCircleDegrees(start, end) < SHORTEST_LABELLED_ARC_DEGREES) return [];
+    return [{ id: arc.id, text: arc.label, ...greatCircleMidpoint(start, end), faint: arc.faint }];
   });
 }
 
-function hopsNotShownText(count: number): string {
-  return `${count} ${count === 1 ? 'hop' : 'hops'} not shown`;
+/** The kinds of Hop not shown, in the glossary's words and the Trace Summary's order. */
+const NOT_SHOWN_KINDS = [
+  ['internal', (hop: Hop) => hop.kind === 'internal'],
+  ['silent', (hop: Hop) => hop.kind === 'silent'],
+  // Whatever the reason: not yet enriched, no city-level location, or implausible.
+  ['unplaced', (hop: Hop) => hop.kind === 'responding' && !hop.placement.placed],
+] as const;
+
+/**
+ * "7 hops not shown: 3 internal, 1 silent, 3 unplaced", or "2 hops not shown (unplaced)" for a gap of
+ * one kind, so a gap of Hops that can never be placed doesn't look like a failure. `hidden` holds the
+ * Hops received in the gap: until they account for every one, there is no breakdown to give.
+ */
+function hopsNotShownText(count: number, hidden: readonly Hop[]): string {
+  const total = `${count} ${count === 1 ? 'hop' : 'hops'} not shown`;
+  const kinds = NOT_SHOWN_KINDS.map(([name, isKind]) => [name, hidden.filter(isKind).length] as const).filter(
+    ([, n]) => n > 0,
+  );
+  const counted = kinds.reduce((sum, [, n]) => sum + n, 0);
+  const [only] = kinds;
+  if (only === undefined || counted !== count) return total;
+  if (kinds.length === 1) return `${total} (${only[0]})`;
+  return `${total}: ${kinds.map(([name, n]) => `${n} ${name}`).join(', ')}`;
 }
 
 const RADIANS = Math.PI / 180;
+
+/** The angle between two points at the centre of the Earth, in degrees. */
+function greatCircleDegrees(a: GeoPoint, b: GeoPoint): number {
+  const dLat = (b.lat - a.lat) * RADIANS;
+  const dLng = (b.lng - a.lng) * RADIANS;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * RADIANS) * Math.cos(b.lat * RADIANS) * Math.sin(dLng / 2) ** 2;
+  return (2 * Math.asin(Math.min(1, Math.sqrt(h)))) / RADIANS;
+}
 
 function greatCircleMidpoint(a: GeoPoint, b: GeoPoint): GeoPoint {
   const [lat1, lng1, lat2] = [a.lat * RADIANS, a.lng * RADIANS, b.lat * RADIANS];

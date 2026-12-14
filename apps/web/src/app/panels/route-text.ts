@@ -1,4 +1,5 @@
-import type { Destination, GeoLocation, Hop, NetworkInfo, Placement, TraceSummary } from '@voyager/contracts';
+import type { Destination, GeoLocation, Hop, NetworkInfo, Origin, Placement, Rtt, TraceSummary } from '@voyager/contracts';
+import type { HopSelection } from '../trace/selection';
 
 /** One row of the hop list, as text. */
 export interface HopRow {
@@ -88,6 +89,82 @@ export function toHopRow(hop: Hop): HopRow {
         loss: NONE,
       };
   }
+}
+
+/** The text of a popup (FR-17): what one Hop, or the Origin, is. */
+export interface HopDetails {
+  /** The popup's accessible name: "Hop 5", or "Origin". */
+  name: string;
+  /** Its heading, which also says when the Hop is the Destination. */
+  title: string;
+  fields: readonly { label: string; value: string }[];
+  /** Why it is not on the globe; `null` when it is, or before Enrichment has had its say. */
+  reason: string | null;
+}
+
+/** Why a Hop is not on the globe: a Silent or Internal Hop never is, an Unplaced Hop says why (FR-13). */
+function notOnGlobeReason(hop: Hop): string | null {
+  switch (hop.kind) {
+    case 'responding':
+      return unplacedReasonText(hop.placement);
+    case 'silent':
+      return 'Silent: did not answer';
+    case 'internal':
+      return 'Internal: a private or reserved address, so it has no location';
+  }
+}
+
+function rttRangeText(rtt: Rtt | null): string {
+  return rtt === null ? NONE : `${rtt.minMs} / ${rtt.avgMs} / ${rtt.maxMs} ms`;
+}
+
+/** A Hop's popup: the fields of its row (FR-12), its RTT min/avg/max and why it is not on the globe. */
+export function hopDetails(hop: Hop, destinationIp: string | null): HopDetails {
+  const row = toHopRow(hop);
+  const name = `Hop ${hop.index}`;
+  const isDestination = hop.kind === 'responding' && hop.ip === destinationIp;
+  return {
+    name,
+    title: isDestination ? `Destination (${name})` : name,
+    fields: [
+      { label: 'Address', value: row.address },
+      { label: 'Hostname', value: row.hostname },
+      { label: 'Network', value: row.network },
+      { label: 'Location', value: row.location },
+      { label: 'RTT min / avg / max', value: rttRangeText(hop.kind === 'silent' ? null : hop.rtt) },
+      { label: 'Loss', value: row.loss },
+    ],
+    reason: notOnGlobeReason(hop),
+  };
+}
+
+/** The Origin's popup: the Probe the Trace was measured from, its network and approximate location. */
+export function originDetails({ label, network, location }: Origin): HopDetails {
+  return {
+    name: 'Origin',
+    title: 'Origin',
+    fields: [
+      { label: 'Probe', value: label },
+      { label: 'Network', value: networkText(network) },
+      { label: 'Location', value: locationText(location) },
+    ],
+    reason: null,
+  };
+}
+
+/** What a popup is read from: the parts of the current Trace a selection can name. */
+export interface SelectableTrace {
+  origin: Origin | null;
+  hops: readonly Hop[];
+  /** So the popup can title the Hop that is the Destination. */
+  destinationIp: string | null;
+}
+
+/** The popup of the selected Hop or the Origin (FR-17); `null` when nothing is selected, or it isn't in the Trace. */
+export function selectionDetails(selection: HopSelection | null, { origin, hops, destinationIp }: SelectableTrace): HopDetails | null {
+  if (selection === 'origin') return origin === null ? null : originDetails(origin);
+  const hop = hops.find((candidate) => candidate.index === selection);
+  return hop === undefined ? null : hopDetails(hop, destinationIp);
 }
 
 /** The Trace Summary's Hop counts by kind (FR-10). */

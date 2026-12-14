@@ -79,6 +79,8 @@ app-globe-view {
 }
 
 .globe-gap-label {
+  /* A label never stands between the Viewer and a marker. */
+  pointer-events: none;
   transform: translate(-50%, -50%);
   padding: 0 0.25rem;
   border-radius: 0.25rem;
@@ -87,3 +89,18 @@ app-globe-view {
   font-size: 11px;
   white-space: nowrap;
 }
+
+.globe-marker--highlighted {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* The popup, above its marker (FR-17). */
+.globe-popup {
+  pointer-events: auto;
+}
+
+.globe-popup-anchor .globe-popup {
+  transform: translate(-50%, calc(-100% - 12px));
+}
+

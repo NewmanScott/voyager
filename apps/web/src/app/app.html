@@ -32,7 +32,20 @@
 
   <!-- FR-15: the main view. Placed markers appear as Enrichment places them, faint until ready. -->
   @if (webGl) {
-    <app-globe-view [markers]="globeRoute().markers" [arcs]="globeRoute().arcs" [labels]="globeRoute().labels" />
+    <app-globe-view
+      [markers]="globeRoute().markers"
+      [arcs]="globeRoute().arcs"
+      [labels]="globeRoute().labels"
+      [focusedHopId]="focusedHopId()"
+      (markerClick)="onMarkerClick($event)"
+      (markerHover)="onMarkerHover($event)"
+      (loadFailure)="globeFailed.set(true)"
+    >
+      <!-- FR-17: attached to the selected marker. A Hop with no marker has its popup in the hop list. -->
+      @if (popupOnGlobe() && popupDetails(); as details) {
+        <app-hop-popup [details]="details" (closed)="select(null)" />
+      }
+    </app-globe-view>
   } @else {
     <app-globe-fallback [route]="globeRoute()" />
   }
@@ -78,6 +91,14 @@
 
   <!-- FR-6: Hops appear as they are discovered, during tracing. -->
   @if (trace.hops().length > 0) {
-    <app-hop-list [hops]="trace.hops()" />
+    <!-- FR-14: linked to the globe both ways. A Hop with no marker, or any Hop without WebGL (FR-27), has its popup under its row. -->
+    <app-hop-list
+      [hops]="trace.hops()"
+      [destinationIp]="destinationIp()"
+      [(highlightedHop)]="highlightedHop"
+      [selectedHop]="selectedHop()"
+      (selectedHopChange)="select($event)"
+      [inlinePopup]="!popupOnGlobe()"
+    />
   }
 </main>
