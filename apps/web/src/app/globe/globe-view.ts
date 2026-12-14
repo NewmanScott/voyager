@@ -65,8 +65,11 @@ const ZOOM_STEP = 0.7;
 const MIN_ALTITUDE = 0.3;
 const MAX_ALTITUDE = 5;
 const CAMERA_MS = 600;
-const ARC_COLOUR = 'rgba(255, 170, 80, 0.9)';
-const FAINT_ARC_COLOUR = 'rgba(255, 170, 80, 0.35)';
+const ARC_RGB = '255, 170, 80';
+const ARC_COLOUR = `rgba(${ARC_RGB}, 0.9)`;
+const FAINT_ARC_COLOUR = `rgba(${ARC_RGB}, 0.35)`;
+/** The space around the globe. The stylesheet reads it as `--globe-background`. */
+const BACKGROUND_COLOUR = '#0b1020';
 
 /**
  * The globe (FR-15, FR-16, FR-18): a thin adapter over globe.gl (ADR-0001). It draws the markers and
@@ -78,6 +81,7 @@ const FAINT_ARC_COLOUR = 'rgba(255, 170, 80, 0.35)';
   changeDetection: ChangeDetectionStrategy.OnPush,
   // The markers are created for globe.gl outside the template, so their styles can't be scoped.
   encapsulation: ViewEncapsulation.None,
+  host: { '[style.--globe-background]': 'BACKGROUND_COLOUR' },
   template: `
     <div class="globe-view">
       <div #canvas class="globe-canvas"></div>
@@ -104,6 +108,7 @@ export class GlobeViewComponent {
   readonly markerHover = output<GlobeMarker | null>();
 
   protected readonly ZOOM_STEP = ZOOM_STEP;
+  protected readonly BACKGROUND_COLOUR = BACKGROUND_COLOUR;
   protected readonly loadFailed = signal(false);
   private readonly globe = signal<GlobeInstance | null>(null);
   private readonly canvas = viewChild.required<ElementRef<HTMLElement>>('canvas');
@@ -180,7 +185,7 @@ export class GlobeViewComponent {
     return new Globe(element)
       .width(element.clientWidth)
       .height(element.clientHeight)
-      .backgroundColor('#0b1020')
+      .backgroundColor(BACKGROUND_COLOUR)
       .polygonsData(land)
       .polygonCapColor(() => '#24483f')
       .polygonSideColor(() => 'rgba(0, 0, 0, 0)')
