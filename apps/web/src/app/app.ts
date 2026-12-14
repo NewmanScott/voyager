@@ -10,7 +10,7 @@ import {
 import { HealthWarmup } from './core/health-warmup';
 import { GlobeFallback } from './globe/globe-fallback';
 import { type GlobeMarker, selectionOf, toGlobeRoute } from './globe/globe-route';
-import { GlobeViewComponent } from './globe/globe-view';
+import { GlobeViewComponent, type HopFocus } from './globe/globe-view';
 import { WEBGL_AVAILABLE } from './globe/webgl';
 import { DnsPanel } from './panels/dns-panel';
 import { FailureNotice } from './panels/failure-notice';
@@ -72,11 +72,8 @@ export class App {
     () => this.webGl && this.globeRoute().markers.some((marker) => marker.selected),
   );
 
-  /** The camera turns to the Hop whose popup is open (FR-14). */
-  protected readonly focusedHopId = computed(() => {
-    const selected = this.selectedHop();
-    return typeof selected === 'number' ? selected : null;
-  });
+  /** The camera turns to a Hop each time the Viewer opens its popup, even the one already open (FR-14). */
+  protected readonly focusedHopId = signal<HopFocus | null>(null);
 
   /** The text of the open popup on the globe; `null` when none is open. */
   protected readonly popupDetails = computed(() =>
@@ -100,8 +97,14 @@ export class App {
     this.warmup.start();
   }
 
+  /** Opens the popup of a Hop or the Origin, from the hop list or the globe, or closes it (`null`). */
+  protected select(selection: HopSelection | null): void {
+    this.selectedHop.set(selection);
+    if (typeof selection === 'number') this.focusedHopId.set({ hopId: selection });
+  }
+
   protected onMarkerClick(marker: GlobeMarker): void {
-    this.selectedHop.set(selectionOf(marker));
+    this.select(selectionOf(marker));
   }
 
   protected onMarkerHover(marker: GlobeMarker | null): void {
@@ -112,7 +115,7 @@ export class App {
     event.preventDefault();
     if (url.trim().length === 0) return;
     // A new Trace has new Hops: a popup or highlight of the last one would name a Hop it doesn't have.
-    this.selectedHop.set(null);
+    this.select(null);
     this.highlightedHop.set(null);
     this.trace.submit(url.trim());
   }

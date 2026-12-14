@@ -42,7 +42,7 @@
     >
       <!-- FR-17: attached to the selected marker. A Hop with no marker has its popup in the hop list. -->
       @if (popupOnGlobe() && popupDetails(); as details) {
-        <app-hop-popup [details]="details" (closed)="selectedHop.set(null)" />
+        <app-hop-popup [details]="details" (closed)="select(null)" />
       }
     </app-globe-view>
   } @else {
@@ -95,7 +95,8 @@
       [hops]="trace.hops()"
       [destinationIp]="destinationIp()"
       [(highlightedHop)]="highlightedHop"
-      [(selectedHop)]="selectedHop"
+      [selectedHop]="selectedHop()"
+      (selectedHopChange)="select($event)"
       [inlinePopup]="!popupOnGlobe()"
     />
   }

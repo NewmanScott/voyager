@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/angular';
 import type { GlobeInstance } from 'globe.gl';
-import { GLOBE_LIBRARY, GlobeViewComponent, type GlobeLibrary } from './globe-view';
+import { GLOBE_LIBRARY, GlobeViewComponent, type GlobeLibrary, type HopFocus } from './globe-view';
 import { KEEPS_POPUP } from '../trace/selection';
 import type { GlobeArc, GlobeLabel, GlobeMarker } from './globe-route';
 
@@ -92,7 +92,7 @@ const SOLID: GlobeArc = { ...GAP, id: 'solid', hiddenHops: 0, dashed: false, lab
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function renderGlobe(
-  inputs: { markers?: GlobeMarker[]; arcs?: GlobeArc[]; labels?: GlobeLabel[]; focusedHopId?: number | null } = {},
+  inputs: { markers?: GlobeMarker[]; arcs?: GlobeArc[]; labels?: GlobeLabel[]; focusedHopId?: HopFocus | null } = {},
   load: () => Promise<GlobeLibrary> = () => Promise.resolve(libraryOf()),
 ) {
   FakeGlobe.instances.length = 0;
@@ -271,14 +271,26 @@ describe('GlobeViewComponent (ADR-0001)', () => {
   it('points the camera at the focused Hop', async () => {
     const { globe, rerender, detectChanges } = await renderGlobe();
 
-    await rerender({ partialUpdate: true, inputs: { focusedHopId: 4 } });
+    await rerender({ partialUpdate: true, inputs: { focusedHopId: { hopId: 4 } } });
     detectChanges();
 
     expect(globe()?.last('pointOfView')).toEqual([{ lat: 51.5, lng: -0.1 }, expect.any(Number)]);
   });
 
+  it('points the camera at the focused Hop again on each request, even for the same Hop (FR-14)', async () => {
+    const { globe, rerender, detectChanges } = await renderGlobe({ focusedHopId: { hopId: 4 } });
+    const pointed = () => globe()?.calls.filter(([method]) => method === 'pointOfView').length ?? 0;
+    const before = pointed();
+
+    await rerender({ partialUpdate: true, inputs: { focusedHopId: { hopId: 4 } } });
+    detectChanges();
+
+    expect(pointed()).toBe(before + 1);
+    expect(globe()?.last('pointOfView')).toEqual([{ lat: 51.5, lng: -0.1 }, expect.any(Number)]);
+  });
+
   it('leaves the camera where it is when Hops arrive while a Hop is focused', async () => {
-    const { globe, rerender, detectChanges } = await renderGlobe({ focusedHopId: 4 });
+    const { globe, rerender, detectChanges } = await renderGlobe({ focusedHopId: { hopId: 4 } });
     const pointed = () => globe()?.calls.filter(([method]) => method === 'pointOfView').length;
     const before = pointed();
 

@@ -19,6 +19,14 @@ import { z } from 'zod';
 import { KEEPS_POPUP } from '../trace/selection';
 import type { GlobeArc, GlobeLabel, GlobeMarker } from './globe-route';
 
+/**
+ * A request to point the camera at a Hop (by TTL position). Each request is a new object, so asking
+ * again for the same Hop turns the camera back to it (FR-14).
+ */
+export interface HopFocus {
+  readonly hopId: number;
+}
+
 /** globe.gl's constructor and the land it draws, loaded together on demand. */
 export interface GlobeLibrary {
   Globe: new (element: HTMLElement) => GlobeInstance;
@@ -110,8 +118,8 @@ export class GlobeViewComponent {
   readonly arcs = input.required<readonly GlobeArc[]>();
   /** The "N hops not shown" labels of the dashed arcs. */
   readonly labels = input.required<readonly GlobeLabel[]>();
-  /** The Hop (by TTL position) the camera points at. */
-  readonly focusedHopId = input<number | null>(null);
+  /** The Hop the camera points at: each new request turns it there, even to the same Hop. */
+  readonly focusedHopId = input<HopFocus | null>(null);
   readonly markerClick = output<GlobeMarker>();
   readonly markerHover = output<GlobeMarker | null>();
 
@@ -176,11 +184,11 @@ export class GlobeViewComponent {
       showingRoute = first !== undefined;
     });
 
-    // Only a new focus moves the camera: Hops that arrive later must not pull it back.
+    // Only a new focus request moves the camera: Hops that arrive later must not pull it back.
     effect(() => {
       const globe = this.globe();
-      const focusedHopId = this.focusedHopId();
-      const focused = untracked(this.markers).find((marker) => marker.hopIndex !== null && marker.hopIndex === focusedHopId);
+      const hopId = this.focusedHopId()?.hopId;
+      const focused = untracked(this.markers).find((marker) => marker.hopIndex !== null && marker.hopIndex === hopId);
       if (globe === null || focused === undefined) return;
       globe.pointOfView({ lat: focused.lat, lng: focused.lng }, CAMERA_MS);
     });
