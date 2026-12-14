@@ -1,5 +1,13 @@
-import type { Destination, Hop, TraceSummary } from '@voyager/contracts';
-import { destinationLocationText, destinationNetworkText, hopCountText, toHopRow, totalRttText } from './route-text';
+import type { Destination, Hop, Origin, Placement, TraceSummary } from '@voyager/contracts';
+import {
+  destinationLocationText,
+  destinationNetworkText,
+  hopCountText,
+  hopDetails,
+  originDetails,
+  toHopRow,
+  totalRttText,
+} from './route-text';
 
 const RTT = { minMs: 1.9, avgMs: 2.1, maxMs: 2.4, samples: 3 };
 
@@ -189,3 +197,92 @@ describe('destinationNetworkText and destinationLocationText (FR-10)', () => {
     expect(destinationLocationText(UNKNOWN)).toBe('Destination location: —');
   });
 });
+
+describe('hopDetails: the popup of a Hop (FR-17)', () => {
+  const placed: Extract<Hop, { kind: 'responding' }> = {
+    index: 4,
+    kind: 'responding',
+    enriched: true,
+    ip: '89.160.20.128',
+    hostname: 'edge.example.net',
+    rtt: RTT,
+    lossPercent: 0,
+    network: { asn: 29518, organisation: 'Bredband2 AB' },
+    location: { city: 'Linköping', country: 'SE', point: { lat: 58.4, lng: 15.6 }, accuracyRadiusKm: 76 },
+    placement: { placed: true },
+  };
+
+  it('shows a Placed Hop with the fields of its row, its RTT min/avg/max and no reason', () => {
+    expect(hopDetails(placed, null)).toEqual({
+      name: 'Hop 4',
+      title: 'Hop 4',
+      fields: [
+        { label: 'Address', value: '89.160.20.128' },
+        { label: 'Hostname', value: 'edge.example.net' },
+        { label: 'Network', value: 'AS29518 Bredband2 AB' },
+        { label: 'Location', value: 'Linköping, SE (approximate)' },
+        { label: 'RTT min / avg / max', value: '1.9 / 2.1 / 2.4 ms' },
+        { label: 'Loss', value: '0 %' },
+      ],
+      reason: null,
+    });
+  });
+
+  it('says why an Unplaced Hop is not on the globe, for each reason (FR-13)', () => {
+    const unplaced = (placement: Placement) => hopDetails({ ...placed, placement }, null).reason;
+    expect(unplaced({ placed: false, reason: 'no-location' })).toBe('Not placed: no location');
+    expect(unplaced({ placed: false, reason: 'country-only' })).toBe('Not placed: country only');
+    expect(unplaced({ placed: false, reason: 'implausible' })).toBe(
+      'Not placed: implausible location for its round-trip time',
+    );
+  });
+
+  it('shows a Silent Hop as "No response", with no RTT, and says it did not answer', () => {
+    expect(hopDetails({ index: 3, kind: 'silent', enriched: false, lossPercent: 100 }, null)).toEqual({
+      name: 'Hop 3',
+      title: 'Hop 3',
+      fields: [
+        { label: 'Address', value: 'No response' },
+        { label: 'Hostname', value: '—' },
+        { label: 'Network', value: '—' },
+        { label: 'Location', value: '—' },
+        { label: 'RTT min / avg / max', value: '—' },
+        { label: 'Loss', value: '100 %' },
+      ],
+      reason: 'Silent: did not answer',
+    });
+  });
+
+  it('shows an Internal Hop as "Internal hop", with only its latency, and says why it has no location', () => {
+    const details = hopDetails({ index: 1, kind: 'internal', enriched: false, rtt: RTT }, null);
+    expect(details.fields).toContainEqual({ label: 'Address', value: 'Internal hop' });
+    expect(details.fields).toContainEqual({ label: 'RTT min / avg / max', value: '1.9 / 2.1 / 2.4 ms' });
+    expect(details.reason).toBe('Internal: a private address, so it has no location');
+  });
+
+  it('titles the Hop that is the Destination as the Destination, keeping its name', () => {
+    expect(hopDetails(placed, '89.160.20.128')).toMatchObject({ name: 'Hop 4', title: 'Destination (Hop 4)' });
+  });
+});
+
+describe('originDetails: the popup of the Origin (FR-17)', () => {
+  it('shows the Probe, its network and its approximate location', () => {
+    const origin: Origin = {
+      kind: 'probe',
+      label: 'Globalping probe, Ashburn, US (AS14618)',
+      network: { asn: 14618, organisation: 'Amazon.com, Inc.' },
+      location: { city: 'Ashburn', country: 'US', point: { lat: 39.04, lng: -77.49 }, accuracyRadiusKm: 20 },
+    };
+    expect(originDetails(origin)).toEqual({
+      name: 'Origin',
+      title: 'Origin',
+      fields: [
+        { label: 'Probe', value: 'Globalping probe, Ashburn, US (AS14618)' },
+        { label: 'Network', value: 'AS14618 Amazon.com, Inc.' },
+        { label: 'Location', value: 'Ashburn, US (approximate)' },
+      ],
+      reason: null,
+    });
+  });
+});
+

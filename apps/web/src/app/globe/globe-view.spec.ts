@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/angular';
 import type { GlobeInstance } from 'globe.gl';
+import { KEEPS_POPUP } from '../panels/hop-popup';
 import { GLOBE_LIBRARY, GlobeViewComponent, type GlobeLibrary } from './globe-view';
 import type { GlobeArc, GlobeLabel, GlobeMarker } from './globe-route';
 
@@ -58,6 +59,8 @@ const ORIGIN: GlobeMarker = {
   colour: '#e5e7eb',
   faint: false,
   label: 'Origin: Ashburn, US (approximate)',
+  highlighted: false,
+  selected: false,
 };
 const HOP: GlobeMarker = {
   id: 'hop-4',
@@ -68,6 +71,8 @@ const HOP: GlobeMarker = {
   colour: 'hsl(28 100% 50%)',
   faint: true,
   label: 'Hop 4: London, GB (approximate)',
+  highlighted: false,
+  selected: false,
 };
 const GAP: GlobeArc = {
   id: 'origin-hop-4',
@@ -109,6 +114,24 @@ function htmlElementAt(globe: FakeGlobe, index: number): HTMLElement {
   const [toElement] = globe.last('htmlElement') ?? [];
   if (!Array.isArray(data) || typeof toElement !== 'function') throw new Error('No HTML elements given to the globe');
   return (toElement as (datum: unknown) => HTMLElement)(data[index]);
+}
+
+/** Renders the globe with a popup given to it, as the page does. */
+async function renderWithPopup(markers: GlobeMarker[]) {
+  FakeGlobe.instances.length = 0;
+  const view = await render(
+    `<app-globe-view [markers]="markers" [arcs]="[]" [labels]="[]"><p>Popup of Hop 4</p></app-globe-view>`,
+    {
+      imports: [GlobeViewComponent],
+      componentProperties: { markers },
+      providers: [{ provide: GLOBE_LIBRARY, useValue: () => Promise.resolve(libraryOf()) }],
+    },
+  );
+  await settle();
+  view.detectChanges();
+  const globe = FakeGlobe.instances[0];
+  if (!globe) throw new Error('no globe');
+  return { ...view, globe };
 }
 
 describe('GlobeViewComponent (ADR-0001)', () => {
@@ -199,6 +222,51 @@ describe('GlobeViewComponent (ADR-0001)', () => {
 
     expect(markerClick).toHaveBeenCalledWith(HOP);
     expect(markerHover.mock.calls).toEqual([[HOP], [null]]);
+  });
+
+  it('highlights the marker of the highlighted Hop (FR-14)', async () => {
+    const { globe } = await renderGlobe({ markers: [ORIGIN, { ...HOP, highlighted: true }] });
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+
+    expect(htmlElementAt(fake, 0).classList).not.toContain('globe-marker--highlighted');
+    expect(htmlElementAt(fake, 1).classList).toContain('globe-marker--highlighted');
+  });
+
+  it('lets a click on a marker pick its Hop without closing the popup first', async () => {
+    const { globe } = await renderGlobe();
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+
+    expect(htmlElementAt(fake, 1).hasAttribute(KEEPS_POPUP)).toBe(true);
+  });
+
+  it("attaches the popup to the selected Hop's marker, so it turns with the globe (FR-17)", async () => {
+    const { globe } = await renderWithPopup([ORIGIN, { ...HOP, selected: true }]);
+
+    const [data] = globe.last('htmlElementsData') ?? [];
+    expect(data).toHaveLength(3);
+    const [lat] = globe.last('htmlLat') ?? [];
+    expect((lat as (datum: unknown) => number)(Array.isArray(data) ? data[2] : null)).toBe(51.5);
+    expect(htmlElementAt(globe, 2).textContent).toContain('Popup of Hop 4');
+  });
+
+  it('pins the popup of a Hop with no marker to the corner of the globe, never at a guessed place', async () => {
+    const { globe, container } = await renderWithPopup([ORIGIN, HOP]);
+
+    expect(globe.last('htmlElementsData')?.[0]).toHaveLength(2);
+    const pinned = container.querySelector('.globe-view > .globe-popup--pinned');
+    expect(pinned?.textContent).toContain('Popup of Hop 4');
+  });
+
+  it('pins the popup again when its Hop no longer has a marker', async () => {
+    const { globe, container, rerender, detectChanges } = await renderWithPopup([ORIGIN, { ...HOP, selected: true }]);
+    htmlElementAt(globe, 2);
+
+    await rerender({ componentProperties: { markers: [ORIGIN, HOP] } });
+    detectChanges();
+
+    expect(container.querySelector('.globe-view > .globe-popup--pinned')?.textContent).toContain('Popup of Hop 4');
   });
 
   it('points the camera at the focused Hop', async () => {

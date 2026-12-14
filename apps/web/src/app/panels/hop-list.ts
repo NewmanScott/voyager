@@ -1,14 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import type { Hop } from '@voyager/contracts';
-import { toHopRow } from './route-text';
+import type { HopSelection } from '../globe/globe-route';
+import { HopPopup, KEEPS_POPUP } from './hop-popup';
+import { hopDetails, toHopRow } from './route-text';
 
 /**
  * Every Hop of the Route in TTL order, filled in as each is discovered and updated as it is enriched
- * (FR-6, FR-11, FR-12), with the reason a Hop is not placed (FR-13).
+ * (FR-6, FR-11, FR-12), with the reason a Hop is not placed (FR-13). Linked to the globe both ways
+ * (FR-14): it highlights and selects Hops, and shows the Hops highlighted and selected on the globe.
+ * Each Hop's button is the keyboard path to its popup (NFR-4).
  */
 @Component({
   selector: 'app-hop-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [HopPopup],
+  // A click in the list picks a Hop, or does nothing: it never closes the popup.
+  host: { [KEEPS_POPUP]: '' },
   template: `
     <section aria-labelledby="hops-heading">
       <h2 id="hops-heading">Hops</h2>
@@ -26,8 +33,25 @@ import { toHopRow } from './route-text';
         </thead>
         <tbody>
           @for (row of rows(); track row.index) {
-            <tr [class]="row.kind">
-              <td>{{ row.index }}</td>
+            <tr
+              [class]="row.kind"
+              [class.highlighted]="highlightedHop() === row.index"
+              [class.selected]="selectedHop() === row.index"
+              (click)="selectedHopChange.emit(row.index)"
+              (mouseenter)="highlightedHopChange.emit(row.index)"
+              (mouseleave)="highlightedHopChange.emit(null)"
+            >
+              <td>
+                <button
+                  type="button"
+                  class="hop-button"
+                  [attr.aria-expanded]="selectedHop() === row.index"
+                  (focusin)="highlightedHopChange.emit(row.index)"
+                  (focusout)="highlightedHopChange.emit(null)"
+                >
+                  Hop {{ row.index }}
+                </button>
+              </td>
               <td>
                 @if (row.kind === 'responding') {
                   <code>{{ row.address }}</code>
@@ -46,6 +70,13 @@ import { toHopRow } from './route-text';
               <td>{{ row.rtt }}</td>
               <td>{{ row.loss }}</td>
             </tr>
+            @if (selectedHop() === row.index && inlineDetails(); as details) {
+              <tr class="popup-row">
+                <td colspan="7">
+                  <app-hop-popup [details]="details" (closed)="selectedHopChange.emit(null)" />
+                </td>
+              </tr>
+            }
           }
         </tbody>
       </table>
@@ -72,10 +103,50 @@ import { toHopRow } from './route-text';
       color: #555;
       font-style: italic;
     }
+    tbody tr {
+      cursor: pointer;
+    }
+    tr.highlighted,
+    tr.selected {
+      background: #fff4e6;
+    }
+    .hop-button {
+      padding: 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      color: inherit;
+      text-decoration: underline dotted;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    tr.popup-row {
+      cursor: auto;
+    }
   `,
 })
 export class HopList {
   readonly hops = input.required<readonly Hop[]>();
+  /** So the popup can title the Hop that is the Destination. */
+  readonly destinationIp = input<string | null>(null);
+  /**
+   * The Hop highlighted here or on the globe (FR-14). An input and an output rather than a `model`:
+   * the list never keeps a highlight of its own, so it can't drift from the globe's.
+   */
+  readonly highlightedHop = input<HopSelection | null>(null);
+  readonly highlightedHopChange = output<HopSelection | null>();
+  /** The Hop whose popup is open (FR-17). */
+  readonly selectedHop = input<HopSelection | null>(null);
+  readonly selectedHopChange = output<HopSelection | null>();
+  /** Without WebGL there is no globe to hold the popup, so it opens under its row (FR-27). */
+  readonly inlinePopup = input(false);
 
   protected readonly rows = computed(() => this.hops().map(toHopRow));
+
+  /** The popup shown in the list, without WebGL. */
+  protected readonly inlineDetails = computed(() => {
+    const selected = this.selectedHop();
+    const hop = this.hops().find((candidate) => candidate.index === selected);
+    return this.inlinePopup() && hop !== undefined ? hopDetails(hop, this.destinationIp()) : null;
+  });
 }

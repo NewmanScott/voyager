@@ -9,7 +9,15 @@ const ASHBURN: Origin = {
 };
 
 function input(overrides: Partial<GlobeRouteInput> = {}): GlobeRouteInput {
-  return { phase: 'ready', origin: ASHBURN, destinationIp: '203.0.113.9', hops: [], ...overrides };
+  return {
+    phase: 'ready',
+    origin: ASHBURN,
+    destinationIp: '203.0.113.9',
+    hops: [],
+    highlightedHop: null,
+    selectedHop: null,
+    ...overrides,
+  };
 }
 
 describe('toGlobeRoute: the Origin (FR-15)', () => {
@@ -52,6 +60,8 @@ function responding(index: number, avgMs: number, overrides: Partial<RespondingH
     ...overrides,
   };
 }
+
+const LONDON = { location: { city: 'London', country: 'GB', point: { lat: 51.5, lng: -0.1 }, accuracyRadiusKm: 20 } };
 
 const silent = (index: number): Hop => ({ index, kind: 'silent', enriched: false, lossPercent: 100 });
 const internal = (index: number, avgMs: number): Hop => ({
@@ -178,9 +188,29 @@ describe('toGlobeRoute: arcs (FR-15)', () => {
     ];
     const arcs = toGlobeRoute(input({ hops })).arcs;
     expect(arcs.map(({ dashed, hiddenHops, label }) => ({ dashed, hiddenHops, label }))).toEqual([
-      { dashed: true, hiddenHops: 3, label: '3 hops not shown' },
-      { dashed: true, hiddenHops: 1, label: '1 hop not shown' },
+      { dashed: true, hiddenHops: 3, label: '3 hops not shown: 1 internal, 1 silent, 1 not located' },
+      { dashed: true, hiddenHops: 1, label: '1 hop not shown (silent)' },
     ]);
+  });
+
+  it('breaks the Hops not shown down by kind, counting every Responding Hop not Placed as not located', () => {
+    const hops = [
+      internal(1, 0.5),
+      internal(2, 0.6),
+      responding(3, 1, { enriched: false, placement: { placed: false, reason: 'pending' } }),
+      internal(4, 0.7),
+      silent(5),
+      responding(6, 2, { placement: { placed: false, reason: 'implausible' } }),
+      responding(7, 3, { placement: { placed: false, reason: 'no-location' } }),
+      responding(8, 4),
+    ];
+    expect(toGlobeRoute(input({ hops })).arcs[0]?.label).toBe('7 hops not shown: 3 internal, 1 silent, 3 not located');
+  });
+
+  it('keeps the short form for a gap of one kind', () => {
+    const unplaced = { placement: { placed: false, reason: 'country-only' } } as const;
+    const hops = [responding(1, 1, unplaced), responding(2, 2, unplaced), responding(3, 3)];
+    expect(toGlobeRoute(input({ hops })).arcs[0]?.label).toBe('2 hops not shown (not located)');
   });
 
   it('labels each dashed arc halfway along the great circle between its two markers', () => {
@@ -205,10 +235,46 @@ describe('toGlobeRoute: arcs (FR-15)', () => {
     expect(arc?.faint).toBe(true);
   });
 
+  it('leaves out the label of an arc shorter than 3° of great circle, so it never covers a marker', () => {
+    const nearby = { location: { city: 'Leesburg', country: 'US', point: { lat: 39.04, lng: -74.5 }, accuracyRadiusKm: 20 } };
+    const beyond = { location: { city: 'Trenton', country: 'US', point: { lat: 39.04, lng: -73.5 }, accuracyRadiusKm: 20 } };
+    const short = toGlobeRoute(input({ hops: [silent(1), responding(2, 1, nearby)] }));
+    expect(short.arcs[0]?.label).toBe('1 hop not shown (silent)');
+    expect(short.labels).toEqual([]);
+    expect(toGlobeRoute(input({ hops: [silent(1), responding(2, 1, beyond)] })).labels).toHaveLength(1);
+  });
+
   it('draws gap labels faint until the Trace is ready', () => {
-    const hops = [silent(1), responding(2, 1)];
+    const hops = [silent(1), responding(2, 1, LONDON)];
     expect(toGlobeRoute(input({ phase: 'tracing', hops })).labels.map((label) => label.faint)).toEqual([true]);
     expect(toGlobeRoute(input({ phase: 'ready', hops })).labels.map((label) => label.faint)).toEqual([false]);
+  });
+});
+
+describe('toGlobeRoute: the highlighted and the selected Hop (FR-14, FR-17)', () => {
+  const hops = [responding(1, 1), responding(2, 2, { ip: '203.0.113.9' })];
+  const flags = (overrides: Partial<GlobeRouteInput>) =>
+    toGlobeRoute(input({ hops, ...overrides })).markers.map(({ id, highlighted, selected }) => [id, highlighted, selected]);
+
+  it('highlights the marker of the highlighted Hop, the Destination included', () => {
+    expect(flags({ highlightedHop: 2 })).toEqual([
+      ['origin', false, false],
+      ['hop-1', false, false],
+      ['destination', true, false],
+    ]);
+  });
+
+  it('marks the marker of the selected Hop, or the Origin, as the one with the popup', () => {
+    expect(flags({ selectedHop: 1, highlightedHop: 'origin' })).toEqual([
+      ['origin', true, false],
+      ['hop-1', false, true],
+      ['destination', false, false],
+    ]);
+    expect(flags({ selectedHop: 'origin' }).filter(([, , selected]) => selected)).toEqual([['origin', false, true]]);
+  });
+
+  it('marks no marker for a Hop that has none', () => {
+    expect(flags({ selectedHop: 7, highlightedHop: 7 }).flatMap(([, highlighted, selected]) => [highlighted, selected])).not.toContain(true);
   });
 });
 
@@ -217,10 +283,10 @@ describe('routeOutline: the Route as text, without WebGL (FR-27)', () => {
     const hops = [silent(1), silent(2), responding(3, 2), responding(4, 3), silent(5), responding(6, 4, { ip: '203.0.113.9' })];
     expect(routeOutline(toGlobeRoute(input({ hops })))).toEqual([
       'Origin: Ashburn, US (approximate)',
-      '2 hops not shown',
+      '2 hops not shown (silent)',
       'Hop 3: Washington, US (approximate)',
       'Hop 4: Washington, US (approximate)',
-      '1 hop not shown',
+      '1 hop not shown (silent)',
       'Destination (Hop 6): Washington, US (approximate)',
     ]);
   });

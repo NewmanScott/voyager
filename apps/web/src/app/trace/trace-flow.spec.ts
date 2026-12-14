@@ -383,9 +383,9 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     send(view, stream, 'hop', HOPS[2]);
     send(view, stream, 'hop', HOPS[0]);
 
-    expect(hopRows().map((cells) => cells[0])).toEqual(['1', '3']);
+    expect(hopRows().map((cells) => cells[0])).toEqual(['Hop 1', 'Hop 3']);
     send(view, stream, 'hop', HOPS[1]);
-    expect(hopRows().map((cells) => cells[0])).toEqual(['1', '2', '3']);
+    expect(hopRows().map((cells) => cells[0])).toEqual(['Hop 1', 'Hop 2', 'Hop 3']);
   });
 
   it('shows Responding Hops with IP, hostname, RTT and loss, not yet located; Silent as "No response"; Internal as "Internal hop" with latency only', async () => {
@@ -395,10 +395,10 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     for (const hop of HOPS) send(view, stream, 'hop', hop);
 
     expect(hopRows()).toEqual([
-      ['1', 'Internal hop', '—', '—', '—', '0.5 ms', '—'],
-      ['2', '52.93.28.155', '—', '—', 'Not located yet', '2.1 ms', '0 %'],
-      ['3', 'No response', '—', '—', '—', '—', '100 %'],
-      ['4', '93.184.215.14', 'edge.example.net', '—', 'Not located yet', '3.6 ms', '33.3 %'],
+      ['Hop 1', 'Internal hop', '—', '—', '—', '0.5 ms', '—'],
+      ['Hop 2', '52.93.28.155', '—', '—', 'Not located yet', '2.1 ms', '0 %'],
+      ['Hop 3', 'No response', '—', '—', '—', '—', '100 %'],
+      ['Hop 4', '93.184.215.14', 'edge.example.net', '—', 'Not located yet', '3.6 ms', '33.3 %'],
     ]);
   });
 
@@ -408,7 +408,7 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     send(view, stream, 'hop', HOPS[1]);
     send(view, stream, 'hop', { ...HOPS[1], enriched: true, hostname: 'renamed.example.net' });
 
-    expect(hopRows()).toEqual([['2', '52.93.28.155', 'renamed.example.net', '—', '—', '2.1 ms', '0 %']]);
+    expect(hopRows()).toEqual([['Hop 2', '52.93.28.155', 'renamed.example.net', '—', '—', '2.1 ms', '0 %']]);
   });
 
   it("shows an enriched Hop's network and approximate location, and why it is not placed", async () => {
@@ -424,7 +424,7 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     });
 
     expect(hopRows()).toEqual([
-      ['2', '52.93.28.155', '—', 'AS16509 Amazon.com, Inc.', 'Ashburn, US (approximate) Not placed: implausible location for its round-trip time', '2.1 ms', '0 %'],
+      ['Hop 2', '52.93.28.155', '—', 'AS16509 Amazon.com, Inc.', 'Ashburn, US (approximate) Not placed: implausible location for its round-trip time', '2.1 ms', '0 %'],
     ]);
   });
 
@@ -573,7 +573,7 @@ describe('The Route on the globe (FR-15, FR-27)', () => {
     const route = screen.getByRole('region', { name: 'Route' });
     expect(within(route).getAllByRole('listitem').map((item) => item.textContent.trim())).toEqual([
       'Origin: Ashburn, US (approximate)',
-      '2 hops not shown',
+      '2 hops not shown (silent)',
       'Hop 3: Washington, US (approximate)',
     ]);
     expect(within(screen.getByRole('region', { name: 'Hops' })).getAllByRole('row')).toHaveLength(1 + 3);
@@ -589,5 +589,94 @@ describe('The Route on the globe (FR-15, FR-27)', () => {
 
     await submit(view);
     expect(route().textContent).not.toContain('Origin');
+  });
+});
+
+describe('Inspecting a Hop (FR-14, FR-17)', () => {
+  const UNPLACED: Hop = {
+    index: 2,
+    kind: 'responding',
+    enriched: true,
+    ip: '52.93.28.155',
+    hostname: null,
+    rtt: { minMs: 1.8, avgMs: 2.1, maxMs: 2.6, samples: 3 },
+    lossPercent: 0,
+    network: { asn: 16509, organisation: 'Amazon.com, Inc.' },
+    location: { city: null, country: 'US', point: null, accuracyRadiusKm: null },
+    placement: { placed: false, reason: 'country-only' },
+  };
+
+  async function tracedRoute(webGl: boolean) {
+    const view = await renderApp({ webGl });
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'tracing', at: AT });
+    send(view, stream, 'hop', { index: 1, kind: 'silent', enriched: false, lossPercent: 100 });
+    send(view, stream, 'hop', UNPLACED);
+    return view;
+  }
+
+  const hopButton = (name: string) =>
+    within(screen.getByRole('region', { name: 'Hops' })).getByRole('button', { name });
+
+  it('opens an Unplaced Hop from its row, pinned on the globe, saying why it is not on the globe', async () => {
+    const view = await tracedRoute(true);
+
+    hopButton('Hop 2').click();
+    view.detectChanges();
+
+    const dialog = screen.getByRole('dialog', { name: 'Hop 2' });
+    expect(dialog.textContent).toContain('1.8 / 2.1 / 2.6 ms');
+    expect(dialog.textContent).toContain('Not placed: country only');
+    expect(dialog.closest('.globe-view')).not.toBeNull();
+  });
+
+  it('keeps one popup open: picking another Hop switches to it', async () => {
+    const view = await tracedRoute(true);
+
+    hopButton('Hop 2').click();
+    view.detectChanges();
+    hopButton('Hop 1').click();
+    view.detectChanges();
+
+    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Hop 1']);
+    expect(screen.getByRole('dialog').textContent).toContain('Silent: did not answer');
+  });
+
+  it('closes the popup on Escape and keeps focus on the Hop button (NFR-4)', async () => {
+    const view = await tracedRoute(true);
+    const button = hopButton('Hop 2');
+    button.focus();
+    button.click();
+    view.detectChanges();
+
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    view.detectChanges();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('closes the popup on a click outside it and outside the list', async () => {
+    const view = await tracedRoute(true);
+    hopButton('Hop 2').click();
+    view.detectChanges();
+
+    screen.getByRole('heading', { name: 'Hops' }).click();
+    view.detectChanges();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    document.body.click();
+    view.detectChanges();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('without WebGL, opens the popup under the row', async () => {
+    const view = await tracedRoute(false);
+
+    hopButton('Hop 2').click();
+    view.detectChanges();
+
+    const dialog = within(screen.getByRole('region', { name: 'Hops' })).getByRole('dialog', { name: 'Hop 2' });
+    expect(dialog.textContent).toContain('Not placed: country only');
   });
 });

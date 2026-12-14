@@ -16,6 +16,7 @@ import {
 } from '@angular/core';
 import type { GlobeInstance } from 'globe.gl';
 import { z } from 'zod';
+import { KEEPS_POPUP } from '../panels/hop-popup';
 import type { GlobeArc, GlobeLabel, GlobeMarker } from './globe-route';
 
 /** globe.gl's constructor and the land it draws, loaded together on demand. */
@@ -47,8 +48,11 @@ export const GLOBE_LIBRARY = new InjectionToken<() => Promise<GlobeLibrary>>('GL
   factory: () => loadGlobeLibrary,
 });
 
-/** One HTML element on the globe: a marker, or the "N hops not shown" label of a dashed arc. */
-type GlobeElement = { marker: GlobeMarker } | { gap: GlobeLabel };
+/**
+ * One HTML element on the globe: a marker, the "N hops not shown" label of a dashed arc, or the
+ * popup at the selected marker.
+ */
+type GlobeElement = { marker: GlobeMarker } | { gap: GlobeLabel } | { popupAt: GlobeMarker };
 
 /** globe.gl hands each accessor back one of the objects it was given, typed only as `object`. */
 const ofArc =
@@ -59,7 +63,8 @@ const ofElement =
   <T>(read: (element: GlobeElement) => T) =>
   (element: object): T =>
     read(element as GlobeElement);
-const pointOf = (element: GlobeElement): GlobeMarker | GlobeLabel => ('gap' in element ? element.gap : element.marker);
+const pointOf = (element: GlobeElement): GlobeMarker | GlobeLabel =>
+  'gap' in element ? element.gap : 'popupAt' in element ? element.popupAt : element.marker;
 
 const ZOOM_STEP = 0.7;
 const MIN_ALTITUDE = 0.3;
@@ -74,7 +79,8 @@ const BACKGROUND_COLOUR = '#0b1020';
 /**
  * The globe (FR-15, FR-16, FR-18): a thin adapter over globe.gl (ADR-0001). It draws the markers and
  * arcs it is given and reports clicks and hovers; the mapping from the Trace is done in
- * `toGlobeRoute`. Markers are HTML elements, so a popup can be attached to them later (#24).
+ * `toGlobeRoute`. The popup it is given as content is attached to the selected marker, so it turns
+ * with the globe (FR-17); a Hop with no marker has it pinned to the corner instead.
  */
 @Component({
   selector: 'app-globe-view',
@@ -83,8 +89,9 @@ const BACKGROUND_COLOUR = '#0b1020';
   encapsulation: ViewEncapsulation.None,
   host: { '[style.--globe-background]': 'BACKGROUND_COLOUR' },
   template: `
-    <div class="globe-view">
+    <div #view class="globe-view">
       <div #canvas class="globe-canvas"></div>
+      <div #popup class="globe-popup globe-popup--pinned"><ng-content /></div>
       <div class="globe-zoom">
         <button type="button" aria-label="Zoom in" (click)="zoom(ZOOM_STEP)">+</button>
         <button type="button" aria-label="Zoom out" (click)="zoom(1 / ZOOM_STEP)">−</button>
@@ -112,6 +119,8 @@ export class GlobeViewComponent {
   protected readonly loadFailed = signal(false);
   private readonly globe = signal<GlobeInstance | null>(null);
   private readonly canvas = viewChild.required<ElementRef<HTMLElement>>('canvas');
+  private readonly view = viewChild.required<ElementRef<HTMLElement>>('view');
+  private readonly popup = viewChild.required<ElementRef<HTMLElement>>('popup');
 
   constructor() {
     const load = inject(GLOBE_LIBRARY);
@@ -146,10 +155,13 @@ export class GlobeViewComponent {
     effect(() => {
       const globe = this.globe();
       if (globe === null) return;
+      const selected = this.markers().find((marker) => marker.selected);
       const elements: GlobeElement[] = [
         ...this.markers().map((marker) => ({ marker })),
         ...this.labels().map((gap) => ({ gap })),
+        ...(selected === undefined ? [] : [{ popupAt: selected }]),
       ];
+      if (selected === undefined) this.pinPopup();
       globe.htmlElementsData(elements).arcsData([...this.arcs()]);
     });
 
@@ -205,8 +217,24 @@ export class GlobeViewComponent {
       .arcLabel(ofArc((arc) => arc.label ?? ''));
   }
 
-  /** The HTML element globe.gl places for a marker or a gap label. */
+  /** Puts the popup back in the corner of the globe, out of globe.gl's hands. */
+  private pinPopup(): void {
+    const popup = this.popup().nativeElement;
+    popup.classList.add('globe-popup--pinned');
+    this.view().nativeElement.appendChild(popup);
+  }
+
+  /** The HTML element globe.gl places for a marker, a gap label or the popup. */
   private element(globeElement: GlobeElement): HTMLElement {
+    if ('popupAt' in globeElement) {
+      // A fresh anchor each time: globe.gl drops the old one, and the popup moves with it.
+      const anchor = document.createElement('div');
+      anchor.className = 'globe-popup-anchor';
+      const popup = this.popup().nativeElement;
+      popup.classList.remove('globe-popup--pinned');
+      anchor.appendChild(popup);
+      return anchor;
+    }
     if ('gap' in globeElement) {
       const { gap } = globeElement;
       const label = document.createElement('span');
@@ -222,6 +250,9 @@ export class GlobeViewComponent {
     element.tabIndex = -1;
     element.className = `globe-marker globe-marker--${marker.kind}`;
     if (marker.faint) element.classList.add('globe-marker--faint');
+    if (marker.highlighted) element.classList.add('globe-marker--highlighted');
+    // A click on a marker picks its Hop, which switches the popup rather than closing it.
+    element.setAttribute(KEEPS_POPUP, '');
     element.style.setProperty('--marker-colour', marker.colour);
     element.setAttribute('aria-label', marker.label);
     element.title = marker.label;
