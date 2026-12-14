@@ -171,12 +171,6 @@ function ipmapAnswer(lookup: IpmapLookup, ip: string): IpmapAnswer {
   return lookup.ok ? (lookup.answers.get(ip) ?? NO_IPMAP_ANSWER) : NO_IPMAP_ANSWER;
 }
 
-/** The Route after `enriching`: its summary, and the Destination as Enrichment found it. */
-interface EnrichedRoute {
-  summary: TraceSummary;
-  destination: Destination | null;
-}
-
 /**
  * Creates Traces and runs each through its Phases (architecture.md §3.3), recording every change
  * in the store as an event.
@@ -270,8 +264,8 @@ export class Traces {
         };
         record({ ...trace, warnings: [...trace.warnings, warning] }, { event: 'warning', data: warning });
       }
-      const { summary, destination } = await this.traceRoute(() => trace, destinationIp, viewer, signal, record, log);
-      const { finished, at } = this.finish({ ...trace, summary, destination }, 'ready');
+      const summary = await this.traceRoute(() => trace, destinationIp, viewer, signal, record, log);
+      const { finished, at } = this.finish({ ...trace, summary }, 'ready');
       record(finished, { event: 'phase', data: { phase: 'ready', at } });
       record(finished, { event: 'completed', data: finished });
       log.info({ phase: 'ready', summary: finished.summary }, 'Trace ready');
@@ -300,8 +294,7 @@ export class Traces {
    * `tracing`, then `enriching`: streams the Origin and each Hop (redacted) as the Trace Source
    * finds them, then the Warnings, the HTTP Check and the summary. A timeout after the first Hop
    * keeps the Hops so far and adds `TRACE_TRUNCATED` (architecture.md §3.3); before it, it throws.
-   * `current` reads the latest snapshot, which `record` replaces. Returns the Route's summary and
-   * the enriched Destination, which the `completed` snapshot carries.
+   * `current` reads the latest snapshot, which `record` replaces. Returns the Route's summary.
    */
   private async traceRoute(
     current: () => Trace,
@@ -310,7 +303,7 @@ export class Traces {
     signal: AbortSignal,
     record: RecordEvent,
     log: FastifyBaseLogger,
-  ): Promise<EnrichedRoute> {
+  ): Promise<TraceSummary> {
     const { traceSource } = this.options;
     const tracingStarted = this.options.now();
     const tracingAt = tracingStarted.toISOString();
@@ -372,19 +365,20 @@ export class Traces {
       // One IPmap request for the whole Route, sent before GeoLite2 is read (architecture.md §3.4).
       const lookup = this.locateWithIpmap(current(), destinationIp, signal, log);
       const enrichingAt = this.options.now().toISOString();
-      record({ ...current(), phase: 'enriching' }, { event: 'phase', data: { phase: 'enriching', at: enrichingAt } });
       const ipmap = await lookup;
-      if (!ipmap.ok && !signal.aborted) {
-        this.warn(current, 'IPMAP_UNAVAILABLE', 'RIPE IPmap could not be reached, so Hops were placed with GeoLite2 alone.', record);
-      }
+      // `enriching` is sent once IPmap has answered, so it carries the enriched Destination.
       const { destination } = current();
       const enrichedDestination =
         destination === null ? null : enrichDestination(destination, this.options.geo, ipmapAnswer(ipmap, destination.ip));
+      record({ ...current(), phase: 'enriching', destination: enrichedDestination }, { event: 'phase', data: { phase: 'enriching', at: enrichingAt } });
+      if (!ipmap.ok && !signal.aborted) {
+        this.warn(current, 'IPMAP_UNAVAILABLE', 'RIPE IPmap could not be reached, so Hops were placed with GeoLite2 alone.', record);
+      }
       this.enrich(current, ipmap, record, log);
       const settled = await httpCheck;
       if (settled !== null) this.recordHttpCheck(current, settled, record, log);
       if (signal.reason instanceof Shutdown) throw signal.reason;
-      return { summary: summarise(current().hops, destinationIp), destination: enrichedDestination };
+      return summarise(current().hops, destinationIp);
     } finally {
       clearTimeout(httpCheckTimer);
       httpCheckRun.abort();

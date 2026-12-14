@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { CreateTraceResponse, Trace, TraceEvent, type RawHop, type TraceRecording } from '@voyager/contracts';
@@ -1153,6 +1153,28 @@ describe('enriching the Route (#21)', () => {
       const completed = messages.flatMap((m) => (m.event.event === 'completed' ? [m.event.data] : []));
       expect(completed[0]?.destination?.anycast).toBe(true);
       expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
+    });
+
+    it('shows the enriched Destination while the Trace is enriching, once IPmap has answered', async () => {
+      const { ipmap } = fakeIpmap({ '89.160.20.128': { kind: 'anycast' } });
+      // A stalled HTTP Check holds the Trace in `enriching` once every Hop is enriched.
+      const traceSource = fakeSource({ recording: FROM_LONDON, stallHttpCheck: true });
+      const api = await start({ traceSource, ipmap }, { httpCheckTimeoutMs: 5_000 });
+      const { body } = await postTrace(api, 'http://89.160.20.128/');
+
+      const enriching = await vi.waitFor(async () => {
+        const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+        if (!snapshot.warnings.some((w) => w.code === 'ENRICHMENT_PARTIAL')) throw new Error('Hops not enriched yet');
+        return snapshot;
+      });
+      expect(enriching.phase).toBe('enriching');
+      expect(enriching.destination).toEqual({
+        ip: '89.160.20.128',
+        network: { asn: 29518, organisation: 'Bredband2 AB' },
+        location: { city: 'Linköping', country: 'SE', point: { lat: 58.4167, lng: 15.6167 }, accuracyRadiusKm: 76 },
+        anycast: true,
+      });
+      await api.inject({ method: 'DELETE', url: `/api/v1/traces/${body.traceId}` });
     });
 
     it("asks IPmap once, for the Destination and the Responding Hops only: never an Internal Hop or the Viewer's IP", async () => {

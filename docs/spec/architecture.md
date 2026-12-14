@@ -154,7 +154,7 @@ The ASN and network owner always come from GeoLite2 ASN.
 - Each Responding Hop is sent again as a `hop` event with the same `index` and `enriched: true`. If any Responding Hop is Unplaced, the Trace gets `ENRICHMENT_PARTIAL`.
 - Without the `.mmdb` files the API refuses to start in production. In development it logs one warning and every Responding Hop is Unplaced with `no-location` (so `ENRICHMENT_PARTIAL`).
 
-Internal and Silent Hops are never enriched. The Destination is located in GeoLite2 and is always shown in the summary, with no placement. It is labelled `anycast: true` when IPmap finds it anycast, and is then shown as "Anycast: served from many locations", not as a city. The enriched Destination is sent in the `completed` snapshot.
+Internal and Silent Hops are never enriched. The Destination is located in GeoLite2 and is always shown in the summary, with no placement. It is labelled `anycast: true` when IPmap finds it anycast, and is then shown as "Anycast: served from many locations", not as a city. The Trace moves to `enriching` once IPmap has answered, and its snapshot from then on carries the enriched Destination (as does `completed`).
 
 ### 3.5 Eventing
 
