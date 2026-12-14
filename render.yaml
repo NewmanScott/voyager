@@ -37,6 +37,9 @@ services:
       # Globalping `magic` location when the Viewer's country is unknown or has no Probe (spike 0001).
       - key: DEFAULT_PROBE_LOCATION
         value: Virginia+US
+      # RIPE IPmap places Hops before GeoLite2 (ADR-0006). `false` switches it off with no deploy of code.
+      - key: IPMAP_ENABLED
+        value: "true"
       # Optional secret from the Globalping dashboard: without it, lower unauthenticated limits.
       - key: GLOBALPING_TOKEN
         sync: false

@@ -69,6 +69,7 @@ function readyTrace(overrides: Partial<Trace> = {}): Trace {
       ip: '93.184.215.14',
       network: { asn: null, organisation: null },
       location: { city: null, country: null, point: null, accuracyRadiusKm: null },
+      anycast: false,
     },
     origin: null,
     hops: [],
@@ -214,6 +215,7 @@ describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
         ip: '1.1.1.1',
         network: { asn: null, organisation: null },
         location: { city: null, country: null, point: null, accuracyRadiusKm: null },
+        anycast: false,
       },
     }));
     expect(phaseAnnouncement().textContent).toContain('Ready');
@@ -433,6 +435,22 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     ]);
   });
 
+  it('says where a Placed Hop\'s location came from (#41)', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'hop', {
+      ...HOPS[1],
+      enriched: true,
+      network: { asn: 16509, organisation: 'Amazon.com, Inc.' },
+      location: { city: 'Ashburn', country: 'US', point: { lat: 39.04, lng: -77.49 }, accuracyRadiusKm: 8 },
+      placement: { placed: true, source: 'ipmap' },
+    });
+
+    expect(hopRows()).toEqual([
+      ['Hop 2', '52.93.28.155', '—', 'AS16509 Amazon.com, Inc.', 'Ashburn, US (approximate) Location: RIPE IPmap', '2.1 ms', '0 %'],
+    ]);
+  });
+
   it('keeps the Route of the completed Trace', async () => {
     const view = await renderApp();
     const stream = await submit(view);
@@ -470,12 +488,30 @@ describe('The Trace summary (FR-10)', () => {
       ip: '93.184.215.14',
       network: { asn: 15133, organisation: 'Edgecast Inc.' },
       location: { city: 'Los Angeles', country: 'US', point: { lat: 34.05, lng: -118.24 }, accuracyRadiusKm: 20 },
+      anycast: false,
     };
     send(view, stream, 'completed', readyTrace({ hops: HOPS, summary: SUMMARY, destination }));
 
     const summary = screen.getByRole('region', { name: 'Summary' });
     expect(within(summary).getByText('Destination network: AS15133 Edgecast Inc.')).toBeTruthy();
     expect(within(summary).getByText('Destination location: Los Angeles, US (approximate)')).toBeTruthy();
+  });
+
+  it('labels an anycast Destination as served from many locations, with no city (#41)', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'ready', at: AT });
+    const destination = {
+      ip: '93.184.215.14',
+      network: { asn: 13335, organisation: 'Cloudflare, Inc.' },
+      location: { city: 'Delhi', country: 'IN', point: { lat: 28.65, lng: 77.23 }, accuracyRadiusKm: 20 },
+      anycast: true,
+    };
+    send(view, stream, 'completed', readyTrace({ hops: HOPS, summary: SUMMARY, destination }));
+
+    const summary = screen.getByRole('region', { name: 'Summary' });
+    expect(within(summary).getByText('Destination location: Anycast: served from many locations')).toBeTruthy();
+    expect(summary.textContent).not.toContain('Delhi');
   });
 
   it('does not label the total RTT "to destination" when the Destination was not reached', async () => {
@@ -554,7 +590,7 @@ const PLACED: Hop = {
   lossPercent: 0,
   network: { asn: null, organisation: null },
   location: { city: 'Washington', country: 'US', point: { lat: 38.9, lng: -77.04 }, accuracyRadiusKm: 20 },
-  placement: { placed: true },
+  placement: { placed: true, source: 'geolite2' },
 };
 
 describe('The Route on the globe (FR-15, FR-27)', () => {

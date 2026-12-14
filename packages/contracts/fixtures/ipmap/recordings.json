@@ -1,0 +1,377 @@
+{
+  "description": "Written by hand, not recorded: RIPE IPmap answers in the /locate/all shape of spike-routers.json, for the addresses of the Trace Source recordings, so the fake Trace Source places Hops offline. Two Hops in Ashburn with latency evidence; 1.1.1.1 (a Destination the e2e tests trace) anycast, as it really is, with a best guess of Sydney that must be ignored; 93.184.215.14 unknown.",
+  "response": {
+    "status": 200,
+    "body": {
+      "data": {
+        "52.93.28.155": {
+          "id": "ASHBURN-US-VA-DQCJQ8YFQ6Z2PB6F1VJK",
+          "type": "city",
+          "cityName": "Ashburn",
+          "iataCode": "IAD",
+          "latitude": 39.04372,
+          "geonameId": 4744870,
+          "longitude": -77.48749,
+          "stateName": "Virginia",
+          "countryName": "United States",
+          "stateIsoCode": "US-VA",
+          "cityNameAscii": "Ashburn",
+          "pointGeometry": null,
+          "stateAnsiCode": "VA",
+          "cityPopulation": 43511,
+          "countryCodeAlpha2": "US",
+          "countryCodeAlpha3": "USA",
+          "contributions": {
+            "worlds": {
+              "score": 3,
+              "populationScore": 3
+            },
+            "latency": {
+              "score": 9,
+              "radius": {
+                "longitude": -77.49,
+                "latitude": 39.04,
+                "maxDistanceMetres": 8000
+              },
+              "minRtt": 0.4,
+              "latestDay": "2026-12-12",
+              "sourceId": "https://atlas.ripe.net/probes/0",
+              "confirmations": 20
+            }
+          },
+          "score": 42.64031605171518,
+          "geofeed": null,
+          "alternatives": []
+        },
+        "206.126.236.37": {
+          "id": "ASHBURN-US-VA-DQCJQ8YFQ6Z2PB6F1VJK",
+          "type": "city",
+          "cityName": "Ashburn",
+          "iataCode": "IAD",
+          "latitude": 39.04372,
+          "geonameId": 4744870,
+          "longitude": -77.48749,
+          "stateName": "Virginia",
+          "countryName": "United States",
+          "stateIsoCode": "US-VA",
+          "cityNameAscii": "Ashburn",
+          "pointGeometry": null,
+          "stateAnsiCode": "VA",
+          "cityPopulation": 43511,
+          "countryCodeAlpha2": "US",
+          "countryCodeAlpha3": "USA",
+          "contributions": {
+            "worlds": {
+              "score": 3,
+              "populationScore": 3
+            },
+            "latency": {
+              "score": 9,
+              "radius": {
+                "longitude": -77.49,
+                "latitude": 39.04,
+                "maxDistanceMetres": 15000
+              },
+              "minRtt": 0.6,
+              "latestDay": "2026-12-12",
+              "sourceId": "https://atlas.ripe.net/probes/0",
+              "confirmations": 20
+            }
+          },
+          "score": 42.64031605171518,
+          "geofeed": null,
+          "alternatives": []
+        },
+        "1.1.1.1": {
+          "id": "SYDNEY-AU-02-X",
+          "type": "city",
+          "cityName": "Sydney",
+          "iataCode": "SYD",
+          "latitude": -33.86785,
+          "geonameId": 2147714,
+          "longitude": 151.20732,
+          "stateName": "New South Wales",
+          "countryName": "Australia",
+          "stateIsoCode": "AU-NSW",
+          "cityNameAscii": "Sydney",
+          "pointGeometry": null,
+          "stateAnsiCode": "02",
+          "cityPopulation": 4627345,
+          "countryCodeAlpha2": "AU",
+          "countryCodeAlpha3": "AUS",
+          "contributions": {
+            "worlds": {
+              "score": 4,
+              "populationScore": 4
+            },
+            "latency": {
+              "score": 8,
+              "radius": {
+                "longitude": 151.2,
+                "latitude": -33.87,
+                "maxDistanceMetres": 250000
+              },
+              "minRtt": 2.1,
+              "latestDay": "2026-12-12",
+              "sourceId": "https://atlas.ripe.net/probes/0",
+              "confirmations": 0
+            }
+          },
+          "score": 40,
+          "geofeed": null,
+          "alternatives": []
+        }
+      },
+      "metadata": {
+        "distribution": {
+          "version": "1.1.0"
+        },
+        "service": {
+          "contributions": {
+            "52.93.28.155": {
+              "crowdsourced": {
+                "engine": "crowdsourced",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 2
+              },
+              "simple-anycast": {
+                "engine": "simple-anycast",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "anycast": null,
+                  "locating": "52.93.28.155"
+                },
+                "scoreFactor": 4
+              },
+              "ixp": {
+                "engine": "ixp",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 4
+              },
+              "latency": {
+                "engine": "latency",
+                "type": "passive",
+                "empty": false,
+                "metadata": {
+                  "numClusters": 1,
+                  "anycast": false
+                },
+                "scoreFactor": 4
+              },
+              "single-radius": {
+                "engine": "single-radius",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "status": "not-needed",
+                  "locating": false,
+                  "message": "Not scheduling because other engines have results"
+                },
+                "scoreFactor": 4
+              },
+              "reverse-dns": {
+                "engine": "reverse-dns",
+                "type": "mixed",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 1
+              },
+              "worlds": {
+                "engine": "worlds",
+                "type": "passive",
+                "empty": false,
+                "metadata": {},
+                "scoreFactor": 2
+              }
+            },
+            "206.126.236.37": {
+              "crowdsourced": {
+                "engine": "crowdsourced",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 2
+              },
+              "simple-anycast": {
+                "engine": "simple-anycast",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "anycast": null,
+                  "locating": "206.126.236.37"
+                },
+                "scoreFactor": 4
+              },
+              "ixp": {
+                "engine": "ixp",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 4
+              },
+              "latency": {
+                "engine": "latency",
+                "type": "passive",
+                "empty": false,
+                "metadata": {
+                  "numClusters": 1,
+                  "anycast": false
+                },
+                "scoreFactor": 4
+              },
+              "single-radius": {
+                "engine": "single-radius",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "status": "not-needed",
+                  "locating": false,
+                  "message": "Not scheduling because other engines have results"
+                },
+                "scoreFactor": 4
+              },
+              "reverse-dns": {
+                "engine": "reverse-dns",
+                "type": "mixed",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 1
+              },
+              "worlds": {
+                "engine": "worlds",
+                "type": "passive",
+                "empty": false,
+                "metadata": {},
+                "scoreFactor": 2
+              }
+            },
+            "1.1.1.1": {
+              "crowdsourced": {
+                "engine": "crowdsourced",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 2
+              },
+              "simple-anycast": {
+                "engine": "simple-anycast",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "anycast": null,
+                  "locating": "1.1.1.1"
+                },
+                "scoreFactor": 4
+              },
+              "ixp": {
+                "engine": "ixp",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 4
+              },
+              "latency": {
+                "engine": "latency",
+                "type": "passive",
+                "empty": false,
+                "metadata": {
+                  "numClusters": 9,
+                  "anycast": true
+                },
+                "scoreFactor": 4
+              },
+              "single-radius": {
+                "engine": "single-radius",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "status": "not-needed",
+                  "locating": false,
+                  "message": "Not scheduling because other engines have results"
+                },
+                "scoreFactor": 4
+              },
+              "reverse-dns": {
+                "engine": "reverse-dns",
+                "type": "mixed",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 1
+              },
+              "worlds": {
+                "engine": "worlds",
+                "type": "passive",
+                "empty": false,
+                "metadata": {},
+                "scoreFactor": 2
+              }
+            },
+            "93.184.215.14": {
+              "crowdsourced": {
+                "engine": "crowdsourced",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 2
+              },
+              "simple-anycast": {
+                "engine": "simple-anycast",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "anycast": null,
+                  "locating": "93.184.215.14"
+                },
+                "scoreFactor": 4
+              },
+              "ixp": {
+                "engine": "ixp",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 4
+              },
+              "latency": {
+                "engine": "latency",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 4
+              },
+              "single-radius": {
+                "engine": "single-radius",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "status": "not-needed",
+                  "locating": false,
+                  "message": "Not scheduling because other engines have results"
+                },
+                "scoreFactor": 4
+              },
+              "reverse-dns": {
+                "engine": "reverse-dns",
+                "type": "mixed",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 1
+              },
+              "worlds": {
+                "engine": "worlds",
+                "type": "passive",
+                "empty": false,
+                "metadata": {},
+                "scoreFactor": 2
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

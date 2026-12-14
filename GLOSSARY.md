@@ -80,6 +80,14 @@ A Hop with a city-level location, drawn as a marker on the globe.
 A Hop with no credible city-level location. It appears in the hop list but never at a guessed position on the globe.
 _Avoid_: Unknown hop, interpolated hop
 
+**Placement Source**:
+Where a Placed Hop's location came from: RIPE IPmap or GeoLite2. Sources are tried in order, and the first credible city-level location is used.
+_Avoid_: Provider, geo backend
+
+**Anycast**:
+An address announced from many places at once, so each Probe reaches the nearest one. It has no single location, so an anycast Hop or Destination is never placed; it is shown as "served from many locations".
+_Avoid_: CDN address, multi-location
+
 **Implausible Location**:
 An Enrichment location farther from the Origin than the Hop's round-trip time physically allows. The Hop is treated as an Unplaced Hop.
 _Avoid_: Wrong location, bad geo

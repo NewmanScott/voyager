@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import type { Config } from './config/config.js';
 import { createDns, type DnsClient } from './dns/dns.js';
-import { GeoLiteUnavailable, noGeoLite, openGeoLite, type GeoDatabase } from './enrichment/enrichment.js';
+import { createIpmap, GeoLiteUnavailable, noGeoLite, noIpmap, openGeoLite, type GeoDatabase, type Ipmap } from './enrichment/enrichment.js';
+import { loadIpmapRecording, recordedIpmapFetch } from './enrichment/fake-ipmap.js';
 import { buildApp } from './http/app.js';
 import { TraceStore } from './store/store.js';
 import { FakeTraceSource, loadRecording } from './trace-sources/fake-trace-source.js';
@@ -29,6 +30,8 @@ export interface ComposeOptions {
   globalpingFetch?: typeof fetch;
   /** The Viewer's country from their IP. Defaults to GeoLite2 City. */
   viewerCountry?: ViewerCountryLookup;
+  /** RIPE IPmap. Defaults to the one `IPMAP_ENABLED` and `TRACE_SOURCE` call for. */
+  ipmap?: Ipmap;
 }
 
 /**
@@ -51,6 +54,22 @@ const SWEEP_INTERVAL_MS = 60_000;
 /** `TRACE_SOURCE=fake`: the pause between played-back Hops, so the hop list visibly fills in. */
 const FAKE_HOP_DELAY_MS = 150;
 
+const IPMAP_API_URL = 'https://ipmap-api.ripe.net/v1';
+/** One IPmap request per Trace may take this long (#41); past it, the Hops are placed without it. */
+const IPMAP_TIMEOUT_MS = 2000;
+/** How many addresses' IPmap answers are remembered. About 100 bytes each: a few MB at most. */
+const IPMAP_CACHE_SIZE = 20_000;
+
+/**
+ * RIPE IPmap, unless `IPMAP_ENABLED=false`. With the fake Trace Source it answers from recorded
+ * responses instead: a played-back Route's addresses are never sent anywhere.
+ */
+async function configuredIpmap(config: Config): Promise<Ipmap> {
+  if (!config.ipmap.enabled) return noIpmap;
+  const fetch = config.traceSource === 'fake' ? recordedIpmapFetch(await loadIpmapRecording('recordings')) : globalThis.fetch;
+  return createIpmap({ fetch, apiUrl: IPMAP_API_URL, timeoutMs: IPMAP_TIMEOUT_MS, cacheSize: IPMAP_CACHE_SIZE });
+}
+
 /** The one Trace Source `TRACE_SOURCE` names. Never a fallback chain (ADR-0002). */
 async function configuredTraceSource(config: Config, globalpingFetch?: typeof fetch): Promise<TraceSource> {
   switch (config.traceSource) {
@@ -71,6 +90,7 @@ export async function composeApp(config: Config, options: ComposeOptions = {}): 
   });
   const traceSource = options.traceSource ?? (await configuredTraceSource(config, options.globalpingFetch));
   const { geo, missing } = await geoLite(config);
+  const ipmap = options.ipmap ?? (await configuredIpmap(config));
 
   const app = await buildApp(config, {
     ...(options.logStream ? { logStream: options.logStream } : {}),
@@ -82,6 +102,7 @@ export async function composeApp(config: Config, options: ComposeOptions = {}): 
         dns,
         traceSource,
         geo,
+        ipmap,
         now,
         traceTimeoutMs: config.traceTimeoutMs,
         httpCheckTimeoutMs: config.httpCheckTimeoutMs,

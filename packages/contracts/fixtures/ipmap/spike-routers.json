@@ -1,0 +1,413 @@
+{
+  "description": "RIPE IPmap GET /v1/locate/all?resources=62.115.162.226,104.20.23.154,172.66.147.243,141.101.73.111&client=voyager, recorded by hand on 2026-12-14 (spike 0002). An Arelion router in Los Angeles and a Cloudflare router in Chicago, both with latency evidence; a Cloudflare anycast Destination (latency anycast: true, yet a best guess of Delhi); and an address IPmap has no location for (absent from data, single-radius queued).",
+  "resources": [
+    "62.115.162.226",
+    "104.20.23.154",
+    "172.66.147.243",
+    "141.101.73.111"
+  ],
+  "response": {
+    "status": 200,
+    "body": {
+      "data": {
+        "62.115.162.226": {
+          "id": "LOS_ANGELES-US-CA-9Q5CTR18DECB0VSEJ8MX",
+          "type": "city",
+          "cityName": "Los Angeles",
+          "iataCode": "LAX",
+          "latitude": 34.05223,
+          "geonameId": 5368361,
+          "longitude": -118.24368,
+          "stateName": "California",
+          "countryName": "United States",
+          "stateIsoCode": "US-CA",
+          "cityNameAscii": "Los Angeles",
+          "pointGeometry": "0101000020E61000001DACFF73988F5DC05FEFFE78AF064140",
+          "stateAnsiCode": "CA",
+          "cityPopulation": 3898747,
+          "countryCodeAlpha2": "US",
+          "countryCodeAlpha3": "USA",
+          "contributions": {
+            "reverse-dns": {
+              "score": 1,
+              "matchType": "naive"
+            },
+            "worlds": {
+              "score": 3,
+              "populationScore": 3
+            },
+            "latency": {
+              "score": 8.910079012928795,
+              "radius": {
+                "longitude": -118.24,
+                "latitude": 34.05,
+                "maxDistanceMetres": 9993
+              },
+              "minRtt": 0.256,
+              "latestDay": "2026-12-12",
+              "sourceId": "https://atlas.ripe.net/probes/1012166",
+              "confirmations": 13
+            }
+          },
+          "score": 42.64031605171518,
+          "geofeed": "62.115.162.226,US,US-CA,Los Angeles,",
+          "alternatives": []
+        },
+        "104.20.23.154": {
+          "id": "DELHI-IN-07-TTNFVRYM8NSGHN442D43",
+          "type": "city",
+          "cityName": "Delhi",
+          "iataCode": "DEL",
+          "latitude": 28.65195,
+          "geonameId": 1273294,
+          "longitude": 77.23149,
+          "stateName": "Delhi",
+          "countryName": "India",
+          "stateIsoCode": "IN-DL",
+          "cityNameAscii": "Delhi",
+          "pointGeometry": "0101000020E610000077D66EBBD04E534090A0F831E6A63C40",
+          "stateAnsiCode": "07",
+          "cityPopulation": 10927986,
+          "countryCodeAlpha2": "IN",
+          "countryCodeAlpha3": "IND",
+          "contributions": {
+            "worlds": {
+              "score": 4,
+              "populationScore": 4
+            },
+            "latency": {
+              "score": 8,
+              "radius": {
+                "longitude": 77.09,
+                "latitude": 28.5,
+                "maxDistanceMetres": 290398
+              },
+              "minRtt": 4.026,
+              "latestDay": "2026-12-11",
+              "sourceId": "https://atlas.ripe.net/probes/385",
+              "confirmations": 0
+            }
+          },
+          "score": 40,
+          "geofeed": "104.20.23.154,IN,IN-DL,Delhi,",
+          "alternatives": [
+            {
+              "id": "ROME-IT-07-SR2YKDNQPJGB60ERNWZ3",
+              "score": 38
+            },
+            {
+              "id": "PRAGUE-CZ-52-U2FKBNHZUP6HBDDQKS74",
+              "score": 36.4
+            },
+            {
+              "id": "LAS_VEGAS-US-NV-9QQJGCRWKR4JX8NTQHHD",
+              "score": 36
+            },
+            {
+              "id": "SINGAPORE-SG-01-W21Z74V2F5BTNYB3J4KW",
+              "score": -2
+            }
+          ]
+        },
+        "141.101.73.111": {
+          "id": "CHICAGO-US-IL-DP3WJ6X4JG19P15JF53W",
+          "type": "city",
+          "cityName": "Chicago",
+          "iataCode": "CHI",
+          "latitude": 41.85003,
+          "geonameId": 4887398,
+          "longitude": -87.65005,
+          "stateName": "Illinois",
+          "countryName": "United States",
+          "stateIsoCode": "US-IL",
+          "cityNameAscii": "Chicago",
+          "pointGeometry": "0101000020E6100000F2B0506B9AE955C0374F75C8CDEC4440",
+          "stateAnsiCode": "IL",
+          "cityPopulation": 2696555,
+          "countryCodeAlpha2": "US",
+          "countryCodeAlpha3": "USA",
+          "contributions": {
+            "worlds": {
+              "score": 3,
+              "populationScore": 3
+            },
+            "latency": {
+              "score": 9.630807678276154,
+              "radius": {
+                "longitude": -87.64,
+                "latitude": 41.86,
+                "maxDistanceMetres": 23684
+              },
+              "minRtt": 0.27,
+              "latestDay": "2026-12-12",
+              "sourceId": "https://atlas.ripe.net/probes/7706",
+              "confirmations": 63
+            }
+          },
+          "score": 44.52323071310462,
+          "geofeed": "141.101.73.111,US,US-IL,Chicago,",
+          "alternatives": []
+        }
+      },
+      "metadata": {
+        "distribution": {
+          "version": "1.1.0"
+        },
+        "service": {
+          "contributions": {
+            "62.115.162.226": {
+              "crowdsourced": {
+                "engine": "crowdsourced",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 2
+              },
+              "simple-anycast": {
+                "engine": "simple-anycast",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "anycast": null,
+                  "locating": "62.115.162.226"
+                },
+                "scoreFactor": 4
+              },
+              "ixp": {
+                "engine": "ixp",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 4
+              },
+              "latency": {
+                "engine": "latency",
+                "type": "passive",
+                "empty": false,
+                "metadata": {
+                  "numClusters": 1,
+                  "anycast": false
+                },
+                "scoreFactor": 4
+              },
+              "single-radius": {
+                "engine": "single-radius",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "status": "not-needed",
+                  "locating": false,
+                  "message": "Not scheduling because other engines have results"
+                },
+                "scoreFactor": 4
+              },
+              "reverse-dns": {
+                "engine": "reverse-dns",
+                "type": "mixed",
+                "empty": false,
+                "metadata": {
+                  "ptr": "lax-b6-link.ip.twelve99.net"
+                },
+                "scoreFactor": 1
+              },
+              "worlds": {
+                "engine": "worlds",
+                "type": "passive",
+                "empty": false,
+                "metadata": {},
+                "scoreFactor": 2
+              }
+            },
+            "104.20.23.154": {
+              "crowdsourced": {
+                "engine": "crowdsourced",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 2
+              },
+              "simple-anycast": {
+                "engine": "simple-anycast",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "anycast": null,
+                  "locating": "104.20.23.154"
+                },
+                "scoreFactor": 4
+              },
+              "ixp": {
+                "engine": "ixp",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 4
+              },
+              "latency": {
+                "engine": "latency",
+                "type": "passive",
+                "empty": false,
+                "metadata": {
+                  "numClusters": 5,
+                  "anycast": true
+                },
+                "scoreFactor": 4
+              },
+              "single-radius": {
+                "engine": "single-radius",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "status": "not-needed",
+                  "locating": false,
+                  "message": "Not scheduling because other engines have results"
+                },
+                "scoreFactor": 4
+              },
+              "reverse-dns": {
+                "engine": "reverse-dns",
+                "type": "mixed",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 1
+              },
+              "worlds": {
+                "engine": "worlds",
+                "type": "passive",
+                "empty": false,
+                "metadata": {},
+                "scoreFactor": 2
+              }
+            },
+            "172.66.147.243": {
+              "crowdsourced": {
+                "engine": "crowdsourced",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 2
+              },
+              "simple-anycast": {
+                "engine": "simple-anycast",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "anycast": null,
+                  "locating": "172.66.147.243"
+                },
+                "scoreFactor": 4
+              },
+              "ixp": {
+                "engine": "ixp",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 4
+              },
+              "latency": {
+                "engine": "latency",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 4
+              },
+              "single-radius": {
+                "engine": "single-radius",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "status": "queued",
+                  "locating": true,
+                  "message": "Your measurement will be scheduled soon"
+                },
+                "scoreFactor": 4
+              },
+              "reverse-dns": {
+                "engine": "reverse-dns",
+                "type": "mixed",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 1
+              },
+              "worlds": {
+                "engine": "worlds",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 2
+              }
+            },
+            "141.101.73.111": {
+              "crowdsourced": {
+                "engine": "crowdsourced",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 2
+              },
+              "simple-anycast": {
+                "engine": "simple-anycast",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "anycast": null,
+                  "locating": "141.101.73.111"
+                },
+                "scoreFactor": 4
+              },
+              "ixp": {
+                "engine": "ixp",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 4
+              },
+              "latency": {
+                "engine": "latency",
+                "type": "passive",
+                "empty": false,
+                "metadata": {
+                  "numClusters": 1,
+                  "anycast": false
+                },
+                "scoreFactor": 4
+              },
+              "single-radius": {
+                "engine": "single-radius",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "status": "not-needed",
+                  "locating": false,
+                  "message": "Not scheduling because other engines have results"
+                },
+                "scoreFactor": 4
+              },
+              "reverse-dns": {
+                "engine": "reverse-dns",
+                "type": "mixed",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 1
+              },
+              "worlds": {
+                "engine": "worlds",
+                "type": "passive",
+                "empty": false,
+                "metadata": {},
+                "scoreFactor": 2
+              }
+            }
+          }
+        },
+        "request": {
+          "params": {},
+          "query": {
+            "resources": "62.115.162.226,104.20.23.154,172.66.147.243,141.101.73.111",
+            "client": "voyager"
+          }
+        }
+      }
+    }
+  }
+}

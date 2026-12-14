@@ -56,7 +56,7 @@ function responding(index: number, avgMs: number, overrides: Partial<RespondingH
     lossPercent: 0,
     network: { asn: null, organisation: null },
     location: { city: 'Washington', country: 'US', point: { lat: 38.9, lng: -77.04 }, accuracyRadiusKm: 20 },
-    placement: { placed: true },
+    placement: { placed: true, source: 'geolite2' },
     ...overrides,
   };
 }
