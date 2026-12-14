@@ -783,20 +783,10 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
       return { Globe: Globe as unknown as GlobeLibrary['Globe'], land: [] };
     }
 
-    /** jsdom has neither scrollIntoView nor matchMedia: give them for these tests only. */
-    let scrolled: ReturnType<typeof vi.fn<(options?: ScrollIntoViewOptions) => void>>;
-    beforeEach(() => {
-      scrolled = vi.fn<(options?: ScrollIntoViewOptions) => void>();
-      Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scrolled, configurable: true });
-      Object.defineProperty(window, 'matchMedia', { value: () => ({ matches: false }), configurable: true });
-    });
-    afterEach(() => {
-      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-      Reflect.deleteProperty(window, 'matchMedia');
-    });
-
+    /** Spies on the test setup's stub: jsdom has no scrollIntoView. */
+    const scrolled = () => vi.spyOn(Element.prototype, 'scrollIntoView');
     const globeView = () => document.querySelector('app-globe-view');
-    const globeScrolls = () => scrolled.mock.contexts.filter((element) => element === globeView()).length;
+    const globeScrolls = () => scrolled().mock.contexts.filter((element) => element === globeView()).length;
 
     async function placedRoute() {
       const view = await renderApp({ webGl: true, globe: () => Promise.resolve(fakeGlobeLibrary()) });
@@ -819,7 +809,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
       view.detectChanges();
 
       expect(globeScrolls()).toBe(1);
-      expect(scrolled).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+      expect(scrolled()).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
       expect(screen.getByRole('dialog', { name: 'Hop 3' }).closest('.globe-view')).not.toBeNull();
       expect(document.activeElement).toBe(button);
 
