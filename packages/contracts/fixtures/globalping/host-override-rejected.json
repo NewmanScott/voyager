@@ -1,0 +1,470 @@
+{
+  "description": "1.1.1.1 with a Host Globalping refuses ('not a hostname!'): a real 400 validation_error naming measurementOptions.request.host, then the fallback without the override, refused too because the target is the same invalid name.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/measurements",
+        "body": {
+          "type": "mtr",
+          "target": "1.1.1.1",
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "limit": 1
+        }
+      },
+      "response": {
+        "status": 202,
+        "etag": "W/\"3b-edc5adc7039527a1\"",
+        "body": {
+          "id": "2h2RKkpbsfglSnYMh00021gLc",
+          "probesCount": 1
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/measurements",
+        "body": {
+          "type": "http",
+          "target": "1.1.1.1",
+          "locations": "2h2RKkpbsfglSnYMh00021gLc",
+          "measurementOptions": {
+            "protocol": "HTTPS",
+            "request": {
+              "method": "HEAD",
+              "path": "/",
+              "host": "not a hostname!"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "etag": null,
+        "body": {
+          "error": {
+            "type": "validation_error",
+            "message": "Parameter validation failed.",
+            "params": {
+              "measurementOptions.request.host": "\"measurementOptions.request.host\" must contain a valid domain name"
+            }
+          },
+          "links": {
+            "documentation": "https://globalping.io/docs/api.globalping.io#post-/v1/measurements"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2h2RKkpbsfglSnYMh00021gLc",
+        "ifNoneMatch": null
+      },
+      "response": {
+        "status": 200,
+        "etag": "W/\"151-df2d1389c4b6e367\"",
+        "body": {
+          "id": "2h2RKkpbsfglSnYMh00021gLc",
+          "type": "mtr",
+          "status": "in-progress",
+          "createdAt": "2026-12-14T05:48:43.820Z",
+          "updatedAt": "2026-12-14T05:48:43.820Z",
+          "target": "1.1.1.1",
+          "probesCount": 1,
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "results": [
+            {
+              "probe": {
+                "continent": "NA",
+                "region": "Northern America",
+                "country": "US",
+                "state": "VA",
+                "city": "Ashburn",
+                "asn": 31898,
+                "longitude": -77.49,
+                "latitude": 39.04,
+                "network": "Oracle",
+                "tags": [
+                  "oci-us-ashburn-1",
+                  "oci",
+                  "datacenter-network",
+                  "u-LindenCX"
+                ],
+                "resolvers": [
+                  "private"
+                ]
+              },
+              "result": {
+                "status": "in-progress",
+                "rawOutput": ""
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/measurements",
+        "body": {
+          "type": "http",
+          "target": "not a hostname!",
+          "locations": "2h2RKkpbsfglSnYMh00021gLc",
+          "measurementOptions": {
+            "protocol": "HTTPS",
+            "request": {
+              "method": "HEAD",
+              "path": "/"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "etag": null,
+        "body": {
+          "error": {
+            "type": "validation_error",
+            "message": "Parameter validation failed.",
+            "params": {
+              "target": "\"target\" does not match any of the allowed types"
+            }
+          },
+          "links": {
+            "documentation": "https://globalping.io/docs/api.globalping.io#post-/v1/measurements"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2h2RKkpbsfglSnYMh00021gLc",
+        "ifNoneMatch": "W/\"151-df2d1389c4b6e367\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"151-df2d1389c4b6e367\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2h2RKkpbsfglSnYMh00021gLc",
+        "ifNoneMatch": "W/\"151-df2d1389c4b6e367\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"151-df2d1389c4b6e367\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2h2RKkpbsfglSnYMh00021gLc",
+        "ifNoneMatch": "W/\"151-df2d1389c4b6e367\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"151-df2d1389c4b6e367\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2h2RKkpbsfglSnYMh00021gLc",
+        "ifNoneMatch": "W/\"151-df2d1389c4b6e367\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"151-df2d1389c4b6e367\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2h2RKkpbsfglSnYMh00021gLc",
+        "ifNoneMatch": "W/\"151-df2d1389c4b6e367\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"151-df2d1389c4b6e367\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2h2RKkpbsfglSnYMh00021gLc",
+        "ifNoneMatch": "W/\"151-df2d1389c4b6e367\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"151-df2d1389c4b6e367\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2h2RKkpbsfglSnYMh00021gLc",
+        "ifNoneMatch": "W/\"151-df2d1389c4b6e367\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"151-df2d1389c4b6e367\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2h2RKkpbsfglSnYMh00021gLc",
+        "ifNoneMatch": "W/\"151-df2d1389c4b6e367\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"151-df2d1389c4b6e367\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2h2RKkpbsfglSnYMh00021gLc",
+        "ifNoneMatch": "W/\"151-df2d1389c4b6e367\""
+      },
+      "response": {
+        "status": 200,
+        "etag": "W/\"36d-0d0aebd64c310d67\"",
+        "body": {
+          "id": "2h2RKkpbsfglSnYMh00021gLc",
+          "type": "mtr",
+          "status": "finished",
+          "createdAt": "2026-12-14T05:48:43.820Z",
+          "updatedAt": "2026-12-14T05:48:49.936Z",
+          "target": "1.1.1.1",
+          "probesCount": 1,
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "results": [
+            {
+              "probe": {
+                "continent": "NA",
+                "region": "Northern America",
+                "country": "US",
+                "state": "VA",
+                "city": "Ashburn",
+                "asn": 31898,
+                "longitude": -77.49,
+                "latitude": 39.04,
+                "network": "Oracle",
+                "tags": [
+                  "oci-us-ashburn-1",
+                  "oci",
+                  "datacenter-network",
+                  "u-LindenCX"
+                ],
+                "resolvers": [
+                  "private"
+                ]
+              },
+              "result": {
+                "status": "finished",
+                "rawOutput": "Host                                         Loss% Drop Rcv Avg  StDev  Javg\n1. AS31898 _gateway (140.204.222.112)         0.0%    0   3 0.2    0.0   0.1\n2. AS31898 129.213.6.122 (129.213.6.122)      0.0%    0   3 0.6    0.0   0.3\n3. AS???   (waiting for reply)\n4. AS13335 173.245.63.109 (173.245.63.109)    0.0%    0   3 0.5    0.0   0.3\n5. AS13335 173.245.63.199 (173.245.63.199)    0.0%    0   3 4.5    2.6   5.3\n6. AS13335 one.one.one.one (1.1.1.1)          0.0%    0   3 0.8    0.1   0.3",
+                "resolvedAddress": "1.1.1.1",
+                "resolvedHostname": "one.one.one.one",
+                "hops": [
+                  {
+                    "asn": [
+                      31898
+                    ],
+                    "resolvedAddress": "140.204.222.112",
+                    "resolvedHostname": "_gateway",
+                    "stats": {
+                      "min": 0.188,
+                      "max": 0.22,
+                      "avg": 0.2,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0,
+                      "jMin": 0,
+                      "jMax": 0.2,
+                      "jAvg": 0.1
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.22
+                      },
+                      {
+                        "rtt": 0.188
+                      },
+                      {
+                        "rtt": 0.209
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      31898
+                    ],
+                    "resolvedAddress": "129.213.6.122",
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": 0.59,
+                      "max": 0.664,
+                      "avg": 0.6,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0,
+                      "jMin": 0,
+                      "jMax": 0.7,
+                      "jAvg": 0.3
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.617
+                      },
+                      {
+                        "rtt": 0.59
+                      },
+                      {
+                        "rtt": 0.664
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [],
+                    "resolvedAddress": null,
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": null,
+                      "max": null,
+                      "avg": null,
+                      "total": 3,
+                      "loss": 100,
+                      "rcv": 0,
+                      "drop": 3,
+                      "stDev": null,
+                      "jMin": null,
+                      "jMax": null,
+                      "jAvg": null
+                    },
+                    "timings": []
+                  },
+                  {
+                    "asn": [
+                      13335
+                    ],
+                    "resolvedAddress": "173.245.63.109",
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": 0.458,
+                      "max": 0.482,
+                      "avg": 0.5,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0,
+                      "jMin": 0,
+                      "jMax": 0.5,
+                      "jAvg": 0.3
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.458
+                      },
+                      {
+                        "rtt": 0.478
+                      },
+                      {
+                        "rtt": 0.482
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      13335
+                    ],
+                    "resolvedAddress": "173.245.63.199",
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": 1.459,
+                      "max": 7.817,
+                      "avg": 4.5,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 2.6,
+                      "jMin": 2.8,
+                      "jMax": 7.8,
+                      "jAvg": 5.3
+                    },
+                    "timings": [
+                      {
+                        "rtt": 4.304
+                      },
+                      {
+                        "rtt": 1.459
+                      },
+                      {
+                        "rtt": 7.817
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      13335
+                    ],
+                    "resolvedAddress": "1.1.1.1",
+                    "resolvedHostname": "one.one.one.one",
+                    "stats": {
+                      "min": 0.674,
+                      "max": 0.798,
+                      "avg": 0.8,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0.1,
+                      "jMin": 0,
+                      "jMax": 0.7,
+                      "jAvg": 0.3
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.798
+                      },
+                      {
+                        "rtt": 0.78
+                      },
+                      {
+                        "rtt": 0.674
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
