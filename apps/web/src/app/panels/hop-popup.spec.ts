@@ -71,7 +71,7 @@ describe('HopPopup (FR-17)', () => {
 
     expect(dialog.textContent).toContain('Internal hop');
     expect(dialog.textContent).toContain('1.9 / 2.1 / 2.4 ms');
-    expect(dialog.textContent).toContain('Internal: a private address, so it has no location');
+    expect(dialog.textContent).toContain('Internal: a private or reserved address, so it has no location');
   });
 
   it('titles the Destination as the Destination', async () => {

@@ -257,7 +257,7 @@ describe('hopDetails: the popup of a Hop (FR-17)', () => {
     const details = hopDetails({ index: 1, kind: 'internal', enriched: false, rtt: RTT }, null);
     expect(details.fields).toContainEqual({ label: 'Address', value: 'Internal hop' });
     expect(details.fields).toContainEqual({ label: 'RTT min / avg / max', value: '1.9 / 2.1 / 2.4 ms' });
-    expect(details.reason).toBe('Internal: a private address, so it has no location');
+    expect(details.reason).toBe('Internal: a private or reserved address, so it has no location');
   });
 
   it('titles the Hop that is the Destination as the Destination, keeping its name', () => {

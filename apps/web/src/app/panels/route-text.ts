@@ -109,7 +109,7 @@ function notOnGlobeReason(hop: Hop): string | null {
     case 'silent':
       return 'Silent: did not answer';
     case 'internal':
-      return 'Internal: a private address, so it has no location';
+      return 'Internal: a private or reserved address, so it has no location';
   }
 }
 
