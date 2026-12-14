@@ -1,33 +1,33 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import type { ClientPhase } from '../trace/trace-store';
 
-const STEPS = [
-  { phase: 'resolving', label: 'Resolving DNS' },
-  { phase: 'tracing', label: 'Tracing the Route' },
-  { phase: 'enriching', label: 'Locating Hops' },
-  { phase: 'ready', label: 'Ready' },
-] as const;
-
-const LABELS: Record<ClientPhase, string> = {
+/** Each Phase's label: the one table for both the progress list and the announcement. */
+const PHASE_LABELS: Record<ClientPhase, string> = {
   idle: '',
-  submitting: 'Starting the Trace…',
-  resolving: 'Resolving DNS…',
-  tracing: 'Tracing the Route…',
-  enriching: 'Locating Hops…',
+  submitting: 'Starting the Trace',
+  resolving: 'Resolving DNS',
+  tracing: 'Tracing the Route',
+  enriching: 'Locating Hops',
   ready: 'Ready',
   failed: 'Failed',
 };
 
-/** The current Phase, shown as steps and announced to assistive technology (FR-5, FR-7). */
+/** The Phases shown, in order, as the progress list. */
+const LISTED_PHASES = ['resolving', 'tracing', 'enriching', 'ready'] as const satisfies readonly ClientPhase[];
+
+/** Phases that are over: announced without a trailing ellipsis. */
+const SETTLED_PHASES: readonly ClientPhase[] = ['idle', 'ready', 'failed'];
+
+/** The current Phase, shown in a list of Phases and announced to assistive technology (FR-5, FR-7). */
 @Component({
   selector: 'app-phase-indicator',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (phase() !== 'idle') {
-      <ol class="steps" aria-hidden="true">
-        @for (step of steps; track step.phase; let i = $index) {
+      <ol class="phases" aria-hidden="true">
+        @for (listed of listedPhases; track listed; let i = $index) {
           <li [class.done]="i < currentIndex()" [class.current]="i === currentIndex()">
-            {{ step.label }}
+            {{ phaseLabels[listed] }}
           </li>
         }
       </ol>
@@ -40,7 +40,7 @@ const LABELS: Record<ClientPhase, string> = {
     </p>
   `,
   styles: `
-    .steps {
+    .phases {
       display: flex;
       gap: 1rem;
       padding: 0;
@@ -62,9 +62,13 @@ const LABELS: Record<ClientPhase, string> = {
 export class PhaseIndicator {
   readonly phase = input.required<ClientPhase>();
 
-  protected readonly steps = STEPS;
-  protected readonly label = computed(() => LABELS[this.phase()]);
+  protected readonly listedPhases = LISTED_PHASES;
+  protected readonly phaseLabels = PHASE_LABELS;
+  protected readonly label = computed(() => {
+    const phase = this.phase();
+    return SETTLED_PHASES.includes(phase) ? PHASE_LABELS[phase] : `${PHASE_LABELS[phase]}…`;
+  });
   protected readonly currentIndex = computed(() =>
-    STEPS.findIndex((step) => step.phase === this.phase()),
+    (LISTED_PHASES as readonly ClientPhase[]).indexOf(this.phase()),
   );
 }
