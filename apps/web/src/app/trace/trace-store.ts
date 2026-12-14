@@ -72,7 +72,10 @@ export class TraceStore {
 
   readonly phase = this.phaseSignal.asReadonly();
   readonly dns = this.dnsSignal.asReadonly();
-  /** The Probe the Route is measured from (ADR-0003), once the Trace Source has said. */
+  /**
+   * The Origin: the network location the Trace is measured from, a Globalping Probe or the API
+   * server when it traces locally. Set once the Trace Source has said.
+   */
   readonly origin = this.originSignal.asReadonly();
   readonly warnings = this.warningsSignal.asReadonly();
   readonly hops = this.hopsSignal.asReadonly();

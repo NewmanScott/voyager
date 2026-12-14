@@ -7,7 +7,7 @@ app-globe-view {
   height: min(70vh, 36rem);
   border-radius: 0.5rem;
   overflow: hidden;
-  background: #0b1020;
+  background: var(--globe-background);
 }
 
 .globe-canvas {
@@ -51,7 +51,7 @@ app-globe-view {
   width: 12px;
   height: 12px;
   padding: 0;
-  border: 2px solid #0b1020;
+  border: 2px solid var(--globe-background);
   background: var(--marker-colour);
   transform: translate(-50%, -50%);
 }
@@ -73,7 +73,8 @@ app-globe-view {
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
-.globe-marker--faint {
+.globe-marker--faint,
+.globe-gap-label--faint {
   opacity: 0.4;
 }
 
@@ -81,7 +82,7 @@ app-globe-view {
   transform: translate(-50%, -50%);
   padding: 0 0.25rem;
   border-radius: 0.25rem;
-  background: rgba(11, 16, 32, 0.75);
+  background: color-mix(in srgb, var(--globe-background) 75%, transparent);
   color: #ffd9b0;
   font-size: 11px;
   white-space: nowrap;

@@ -32,7 +32,7 @@
 
   <!-- FR-15: the main view. Placed markers appear as Enrichment places them, faint until ready. -->
   @if (webGl) {
-    <app-globe-view [markers]="globeRoute().markers" [arcs]="globeRoute().arcs" />
+    <app-globe-view [markers]="globeRoute().markers" [arcs]="globeRoute().arcs" [labels]="globeRoute().labels" />
   } @else {
     <app-globe-fallback [route]="globeRoute()" />
   }
