@@ -9,15 +9,28 @@ export type { IpmapAnswer } from './placement.js';
 
 type RespondingHop = Extract<Hop, { kind: 'responding' }>;
 
+/** What enrichment needs to know about the whole Trace, the same for each of its Hops. */
+export interface TraceContext {
+  /** The Origin's point, or `null` when it has none: the latency vs location check is then skipped. */
+  origin: GeoPoint | null;
+  /**
+   * The Destination's IP. A plain string: `enrichment` imports no other module (architecture.md
+   * §3.1), so it cannot take `ip-policy`'s `AllowedIp`.
+   */
+  destinationIp: string;
+}
+
 /**
  * A Responding Hop with its GeoLite2 network, and its location and placement from the first source
- * whose city-level point its RTT allows from `origin`: RIPE IPmap, the city code in its hostname,
- * then GeoLite2 (architecture.md §3.4). An anycast Hop is never placed. Silent and Internal Hops
- * are never enriched, so only a Responding Hop is accepted.
+ * whose city-level point its RTT allows from the Origin: RIPE IPmap, the city code in its hostname,
+ * then GeoLite2 (architecture.md §3.4). The Hop whose IP is the Destination's is the Destination Hop,
+ * the only one that can be anycast (#49). Silent and Internal Hops are never enriched, so only a
+ * Responding Hop is accepted.
  */
-export function enrichHop(hop: RespondingHop, geo: GeoDatabase, ipmap: IpmapAnswer, origin: GeoPoint | null): RespondingHop {
+export function enrichHop(hop: RespondingHop, geo: GeoDatabase, ipmap: IpmapAnswer, { origin, destinationIp }: TraceContext): RespondingHop {
   const { network, location: geolite } = geo.locate(hop.ip);
-  const { location, placement } = placeHop({ ipmap, hostname: hostnameLocation(hop.hostname), geolite }, hop.rtt.minMs, origin);
+  const answers = { ipmap, hostname: hostnameLocation(hop.hostname), geolite };
+  const { location, placement } = placeHop(answers, { rttMinMs: hop.rtt.minMs, isDestinationHop: hop.ip === destinationIp }, origin);
   return { ...hop, enriched: true, network, location, placement };
 }
 
