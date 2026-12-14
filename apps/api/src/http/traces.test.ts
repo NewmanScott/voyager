@@ -46,7 +46,7 @@ const config: Config = {
 
 const REACHABLE = await loadRecording('reachable');
 const NOT_REACHED = await loadRecording('not-reached');
-/** Globalping says Los Angeles; the Hops say Buffalo, then Chicago at about 11 ms (#54). */
+/** The live Trace of #54: Globalping says Los Angeles; the Hops say Buffalo, then Chicago at about 11 ms. */
 const ORIGIN_DOUBTFUL = await loadRecording('origin-doubtful');
 
 /** The fake Trace Source, playing `reachable` back with no delay between Hops unless told otherwise. */
@@ -1254,23 +1254,27 @@ describe('enriching the Route (#21)', () => {
   describe("checking the Origin's stated location against the Route (#54)", () => {
     async function traceFromTheWrongProbe(ipmapEnabled: boolean) {
       const api = await start({ traceSource: fakeSource({ recording: ORIGIN_DOUBTFUL }) }, { ipmap: { enabled: ipmapEnabled } });
-      const { body } = await postTrace(api, 'https://example.com/');
+      // The live Trace's Destination, traced as an IP literal so IPmap's recorded answer for it applies.
+      const { body } = await postTrace(api, `http://${ORIGIN_DOUBTFUL.destinationIp}/`);
       const { messages } = await readEvents(api, body.links.events);
       return { messages, snapshot: Trace.parse((await getTrace(api, body.traceId)).json()) };
     }
 
-    it('raises ORIGIN_LOCATION_DOUBTFUL and places the Chicago Hops when IPmap shows the stated location is wrong', async () => {
+    it('raises ORIGIN_LOCATION_DOUBTFUL and places 5 of the 6 Responding Hops the live Trace left Unplaced', async () => {
       const { snapshot } = await traceFromTheWrongProbe(true);
 
       expect(snapshot.hops.filter((hop) => hop.kind === 'responding')).toMatchObject([
-        { index: 2, location: { city: 'Buffalo' }, placement: { placed: true, source: 'hostname' } },
-        { index: 4, location: { city: 'Chicago' }, placement: { placed: true, source: 'ipmap' } },
-        { index: 5, location: { city: 'Chicago' }, placement: { placed: true, source: 'ipmap' } },
-        { index: 6, placement: { placed: false, reason: 'no-location' } },
+        { index: 5, location: { city: 'Buffalo' }, placement: { placed: true, source: 'hostname' } },
+        { index: 6, location: { city: 'Chicago' }, placement: { placed: true, source: 'hostname' } },
+        { index: 7, location: { city: 'Chicago' }, placement: { placed: true, source: 'ipmap' } },
+        { index: 8, location: { city: 'Chicago' }, placement: { placed: true, source: 'ipmap' } },
+        { index: 9, location: { city: 'Chicago' }, placement: { placed: true, source: 'ipmap' } },
+        { index: 10, placement: { placed: false, reason: 'anycast' } },
       ]);
+      expect(snapshot.summary?.hopCount.placed).toBe(5);
       expect(snapshot.warnings.map((w) => [w.code, w.message])).toEqual([
         ['ORIGIN_LOCATION_DOUBTFUL', "The Probe's stated location (Los Angeles) doesn't match its route; Hops were checked against Chicago instead."],
-        ['ENRICHMENT_PARTIAL', '1 of 4 Responding Hops could not be placed on the globe: they have no credible city-level location.'],
+        ['ENRICHMENT_PARTIAL', '1 of 6 Responding Hops could not be placed on the globe: they have no credible city-level location.'],
       ]);
     });
 
