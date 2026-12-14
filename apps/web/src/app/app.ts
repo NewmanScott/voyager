@@ -64,12 +64,14 @@ export class App {
     }),
   );
 
+  /** globe.gl could not be loaded, so, as without WebGL, every popup opens in the hop list (FR-27). */
+  protected readonly globeFailed = signal(false);
   /**
    * Whether the open popup sits on the globe, at its marker (FR-17). A Hop with no marker (Unplaced,
    * Silent or Internal) has its popup under its row in the hop list instead, as without WebGL (FR-27).
    */
   protected readonly popupOnGlobe = computed(
-    () => this.webGl && this.globeRoute().markers.some((marker) => marker.selected),
+    () => this.webGl && !this.globeFailed() && this.globeRoute().markers.some((marker) => marker.selected),
   );
 
   /** The camera turns to a Hop each time the Viewer opens its popup, even the one already open (FR-14). */

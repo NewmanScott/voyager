@@ -126,6 +126,8 @@ export class GlobeViewComponent {
   readonly focusedHopId = input<HopFocus | null>(null);
   readonly markerClick = output<GlobeMarker>();
   readonly markerHover = output<GlobeMarker | null>();
+  /** globe.gl could not be loaded: the page then shows every popup in the hop list (FR-27). */
+  readonly loadFailure = output();
 
   protected readonly ZOOM_STEP = ZOOM_STEP;
   protected readonly BACKGROUND_COLOUR = BACKGROUND_COLOUR;
@@ -165,6 +167,7 @@ export class GlobeViewComponent {
         (error: unknown) => {
           console.error('The globe could not be loaded', error);
           this.loadFailed.set(true);
+          this.loadFailure.emit();
         },
       );
     });

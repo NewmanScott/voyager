@@ -81,13 +81,16 @@ function readyTrace(overrides: Partial<Trace> = {}): Trace {
 }
 
 /** Renders the page. jsdom has no WebGL, so by default the globe's text fallback is shown (FR-27). */
-async function renderApp({ webGl = false } = {}) {
+async function renderApp({
+  webGl = false,
+  globe = () => new Promise<never>(() => undefined),
+}: { webGl?: boolean; globe?: () => Promise<never> } = {}) {
   FakeEventSource.instances.length = 0;
   const view = await render(App, {
     providers: [
       { provide: WEBGL_AVAILABLE, useValue: webGl },
       // globe.gl needs WebGL; the page tests only check that the globe is mounted.
-      { provide: GLOBE_LIBRARY, useValue: () => new Promise(() => undefined) },
+      { provide: GLOBE_LIBRARY, useValue: globe },
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: API } },
@@ -687,6 +690,23 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     document.body.click();
     view.detectChanges();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens every popup under its row when the globe could not be loaded (FR-27)', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const view = await renderApp({ webGl: true, globe: () => Promise.reject(new Error('chunk failed')) });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'tracing', at: AT });
+    send(view, stream, 'origin', ORIGIN);
+    send(view, stream, 'hop', PLACED);
+
+    hopButton('Hop 3').click();
+    view.detectChanges();
+
+    const dialog = within(screen.getByRole('region', { name: 'Hops' })).getByRole('dialog', { name: 'Hop 3' });
+    expect(dialog.closest('.globe-view')).toBeNull();
+    quiet.mockRestore();
   });
 
   it('forgets the selected and the highlighted Hop when a new Trace starts', async () => {

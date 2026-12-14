@@ -98,14 +98,15 @@ async function renderGlobe(
   FakeGlobe.instances.length = 0;
   const markerClick = vi.fn<(marker: GlobeMarker) => void>();
   const markerHover = vi.fn<(marker: GlobeMarker | null) => void>();
+  const loadFailure = vi.fn<() => void>();
   const view = await render(GlobeViewComponent, {
     inputs: { markers: [ORIGIN, HOP], arcs: [GAP], labels: [LABEL], focusedHopId: null, ...inputs },
-    on: { markerClick, markerHover },
+    on: { markerClick, markerHover, loadFailure },
     providers: [{ provide: GLOBE_LIBRARY, useValue: load }],
   });
   await settle();
   view.detectChanges();
-  return { ...view, markerClick, markerHover, globe: () => FakeGlobe.instances[0] };
+  return { ...view, markerClick, markerHover, loadFailure, globe: () => FakeGlobe.instances[0] };
 }
 
 /** The HTML element globe.gl would place for the datum at `index` of `htmlElementsData`. */
@@ -370,11 +371,18 @@ describe('GlobeViewComponent (ADR-0001)', () => {
     expect(screen.getByText('Locations are approximate.')).toBeTruthy();
   });
 
-  it('says so when the globe cannot be loaded', async () => {
-    await renderGlobe({}, () => Promise.reject(new Error('chunk failed')));
+  it('says so when the globe cannot be loaded, and reports it so the popup can open elsewhere', async () => {
+    const { loadFailure } = await renderGlobe({}, () => Promise.reject(new Error('chunk failed')));
 
     expect(screen.getByRole('status').textContent).toContain('The globe could not be loaded');
     expect(FakeGlobe.instances).toHaveLength(0);
+    expect(loadFailure).toHaveBeenCalledOnce();
+  });
+
+  it('reports no failure when the globe loads', async () => {
+    const { loadFailure } = await renderGlobe();
+
+    expect(loadFailure).not.toHaveBeenCalled();
   });
 
   it('tears the globe down when it is removed', async () => {
