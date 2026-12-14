@@ -61,14 +61,14 @@ type Verdict = { placed: true } | Extract<Placement, { placed: false }>;
 
 /**
  * One source's location, checked: placed only with a city-level point that passes the latency vs
- * location check from the Origin; the check is skipped when the Origin has no point.
+ * location check from the Reference; the check is skipped when the Origin has no point.
  */
-function check(location: GeoLocation, rttMinMs: number, origin: GeoPoint | null): Verdict {
+function check(location: GeoLocation, rttMinMs: number, reference: Reference | null): Verdict {
   const { city, country, point, accuracyRadiusKm } = location;
   if (city === null || point === null) {
     return { placed: false, reason: city !== null || country !== null ? 'country-only' : 'no-location' };
   }
-  if (origin !== null && !isPlausible(point, accuracyRadiusKm, rttMinMs, { point: origin, radiusKm: 0 })) {
+  if (reference !== null && !isPlausible(point, accuracyRadiusKm, rttMinMs, reference)) {
     return { placed: false, reason: 'implausible' };
   }
   return { placed: true };
@@ -79,21 +79,23 @@ function check(location: GeoLocation, rttMinMs: number, origin: GeoPoint | null)
  * (#49): the Destination Hop is never placed when IPmap finds it anycast, while for any other Hop
  * that answer counts as no IPmap answer. Otherwise each source is tried in order, RIPE IPmap, the
  * hostname's city code, then GeoLite2, and the first location that passes the check is used. If
- * none does, the Hop keeps GeoLite2's location and is Unplaced with GeoLite2's reason. Pure: no I/O.
+ * none does, the Hop keeps GeoLite2's location and is Unplaced with GeoLite2's reason. Each is
+ * checked from the Trace's Reference (`referenceFor`), or not at all when the Origin has no point.
+ * Pure: no I/O.
  */
 export function placeHop(
   { ipmap, hostname, geolite }: PlacementAnswers,
   { rttMinMs, isDestinationHop }: HopFacts,
-  origin: GeoPoint | null,
+  reference: Reference | null,
 ): PlacedLocation {
   if (ipmap.kind === 'anycast' && isDestinationHop) return { location: geolite, placement: { placed: false, reason: 'anycast' } };
-  if (ipmap.kind === 'located' && check(ipmap.location, rttMinMs, origin).placed) {
+  if (ipmap.kind === 'located' && check(ipmap.location, rttMinMs, reference).placed) {
     return { location: ipmap.location, placement: { placed: true, source: 'ipmap' } };
   }
-  if (hostname !== null && check(hostname, rttMinMs, origin).placed) {
+  if (hostname !== null && check(hostname, rttMinMs, reference).placed) {
     return { location: hostname, placement: { placed: true, source: 'hostname' } };
   }
-  const verdict = check(geolite, rttMinMs, origin);
+  const verdict = check(geolite, rttMinMs, reference);
   return { location: geolite, placement: verdict.placed ? { placed: true, source: 'geolite2' } : verdict };
 }
 

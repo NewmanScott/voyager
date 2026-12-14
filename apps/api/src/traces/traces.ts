@@ -400,7 +400,8 @@ export class Traces {
    * Internal and Silent Hops are never enriched. Raises `ENRICHMENT_PARTIAL` if any is left Unplaced.
    */
   private enrich(current: () => Trace, ipmap: IpmapLookup, destinationIp: AllowedIp, record: RecordEvent, log: FastifyBaseLogger): void {
-    const context = { origin: current().origin?.location.point ?? null, destinationIp };
+    const point = current().origin?.location.point ?? null;
+    const context = { reference: point === null ? null : { point, radiusKm: 0 }, destinationIp };
     for (const hop of current().hops) {
       if (hop.kind !== 'responding') continue;
       const enriched = enrichHop(hop, this.options.geo, ipmapAnswer(ipmap, hop.ip), context);
