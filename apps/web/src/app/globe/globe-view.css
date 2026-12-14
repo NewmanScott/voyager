@@ -79,6 +79,8 @@ app-globe-view {
 }
 
 .globe-gap-label {
+  /* A label never stands between the Viewer and a marker. */
+  pointer-events: none;
   transform: translate(-50%, -50%);
   padding: 0 0.25rem;
   border-radius: 0.25rem;
