@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { HealthWarmup } from './core/health-warmup';
 import { GlobeFallback } from './globe/globe-fallback';
-import { type GlobeMarker, toGlobeRoute } from './globe/globe-route';
+import { type GlobeMarker, selectionOf, toGlobeRoute } from './globe/globe-route';
 import { GlobeViewComponent } from './globe/globe-view';
 import { WEBGL_AVAILABLE } from './globe/webgl';
 import { DnsPanel } from './panels/dns-panel';
@@ -18,7 +18,7 @@ import { HopList } from './panels/hop-list';
 import { HopPopup } from './panels/hop-popup';
 import { HttpCheckPanel } from './panels/http-check-panel';
 import { PhaseIndicator } from './panels/phase-indicator';
-import { hopDetails, originDetails } from './panels/route-text';
+import { selectionDetails } from './panels/route-text';
 import { TraceSummaryPanel } from './panels/trace-summary';
 import type { FailureAction } from './trace/failure-messages';
 import type { HopSelection } from './trace/selection';
@@ -51,11 +51,13 @@ export class App {
   protected readonly highlightedHop = signal<HopSelection | null>(null);
   /** The Hop whose popup is open: only one at a time (FR-17). */
   protected readonly selectedHop = signal<HopSelection | null>(null);
+  /** The IP being traced, once DNS has picked it. */
+  protected readonly destinationIp = computed(() => this.trace.destination()?.ip ?? null);
   protected readonly globeRoute = computed(() =>
     toGlobeRoute({
       phase: this.trace.phase(),
       origin: this.trace.origin(),
-      destinationIp: this.trace.destination()?.ip ?? null,
+      destinationIp: this.destinationIp(),
       hops: this.trace.hops(),
       highlightedHop: this.highlightedHop(),
       selectedHop: this.selectedHop(),
@@ -69,15 +71,13 @@ export class App {
   });
 
   /** The text of the open popup on the globe; `null` when none is open. */
-  protected readonly popupDetails = computed(() => {
-    const selected = this.selectedHop();
-    if (selected === 'origin') {
-      const origin = this.trace.origin();
-      return origin === null ? null : originDetails(origin);
-    }
-    const hop = this.trace.hops().find((candidate) => candidate.index === selected);
-    return hop === undefined ? null : hopDetails(hop, this.trace.destination()?.ip ?? null);
-  });
+  protected readonly popupDetails = computed(() =>
+    selectionDetails(this.selectedHop(), {
+      origin: this.trace.origin(),
+      hops: this.trace.hops(),
+      destinationIp: this.destinationIp(),
+    }),
+  );
 
   private readonly urlInput = viewChild.required<ElementRef<HTMLInputElement>>('urlInput');
 
@@ -93,11 +93,11 @@ export class App {
   }
 
   protected onMarkerClick(marker: GlobeMarker): void {
-    this.selectedHop.set(marker.hopIndex ?? 'origin');
+    this.selectedHop.set(selectionOf(marker));
   }
 
   protected onMarkerHover(marker: GlobeMarker | null): void {
-    this.highlightedHop.set(marker === null ? null : (marker.hopIndex ?? 'origin'));
+    this.highlightedHop.set(marker === null ? null : selectionOf(marker));
   }
 
   protected onSubmit(event: Event, url: string): void {

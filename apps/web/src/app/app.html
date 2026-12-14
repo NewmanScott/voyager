@@ -93,7 +93,7 @@
     <!-- FR-14: linked to the globe both ways. Without WebGL the popup opens under its row (FR-27). -->
     <app-hop-list
       [hops]="trace.hops()"
-      [destinationIp]="trace.destination()?.ip ?? null"
+      [destinationIp]="destinationIp()"
       [(highlightedHop)]="highlightedHop"
       [(selectedHop)]="selectedHop"
       [inlinePopup]="!webGl"

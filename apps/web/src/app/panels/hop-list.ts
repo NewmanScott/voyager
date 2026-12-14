@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import type { Hop } from '@voyager/contracts';
 import { type HopSelection, KEEPS_POPUP } from '../trace/selection';
 import { HopPopup } from './hop-popup';
-import { hopDetails, toHopRow } from './route-text';
+import { selectionDetails, toHopRow } from './route-text';
 
 /**
  * Every Hop of the Route in TTL order, filled in as each is discovered and updated as it is enriched
@@ -144,9 +144,9 @@ export class HopList {
   protected readonly rows = computed(() => this.hops().map(toHopRow));
 
   /** The popup shown in the list, without WebGL. */
-  protected readonly inlineDetails = computed(() => {
-    const selected = this.selectedHop();
-    const hop = this.hops().find((candidate) => candidate.index === selected);
-    return this.inlinePopup() && hop !== undefined ? hopDetails(hop, this.destinationIp()) : null;
-  });
+  protected readonly inlineDetails = computed(() =>
+    this.inlinePopup()
+      ? selectionDetails(this.selectedHop(), { origin: null, hops: this.hops(), destinationIp: this.destinationIp() })
+      : null,
+  );
 }

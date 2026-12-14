@@ -1,4 +1,5 @@
 import type { Destination, GeoLocation, Hop, NetworkInfo, Origin, Placement, Rtt, TraceSummary } from '@voyager/contracts';
+import type { HopSelection } from '../trace/selection';
 
 /** One row of the hop list, as text. */
 export interface HopRow {
@@ -149,6 +150,21 @@ export function originDetails({ label, network, location }: Origin): HopDetails 
     ],
     reason: null,
   };
+}
+
+/** What a popup is read from: the parts of the current Trace a selection can name. */
+export interface SelectableTrace {
+  origin: Origin | null;
+  hops: readonly Hop[];
+  /** So the popup can title the Hop that is the Destination. */
+  destinationIp: string | null;
+}
+
+/** The popup of the selected Hop or the Origin (FR-17); `null` when nothing is selected, or it isn't in the Trace. */
+export function selectionDetails(selection: HopSelection | null, { origin, hops, destinationIp }: SelectableTrace): HopDetails | null {
+  if (selection === 'origin') return origin === null ? null : originDetails(origin);
+  const hop = hops.find((candidate) => candidate.index === selection);
+  return hop === undefined ? null : hopDetails(hop, destinationIp);
 }
 
 /** The Trace Summary's Hop counts by kind (FR-10). */

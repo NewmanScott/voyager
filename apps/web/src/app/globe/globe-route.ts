@@ -166,6 +166,11 @@ export function toGlobeRoute({
   return { markers, arcs, labels: gapLabels(arcs) };
 }
 
+/** What a marker selects: its Hop, or the Origin. */
+export function selectionOf(marker: GlobeMarker): HopSelection {
+  return marker.hopIndex ?? 'origin';
+}
+
 /** The Origin is TTL 0, before the first Hop. */
 function ttl(marker: GlobeMarker): number {
   return marker.hopIndex ?? 0;
