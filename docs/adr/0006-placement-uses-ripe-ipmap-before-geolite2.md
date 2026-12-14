@@ -4,7 +4,7 @@ GeoLite2 places only about 2 of 9 Hops of a live Trace, because backbone Hops co
 
 - One batched `GET /v1/locate/all?…&client=voyager` per Trace, with a 2 s timeout, made as enrichment starts. GeoLite2 is read locally once its answers are in. Answers are cached in memory with an LRU limit.
 - An IPmap answer is used only when it has a `latency` contribution, and only if it passes the same plausibility check as GeoLite2. One that fails falls through to GeoLite2. A guess from a hostname alone, or crowdsourced, is not used: these can be stale or wrong.
-- An address the latency engine finds anycast is never placed, even though IPmap still names a city for it.
+- Only the Destination can be anycast. When the latency engine finds the Destination anycast, the Destination Hop is never placed, even though IPmap still names a city for it. For any other Hop an anycast answer counts as no IPmap answer, so the hostname step and GeoLite2 can still place it (#49).
 - IPmap is best-effort. A failure or timeout never fails a Trace: the Hops are placed with GeoLite2 alone and the Trace gets `IPMAP_UNAVAILABLE`. `IPMAP_ENABLED=false` switches it off with no code deployed.
 - The page credits RIPE IPmap, and each Placed Hop says which source placed it.
 

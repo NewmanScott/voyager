@@ -89,7 +89,7 @@ A network operator whose Hop hostnames carry a city code in a fixed position, su
 _Avoid_: ISP, transit provider, operator
 
 **Anycast**:
-An address announced from many places at once, so each Probe reaches the nearest one. It has no single location, so an anycast Hop or Destination is never placed; it is shown as "served from many locations".
+An address announced from many places at once, so each Probe reaches the nearest one. It has no single location, so an anycast Destination (and the Destination Hop) is never placed; it is shown as "served from many locations". Only the Destination is labelled anycast: a backbone Hop that RIPE IPmap calls anycast is placed from its hostname or GeoLite2 instead.
 _Avoid_: CDN address, multi-location
 
 **Implausible Location**:

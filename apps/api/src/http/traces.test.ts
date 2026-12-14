@@ -1155,6 +1155,27 @@ describe('enriching the Route (#21)', () => {
       expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
     });
 
+    it('labels only the Destination Hop anycast: a backbone Hop IPmap calls anycast is placed by its hostname (#49)', async () => {
+      // The recorded IPmap answers (fake Trace Source): 66.28.4.142 and 1.1.1.1 are both anycast.
+      const destination = REACHABLE.hops.at(-1);
+      if (destination?.kind !== 'responding') throw new Error('the reachable recording ends at its Destination');
+      const hops: RawHop[] = [
+        ...REACHABLE.hops.slice(0, -1),
+        { index: 6, kind: 'responding', ip: '66.28.4.142', hostname: 'be3150.rcr71.buf03.atlas.cogentco.com', rtt: rtt(8), lossPercent: 0 },
+        { ...destination, index: 7, rtt: rtt(9) },
+      ];
+      const api = await start({ traceSource: fakeSource({ recording: { ...REACHABLE, hops } }) }, { ipmap: { enabled: true } });
+      const { body } = await postTrace(api, 'http://1.1.1.1/');
+      await readEvents(api, body.links.events);
+
+      const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+      expect(snapshot.hops.slice(-2)).toMatchObject([
+        { index: 6, location: { city: 'Buffalo', country: 'US' }, placement: { placed: true, source: 'hostname' } },
+        { index: 7, ip: '1.1.1.1', placement: { placed: false, reason: 'anycast' } },
+      ]);
+      expect(snapshot.destination?.anycast).toBe(true);
+    });
+
     it('shows the enriched Destination while the Trace is enriching, once IPmap has answered', async () => {
       const { ipmap } = fakeIpmap({ '89.160.20.128': { kind: 'anycast' } });
       // A stalled HTTP Check holds the Trace in `enriching` once every Hop is enriched.

@@ -368,7 +368,7 @@ export class Traces {
       if (!ipmap.ok && !signal.aborted) {
         this.warn(current, 'IPMAP_UNAVAILABLE', 'RIPE IPmap could not be reached, so Hops were placed from their hostnames and GeoLite2 alone.', record);
       }
-      this.enrich(current, ipmap, record, log);
+      this.enrich(current, ipmap, destinationIp, record, log);
       const settled = await httpCheck;
       if (settled !== null) this.recordHttpCheck(current, settled, record, log);
       if (signal.reason instanceof Shutdown) throw signal.reason;
@@ -396,13 +396,14 @@ export class Traces {
 
   /**
    * Enriches every Responding Hop and sends it again under the same index (architecture.md §3.4).
+   * Only the Hop whose IP is `destinationIp` can be anycast (#49).
    * Internal and Silent Hops are never enriched. Raises `ENRICHMENT_PARTIAL` if any is left Unplaced.
    */
-  private enrich(current: () => Trace, ipmap: IpmapLookup, record: RecordEvent, log: FastifyBaseLogger): void {
+  private enrich(current: () => Trace, ipmap: IpmapLookup, destinationIp: AllowedIp, record: RecordEvent, log: FastifyBaseLogger): void {
     const originPoint = current().origin?.location.point ?? null;
     for (const hop of current().hops) {
       if (hop.kind !== 'responding') continue;
-      const enriched = enrichHop(hop, this.options.geo, ipmapAnswer(ipmap, hop.ip), originPoint);
+      const enriched = enrichHop(hop, this.options.geo, ipmapAnswer(ipmap, hop.ip), originPoint, destinationIp);
       const hops = current().hops.map((known) => (known.index === hop.index ? enriched : known));
       record({ ...current(), hops }, { event: 'hop', data: enriched });
     }
