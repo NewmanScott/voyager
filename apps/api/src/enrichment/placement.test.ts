@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GeoLocation, GeoPoint } from '@voyager/contracts';
-import { placeHop, type HopFacts, type IpmapAnswer } from './placement.js';
+import { placeHop, referenceFor, type HopFacts, type IpmapAnswer } from './placement.js';
 
 /** One degree of longitude along the equator on a sphere of radius 6371 km: 2π × 6371 / 360. */
 const KM_PER_DEGREE_AT_EQUATOR = 111.19492664455873;
@@ -212,5 +212,54 @@ describe('placeHop: only the Destination can be anycast (#49)', () => {
       placed: true,
       source: 'hostname',
     });
+  });
+});
+
+describe("referenceFor: checking the Origin's stated point against the Route (#54)", () => {
+  /** 300 km from the Origin: plausible at 4 ms (400 km plus the 10 km radius). */
+  const NEAR: GeoLocation = { ...cityAt(300, 10), city: 'Nearville' };
+  /** 2000 km from the Origin: implausible at 4 ms. */
+  const FAR: GeoLocation = { ...cityAt(2000, 10), city: 'Faraway' };
+  const FARTHER: GeoLocation = { ...cityAt(2100, 20), city: 'Fartherton' };
+
+  it.each([
+    ['no Hop IPmap locates', []],
+    ['only one Hop IPmap locates, even an implausible one', [{ location: FAR, rttMinMs: 4 }]],
+    ['exactly half of them are implausible', [{ location: FAR, rttMinMs: 4 }, { location: NEAR, rttMinMs: 4 }]],
+    [
+      'fewer than half of them are implausible',
+      [{ location: FAR, rttMinMs: 4 }, { location: NEAR, rttMinMs: 4 }, { location: NEAR, rttMinMs: 5 }],
+    ],
+    ['every Hop IPmap locates is plausible', [{ location: NEAR, rttMinMs: 4 }, { location: NEAR, rttMinMs: 5 }]],
+  ])('trusts the stated point when %s', (_, evidence) => {
+    expect(referenceFor(ORIGIN, evidence)).toEqual({ doubtful: false, point: ORIGIN, radiusKm: 0 });
+  });
+
+  it("doubts the Origin when more than half of the Hops IPmap locates are implausible, and checks from the lowest-RTT one's location instead", () => {
+    // Fartherton at 4 ms is the closest in time: 20 km radius + 4 ms / 2 × 200 km/ms = 420 km.
+    const evidence = [
+      { location: FAR, rttMinMs: 6 },
+      { location: NEAR, rttMinMs: 5 },
+      { location: FARTHER, rttMinMs: 4 },
+    ];
+    expect(referenceFor(ORIGIN, evidence)).toEqual({ doubtful: true, point: FARTHER.point, radiusKm: 420, city: 'Fartherton' });
+  });
+
+  it('doubts the Origin when both of two Hops IPmap locates are implausible', () => {
+    // Faraway at 4 ms: 10 km radius + 400 km.
+    const evidence = [
+      { location: FARTHER, rttMinMs: 5 },
+      { location: FAR, rttMinMs: 4 },
+    ];
+    expect(referenceFor(ORIGIN, evidence)).toEqual({ doubtful: true, point: FAR.point, radiusKm: 410, city: 'Faraway' });
+  });
+
+  it('counts a location without an accuracy radius as exact', () => {
+    const exact: GeoLocation = { ...FAR, accuracyRadiusKm: null };
+    const evidence = [
+      { location: exact, rttMinMs: 3 },
+      { location: FARTHER, rttMinMs: 4 },
+    ];
+    expect(referenceFor(ORIGIN, evidence)).toMatchObject({ doubtful: true, radiusKm: 300 });
   });
 });

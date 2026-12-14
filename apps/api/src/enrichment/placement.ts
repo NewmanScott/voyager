@@ -19,11 +19,12 @@ function distanceKm(a: GeoPoint, b: GeoPoint): number {
 
 /**
  * Whether a Hop at `point` could have answered from there in `rttMinMs`: a reply travels there and
- * back, so it got at most `(rttMinMs / 2) × 200 km/ms` away, give or take the accuracy radius.
+ * back, so it got at most `(rttMinMs / 2) × 200 km/ms` away, give or take the accuracy radius and
+ * the Reference's own radius.
  */
-function isPlausible(point: GeoPoint, accuracyRadiusKm: number | null, rttMinMs: number, origin: GeoPoint): boolean {
-  const maxKm = (rttMinMs / 2) * FIBRE_KM_PER_MS + (accuracyRadiusKm ?? 0);
-  return distanceKm(origin, point) <= maxKm;
+function isPlausible(point: GeoPoint, accuracyRadiusKm: number | null, rttMinMs: number, reference: Reference): boolean {
+  const maxKm = (rttMinMs / 2) * FIBRE_KM_PER_MS + (accuracyRadiusKm ?? 0) + reference.radiusKm;
+  return distanceKm(reference.point, point) <= maxKm;
 }
 
 /**
@@ -67,7 +68,7 @@ function check(location: GeoLocation, rttMinMs: number, origin: GeoPoint | null)
   if (city === null || point === null) {
     return { placed: false, reason: city !== null || country !== null ? 'country-only' : 'no-location' };
   }
-  if (origin !== null && !isPlausible(point, accuracyRadiusKm, rttMinMs, origin)) {
+  if (origin !== null && !isPlausible(point, accuracyRadiusKm, rttMinMs, { point: origin, radiusKm: 0 })) {
     return { placed: false, reason: 'implausible' };
   }
   return { placed: true };
@@ -94,4 +95,49 @@ export function placeHop(
   }
   const verdict = check(geolite, rttMinMs, origin);
   return { location: geolite, placement: verdict.placed ? { placed: true, source: 'geolite2' } : verdict };
+}
+
+/** A Hop RIPE IPmap locates with latency evidence: the most trusted location there is for a Hop. */
+export interface IpmapEvidence {
+  location: GeoLocation;
+  rttMinMs: number;
+}
+
+/**
+ * The point every Hop is checked from, and how far it may be from where the Probe really is: 0 km
+ * for the Origin's stated point; for a doubtful Origin, a Hop's location and the distance light in
+ * fibre covers in half its RTT, plus its accuracy radius.
+ */
+export interface Reference {
+  point: GeoPoint;
+  radiusKm: number;
+}
+
+/** The Reference for a Trace, and whether the Origin's stated point was doubted (`city` is the Reference Hop's). */
+export type CheckedOrigin = Reference & ({ doubtful: false } | { doubtful: true; city: string | null });
+
+/** At least this many Hops IPmap locates are needed before the Origin can be doubted (#54). */
+const MIN_EVIDENCE = 2;
+
+/**
+ * Checks the Origin's stated point against the Route (architecture.md §3.4, #54). It is doubtful
+ * when at least two Hops IPmap locates exist and more than half of them fail the plausibility check
+ * from it. The Reference is then the location of the one with the lowest minimum RTT: by the
+ * triangle inequality the Probe is within half that RTT in fibre, plus its accuracy radius, of it.
+ * Otherwise the stated point is the Reference, with no radius. Pure: no I/O.
+ */
+export function referenceFor(stated: GeoPoint, evidence: readonly IpmapEvidence[]): CheckedOrigin {
+  const trusted: CheckedOrigin = { doubtful: false, point: stated, radiusKm: 0 };
+  const located = evidence.flatMap(({ location, rttMinMs }) => (location.point === null ? [] : [{ location, point: location.point, rttMinMs }]));
+  if (located.length < MIN_EVIDENCE) return trusted;
+  const implausible = located.filter(({ point, location, rttMinMs }) => !isPlausible(point, location.accuracyRadiusKm, rttMinMs, trusted));
+  if (implausible.length * 2 <= located.length) return trusted;
+  const [closest] = [...located].sort((a, b) => a.rttMinMs - b.rttMinMs);
+  if (closest === undefined) return trusted;
+  return {
+    doubtful: true,
+    point: closest.point,
+    radiusKm: (closest.location.accuracyRadiusKm ?? 0) + (closest.rttMinMs / 2) * FIBRE_KM_PER_MS,
+    city: closest.location.city,
+  };
 }
