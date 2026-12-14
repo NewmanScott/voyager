@@ -27,6 +27,7 @@ describe('loadConfig', () => {
       traceTtlMs: 300_000,
       apiHostname: 'voyager-api-6zan.onrender.com',
       traceSource: 'globalping',
+      globalping: { apiUrl: 'https://api.globalping.io/v1', token: null, defaultProbeLocation: 'Virginia+US' },
     });
   });
 
@@ -42,6 +43,7 @@ describe('loadConfig', () => {
       traceTtlMs: 600_000,
       apiHostname: null,
       traceSource: 'globalping',
+      globalping: { apiUrl: 'https://api.globalping.io/v1', token: null, defaultProbeLocation: 'Virginia+US' },
     });
   });
 
@@ -96,5 +98,31 @@ describe('loadConfig', () => {
   it('rejects a Trace timeout or time-to-live that is not a positive whole number', () => {
     expect(() => loadConfig({ ...validEnv, TRACE_TIMEOUT_MS: '0' })).toThrow(/TRACE_TIMEOUT_MS/);
     expect(() => loadConfig({ ...validEnv, TRACE_TTL_SECONDS: 'ten' })).toThrow(/TRACE_TTL_SECONDS/);
+  });
+
+  it('reads the Globalping URL, token and default Probe location', () => {
+    const config = loadConfig({
+      ...validEnv,
+      GLOBALPING_API_URL: 'https://globalping.example/v1/',
+      GLOBALPING_TOKEN: 'secret-token',
+      DEFAULT_PROBE_LOCATION: 'Frankfurt+DE',
+    });
+    expect(config.globalping).toEqual({
+      apiUrl: 'https://globalping.example/v1',
+      token: 'secret-token',
+      defaultProbeLocation: 'Frankfurt+DE',
+    });
+  });
+
+  it('treats an empty GLOBALPING_TOKEN, as .env.example has it, as no token', () => {
+    expect(loadConfig({ ...validEnv, GLOBALPING_TOKEN: '' }).globalping.token).toBeNull();
+  });
+
+  it('rejects a GLOBALPING_API_URL that is not an http(s) URL', () => {
+    expect(() => loadConfig({ ...validEnv, GLOBALPING_API_URL: 'globalping' })).toThrow(/GLOBALPING_API_URL/);
+  });
+
+  it('rejects a DEFAULT_PROBE_LOCATION with a comma, which matches no Probe (spike 0001)', () => {
+    expect(() => loadConfig({ ...validEnv, DEFAULT_PROBE_LOCATION: 'Virginia, US' })).toThrow(/DEFAULT_PROBE_LOCATION/);
   });
 });

@@ -1,0 +1,430 @@
+{
+  "description": "1.1.1.1 for a Viewer in AQ, where Globalping has no Probe: measured from the default location instead.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/measurements",
+        "body": {
+          "type": "mtr",
+          "target": "1.1.1.1",
+          "locations": [
+            {
+              "country": "AQ"
+            }
+          ],
+          "limit": 1
+        }
+      },
+      "response": {
+        "status": 422,
+        "etag": null,
+        "body": {
+          "error": {
+            "type": "no_probes_found",
+            "message": "No matching IPv4 probes available."
+          },
+          "links": {
+            "documentation": "https://globalping.io/docs/api.globalping.io#post-/v1/measurements"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/measurements",
+        "body": {
+          "type": "mtr",
+          "target": "1.1.1.1",
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "limit": 1
+        }
+      },
+      "response": {
+        "status": 202,
+        "etag": "W/\"3b-902350c833b703de\"",
+        "body": {
+          "id": "2zhaa4xknwDTQwh1Q00021gIi",
+          "probesCount": 1
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2zhaa4xknwDTQwh1Q00021gIi",
+        "ifNoneMatch": null
+      },
+      "response": {
+        "status": 200,
+        "etag": "W/\"153-cb05d8985366a6ce\"",
+        "body": {
+          "id": "2zhaa4xknwDTQwh1Q00021gIi",
+          "type": "mtr",
+          "status": "in-progress",
+          "createdAt": "2026-12-14T02:48:49.726Z",
+          "updatedAt": "2026-12-14T02:48:49.726Z",
+          "target": "1.1.1.1",
+          "probesCount": 1,
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "results": [
+            {
+              "probe": {
+                "continent": "NA",
+                "region": "Northern America",
+                "country": "US",
+                "state": "VA",
+                "city": "Ashburn",
+                "asn": 31898,
+                "longitude": -77.49,
+                "latitude": 39.04,
+                "network": "Oracle",
+                "tags": [
+                  "oci-us-ashburn-1",
+                  "oci",
+                  "datacenter-network",
+                  "u-LindenCX"
+                ],
+                "resolvers": [
+                  "private"
+                ]
+              },
+              "result": {
+                "status": "in-progress",
+                "rawOutput": ""
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2zhaa4xknwDTQwh1Q00021gIi",
+        "ifNoneMatch": "W/\"153-cb05d8985366a6ce\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-cb05d8985366a6ce\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2zhaa4xknwDTQwh1Q00021gIi",
+        "ifNoneMatch": "W/\"153-cb05d8985366a6ce\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-cb05d8985366a6ce\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2zhaa4xknwDTQwh1Q00021gIi",
+        "ifNoneMatch": "W/\"153-cb05d8985366a6ce\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-cb05d8985366a6ce\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2zhaa4xknwDTQwh1Q00021gIi",
+        "ifNoneMatch": "W/\"153-cb05d8985366a6ce\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-cb05d8985366a6ce\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2zhaa4xknwDTQwh1Q00021gIi",
+        "ifNoneMatch": "W/\"153-cb05d8985366a6ce\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-cb05d8985366a6ce\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2zhaa4xknwDTQwh1Q00021gIi",
+        "ifNoneMatch": "W/\"153-cb05d8985366a6ce\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-cb05d8985366a6ce\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2zhaa4xknwDTQwh1Q00021gIi",
+        "ifNoneMatch": "W/\"153-cb05d8985366a6ce\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-cb05d8985366a6ce\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2zhaa4xknwDTQwh1Q00021gIi",
+        "ifNoneMatch": "W/\"153-cb05d8985366a6ce\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-cb05d8985366a6ce\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2zhaa4xknwDTQwh1Q00021gIi",
+        "ifNoneMatch": "W/\"153-cb05d8985366a6ce\""
+      },
+      "response": {
+        "status": 200,
+        "etag": "W/\"36e-56d3db289253b34e\"",
+        "body": {
+          "id": "2zhaa4xknwDTQwh1Q00021gIi",
+          "type": "mtr",
+          "status": "finished",
+          "createdAt": "2026-12-14T02:48:49.726Z",
+          "updatedAt": "2026-12-14T02:48:55.799Z",
+          "target": "1.1.1.1",
+          "probesCount": 1,
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "results": [
+            {
+              "probe": {
+                "continent": "NA",
+                "region": "Northern America",
+                "country": "US",
+                "state": "VA",
+                "city": "Ashburn",
+                "asn": 31898,
+                "longitude": -77.49,
+                "latitude": 39.04,
+                "network": "Oracle",
+                "tags": [
+                  "oci-us-ashburn-1",
+                  "oci",
+                  "datacenter-network",
+                  "u-LindenCX"
+                ],
+                "resolvers": [
+                  "private"
+                ]
+              },
+              "result": {
+                "status": "finished",
+                "rawOutput": "Host                                         Loss% Drop Rcv Avg  StDev  Javg\n1. AS31898 _gateway (140.204.222.102)         0.0%    0   3 0.2    0.0   0.1\n2. AS31898 129.213.6.122 (129.213.6.122)      0.0%    0   3 0.6    0.1   0.3\n3. AS???   (waiting for reply)\n4. AS13335 173.245.63.109 (173.245.63.109)    0.0%    0   3 0.5    0.0   0.3\n5. AS13335 173.245.63.199 (173.245.63.199)    0.0%    0   3 1.0    0.4   1.0\n6. AS13335 one.one.one.one (1.1.1.1)          0.0%    0   3 0.6    0.0   0.3",
+                "resolvedAddress": "1.1.1.1",
+                "resolvedHostname": "one.one.one.one",
+                "hops": [
+                  {
+                    "asn": [
+                      31898
+                    ],
+                    "resolvedAddress": "140.204.222.102",
+                    "resolvedHostname": "_gateway",
+                    "stats": {
+                      "min": 0.127,
+                      "max": 0.237,
+                      "avg": 0.2,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0,
+                      "jMin": 0,
+                      "jMax": 0.1,
+                      "jAvg": 0.1
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.237
+                      },
+                      {
+                        "rtt": 0.205
+                      },
+                      {
+                        "rtt": 0.127
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      31898
+                    ],
+                    "resolvedAddress": "129.213.6.122",
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": 0.514,
+                      "max": 0.617,
+                      "avg": 0.6,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0.1,
+                      "jMin": 0.1,
+                      "jMax": 0.5,
+                      "jAvg": 0.3
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.617
+                      },
+                      {
+                        "rtt": 0.527
+                      },
+                      {
+                        "rtt": 0.514
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [],
+                    "resolvedAddress": null,
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": null,
+                      "max": null,
+                      "avg": null,
+                      "total": 3,
+                      "loss": 100,
+                      "rcv": 0,
+                      "drop": 3,
+                      "stDev": null,
+                      "jMin": null,
+                      "jMax": null,
+                      "jAvg": null
+                    },
+                    "timings": []
+                  },
+                  {
+                    "asn": [
+                      13335
+                    ],
+                    "resolvedAddress": "173.245.63.109",
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": 0.471,
+                      "max": 0.502,
+                      "avg": 0.5,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0,
+                      "jMin": 0,
+                      "jMax": 0.5,
+                      "jAvg": 0.3
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.489
+                      },
+                      {
+                        "rtt": 0.471
+                      },
+                      {
+                        "rtt": 0.502
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      13335
+                    ],
+                    "resolvedAddress": "173.245.63.199",
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": 0.554,
+                      "max": 1.605,
+                      "avg": 1,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0.4,
+                      "jMin": 0.3,
+                      "jMax": 1.6,
+                      "jAvg": 1
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.883
+                      },
+                      {
+                        "rtt": 0.554
+                      },
+                      {
+                        "rtt": 1.605
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      13335
+                    ],
+                    "resolvedAddress": "1.1.1.1",
+                    "resolvedHostname": "one.one.one.one",
+                    "stats": {
+                      "min": 0.593,
+                      "max": 0.631,
+                      "avg": 0.6,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0,
+                      "jMin": 0,
+                      "jMax": 0.6,
+                      "jAvg": 0.3
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.625
+                      },
+                      {
+                        "rtt": 0.631
+                      },
+                      {
+                        "rtt": 0.593
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

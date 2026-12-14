@@ -10,6 +10,13 @@ import {
 } from '../dns/fake-dns-client.js';
 import { composeApp, type ComposeOptions } from '../compose.js';
 import { FakeTraceSource, loadRecording, type FakeTraceSourceOptions } from '../trace-sources/fake-trace-source.js';
+import {
+  FAKE_GLOBALPING_API_URL,
+  fakeGlobalpingFetch,
+  loadGlobalpingExchanges,
+} from '../trace-sources/fake-globalping-fetch.js';
+import { GlobalpingTraceSource } from '../trace-sources/globalping-trace-source.js';
+import type { TraceSource, TraceSourceRequest } from '../trace-sources/trace-source.js';
 
 const config: Config = {
   nodeEnv: 'test',
@@ -22,6 +29,7 @@ const config: Config = {
   traceTtlMs: 600_000,
   apiHostname: 'voyager-api.example.net',
   traceSource: 'fake',
+  globalping: { apiUrl: 'https://globalping.test/v1', token: null, defaultProbeLocation: 'Virginia+US' },
 };
 
 const REACHABLE = await loadRecording('reachable');
@@ -607,13 +615,134 @@ describe('choosing the Trace Source from configuration (ADR-0002)', () => {
     expect(snapshot).toMatchObject({ phase: 'ready', source: 'fake', summary: { hopCount: { total: 6 } } });
   });
 
-  it('fails with TRACE_SOURCE_UNAVAILABLE, never falling back to the fake, while Globalping is not built', async () => {
-    const api = await start({ traceSource: undefined }, { traceSource: 'globalping' });
+  it('measures with Globalping when TRACE_SOURCE is globalping, and fails with TRACE_SOURCE_UNAVAILABLE rather than falling back', async () => {
+    const unreachable = fakeGlobalpingFetch([]);
+    const api = await start(
+      { traceSource: undefined, globalpingFetch: unreachable.fetch },
+      { traceSource: 'globalping', globalping: { apiUrl: FAKE_GLOBALPING_API_URL, token: null, defaultProbeLocation: 'Virginia+US' } },
+    );
     const { body } = await postTrace(api, 'https://example.com/');
     const { messages } = await readEvents(api, body.links.events);
 
+    expect(unreachable.requests[0]).toMatchObject({ method: 'POST', path: '/measurements', body: { target: '93.184.215.14' } });
     expect(messages.some((m) => m.event.event === 'hop')).toBe(false);
     expect(messages.at(-1)?.event).toMatchObject({ event: 'failed', data: { code: 'TRACE_SOURCE_UNAVAILABLE' } });
     expect(Trace.parse((await getTrace(api, body.traceId)).json()).source).toBe('globalping');
+  });
+});
+
+/** Wraps a Trace Source and keeps each request it is started with. */
+function spyingSource(inner: TraceSource) {
+  const requests: TraceSourceRequest[] = [];
+  const source: TraceSource = {
+    kind: inner.kind,
+    start: (request) => {
+      requests.push(request);
+      return inner.start(request);
+    },
+  };
+  return { source, requests };
+}
+
+describe("the Viewer's country, for choosing the Probe", () => {
+  // Render's chain (spike 0001): client, Cloudflare edge, Render internal; the socket peer is the sidecar.
+  const forwarded = { 'x-forwarded-for': '6.6.6.6, 203.0.113.7, 104.16.0.1, 10.0.0.5' };
+
+  it('is looked up from the client IP found by counting TRUST_PROXY_HOPS, then passed to the Trace Source', async () => {
+    const looked: string[] = [];
+    const spy = spyingSource(fakeSource());
+    const api = await start({
+      traceSource: spy.source,
+      viewerCountry: (ip) => {
+        looked.push(ip);
+        return 'GB';
+      },
+    });
+    const res = await api.inject({
+      method: 'POST',
+      url: '/api/v1/traces',
+      payload: { url: 'https://example.com/' },
+      headers: forwarded,
+      remoteAddress: '127.0.0.1',
+    });
+    await readEvents(api, CreateTraceResponse.parse(res.json()).links.events);
+
+    expect(looked).toEqual(['203.0.113.7']);
+    expect(spy.requests.map((request) => request.viewerCountry)).toEqual(['GB']);
+  });
+
+  it('is null when the lookup knows nothing about the IP (no GeoLite2 until #21)', async () => {
+    const spy = spyingSource(fakeSource());
+    const api = await start({ traceSource: spy.source, viewerCountry: () => null });
+    const { body } = await postTrace(api, 'https://example.com/');
+    await readEvents(api, body.links.events);
+
+    expect(spy.requests.map((request) => request.viewerCountry)).toEqual([null]);
+  });
+
+  it('ignores a country header sent by the client', async () => {
+    const spy = spyingSource(fakeSource());
+    const api = await start({ traceSource: spy.source });
+    const res = await api.inject({
+      method: 'POST',
+      url: '/api/v1/traces',
+      payload: { url: 'https://example.com/' },
+      headers: { 'cf-ipcountry': 'FR', 'x-country-code': 'FR' },
+    });
+    await readEvents(api, CreateTraceResponse.parse(res.json()).links.events);
+
+    expect(spy.requests.map((request) => request.viewerCountry)).toEqual([null]);
+  });
+});
+
+describe('a Route measured by Globalping (recorded)', () => {
+  it('is ready with the Probe as the Origin, PROBE_LOCATION_FALLBACK and every Hop', async () => {
+    const recorded = await loadGlobalpingExchanges('reachable');
+    const traceSource = new GlobalpingTraceSource({
+      apiUrl: FAKE_GLOBALPING_API_URL,
+      token: null,
+      defaultProbeLocation: 'Virginia+US',
+      fetch: fakeGlobalpingFetch(recorded.exchanges).fetch,
+      wait: async () => {},
+    });
+    const api = await start({ traceSource });
+    const { body } = await postTrace(api, 'https://1.1.1.1/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    const names = messages.map((m) => m.event.event);
+    expect(names.indexOf('warning')).toBe(names.indexOf('origin') + 1);
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({
+      phase: 'ready',
+      source: 'globalping',
+      origin: { kind: 'probe', label: 'Globalping probe, Ashburn, US (AS31898)' },
+      httpCheck: null,
+      summary: { hopCount: { total: 6, responding: 5, silent: 1, internal: 0 }, destinationReached: true },
+    });
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['PROBE_LOCATION_FALLBACK']);
+  });
+});
+
+describe('a Trace Source that fails after the first Hop (#19, PRD principle 4)', () => {
+  it('is ready with the Hops so far, TRACE_TRUNCATED and DESTINATION_NOT_REACHED, not failed', async () => {
+    const api = await start({ traceSource: fakeSource({ failAfterHops: 3 }) });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.at(-1)?.event.event).toBe('completed');
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot.phase).toBe('ready');
+    expect(snapshot.failure).toBeNull();
+    expect(snapshot.hops.map((hop) => hop.index)).toEqual([1, 2, 3]);
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED']);
+    expect(snapshot.warnings[0]?.message).toBe('The Trace Source stopped before the Route was complete.');
+  });
+
+  it('still fails with TRACE_SOURCE_UNAVAILABLE when it fails before any Hop', async () => {
+    const api = await start({ traceSource: fakeSource({ failAfterHops: 0 }) });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.at(-1)?.event).toMatchObject({ event: 'failed', data: { code: 'TRACE_SOURCE_UNAVAILABLE' } });
   });
 });

@@ -18,7 +18,8 @@
     "test": "npm run build:contracts && npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm audit --omit=dev --audit-level=high",
-    "e2e": "npm run build:contracts && playwright test -c e2e/playwright.config.ts"
+    "e2e": "npm run build:contracts && playwright test -c e2e/playwright.config.ts",
+    "smoke:globalping": "npm run build:contracts && tsx --env-file-if-exists=.env apps/api/scripts/globalping-smoke.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

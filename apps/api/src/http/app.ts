@@ -6,6 +6,7 @@ import { API_PREFIX, HEALTH_ROUTE, type HealthResponse } from '@voyager/contract
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { Config } from '../config/config.js';
 import type { Traces } from '../traces/traces.js';
+import type { ViewerCountryLookup } from '../viewer/viewer.js';
 import { registerProblemHandlers } from './problem.js';
 import { traceRoutes } from './traces.js';
 
@@ -16,6 +17,8 @@ export interface BuildOptions {
   traces: (log: FastifyBaseLogger) => Traces;
   /** Gap between SSE heartbeats. Defaults to 15 s (api.md). */
   heartbeatMs?: number;
+  /** The Viewer's country from their IP (wired in `compose.ts`). */
+  viewerCountry: ViewerCountryLookup;
 }
 
 const HEARTBEAT_MS = 15_000;
@@ -60,6 +63,7 @@ export async function buildApp(config: Config, options: BuildOptions): Promise<F
       await api.register(traceRoutes, {
         traces,
         heartbeatMs: options.heartbeatMs ?? HEARTBEAT_MS,
+        viewerCountry: options.viewerCountry,
       });
     },
     { prefix: API_PREFIX },

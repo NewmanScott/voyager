@@ -7,6 +7,7 @@ import { FakeTraceSource, loadRecording } from './trace-sources/fake-trace-sourc
 import { GlobalpingTraceSource } from './trace-sources/globalping-trace-source.js';
 import type { TraceSource } from './trace-sources/trace-source.js';
 import { Traces } from './traces/traces.js';
+import { unknownViewerCountry, type ViewerCountryLookup } from './viewer/viewer.js';
 
 /**
  * The composition root: the only module allowed to import every other one, to wire them
@@ -23,6 +24,10 @@ export interface ComposeOptions {
   heartbeatMs?: number;
   /** The Trace Source. Defaults to the one `TRACE_SOURCE` names. */
   traceSource?: TraceSource | undefined;
+  /** The `fetch` the Globalping Trace Source calls. Defaults to the global one. */
+  globalpingFetch?: typeof fetch;
+  /** The Viewer's country from their IP. Defaults to none known until GeoLite2 arrives (#21). */
+  viewerCountry?: ViewerCountryLookup;
 }
 
 /** security.md §4: one DNS lookup may take at most 5 s. */
@@ -33,10 +38,10 @@ const SWEEP_INTERVAL_MS = 60_000;
 const FAKE_HOP_DELAY_MS = 150;
 
 /** The one Trace Source `TRACE_SOURCE` names. Never a fallback chain (ADR-0002). */
-async function configuredTraceSource(config: Config): Promise<TraceSource> {
+async function configuredTraceSource(config: Config, globalpingFetch?: typeof fetch): Promise<TraceSource> {
   switch (config.traceSource) {
     case 'globalping':
-      return new GlobalpingTraceSource();
+      return new GlobalpingTraceSource({ ...config.globalping, ...(globalpingFetch ? { fetch: globalpingFetch } : {}) });
     case 'fake':
       return new FakeTraceSource({ recording: await loadRecording('reachable'), hopDelayMs: FAKE_HOP_DELAY_MS });
   }
@@ -50,11 +55,12 @@ export async function composeApp(config: Config, options: ComposeOptions = {}): 
     timeoutMs: DNS_TIMEOUT_MS,
     now: () => performance.now(),
   });
-  const traceSource = options.traceSource ?? (await configuredTraceSource(config));
+  const traceSource = options.traceSource ?? (await configuredTraceSource(config, options.globalpingFetch));
 
   const app = await buildApp(config, {
     ...(options.logStream ? { logStream: options.logStream } : {}),
     ...(options.heartbeatMs !== undefined ? { heartbeatMs: options.heartbeatMs } : {}),
+    viewerCountry: options.viewerCountry ?? unknownViewerCountry,
     traces: (log) =>
       new Traces({
         store,
