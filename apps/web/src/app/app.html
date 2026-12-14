@@ -4,10 +4,18 @@
 </header>
 
 <main>
-  <form class="url-form" (submit)="onSubmit($event)">
+  <!-- novalidate: a bare hostname such as example.com is a valid Target; the API checks it. -->
+  <form class="url-form" novalidate (submit)="onSubmit($event, urlInput.value)">
     <label for="target-url">Website URL</label>
-    <input id="target-url" name="url" type="url" inputmode="url" placeholder="https://example.com" />
-    <button type="submit" [disabled]="!ready()">
+    <input
+      #urlInput
+      id="target-url"
+      name="url"
+      type="url"
+      inputmode="url"
+      placeholder="https://example.com"
+    />
+    <button type="submit" [disabled]="!ready() || trace.running()">
       {{ ready() ? 'Trace route' : 'Waking measurement server…' }}
     </button>
   </form>
@@ -19,4 +27,21 @@
       The measurement server sleeps when idle and can take about a minute to wake.
     }
   </p>
+
+  <app-phase-indicator [phase]="trace.phase()" />
+
+  @if (trace.failure(); as failure) {
+    <app-failure-notice [failure]="failure" (action)="onFailureAction($event)" />
+  }
+
+  <!-- FR-9: a ready Trace shows its Warnings. -->
+  @if (trace.phase() === 'ready') {
+    @for (warning of trace.warnings(); track $index) {
+      <p class="notice">{{ warning.message }}</p>
+    }
+  }
+
+  @if (trace.dns(); as dns) {
+    <app-dns-panel [dns]="dns" />
+  }
 </main>

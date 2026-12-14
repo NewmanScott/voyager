@@ -1,0 +1,143 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import type { Subscription } from 'rxjs';
+import {
+  API_PREFIX,
+  CreateTraceResponse,
+  Problem,
+  TRACES_ROUTE,
+  type DnsResult,
+  type Phase,
+  type TraceEvent,
+  type Warning,
+} from '@voyager/contracts';
+import { RUNTIME_CONFIG } from '../core/runtime-config';
+import { EVENT_SOURCE_FACTORY, listenToTraceStream } from '../core/trace-stream';
+import {
+  CONNECTION_LOST,
+  FAILURE_EXPLANATIONS,
+  INVALID_RESPONSE,
+  SERVER_UNREACHABLE,
+  type FailureExplanation,
+} from './failure-messages';
+
+/** The Phase as the client sees it: `idle` before any submission, `submitting` until the 202. */
+export type ClientPhase = 'idle' | 'submitting' | Phase;
+
+const RUNNING: readonly ClientPhase[] = ['submitting', 'resolving', 'tracing', 'enriching'];
+
+/** The current Trace as signals. The only part of the app that talks to the Trace endpoints. */
+@Injectable({ providedIn: 'root' })
+export class TraceStore {
+  private readonly http = inject(HttpClient);
+  private readonly config = inject(RUNTIME_CONFIG);
+  private readonly openEventSource = inject(EVENT_SOURCE_FACTORY);
+
+  private readonly phaseSignal = signal<ClientPhase>('idle');
+  private readonly dnsSignal = signal<DnsResult | null>(null);
+  private readonly warningsSignal = signal<readonly Warning[]>([]);
+  private readonly failureSignal = signal<FailureExplanation | null>(null);
+
+  readonly phase = this.phaseSignal.asReadonly();
+  readonly dns = this.dnsSignal.asReadonly();
+  readonly warnings = this.warningsSignal.asReadonly();
+  readonly failure = this.failureSignal.asReadonly();
+  readonly running = computed(() => RUNNING.includes(this.phaseSignal()));
+
+  private lastUrl: string | null = null;
+  /** The pending `POST /traces`, cancelled by a new submission so a stale answer can't take over. */
+  private submission: Subscription | null = null;
+  private closeStream: (() => void) | null = null;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.stopListening();
+    });
+  }
+
+  /** Starts a Trace of `url` and follows it live. */
+  submit(url: string): void {
+    this.stopListening();
+    this.lastUrl = url;
+    this.phaseSignal.set('submitting');
+    this.dnsSignal.set(null);
+    this.warningsSignal.set([]);
+    this.failureSignal.set(null);
+
+    this.submission = this.http
+      .post<unknown>(`${this.config.apiBaseUrl}${API_PREFIX}${TRACES_ROUTE}`, { url })
+      .subscribe({
+        next: (body) => {
+          const created = CreateTraceResponse.safeParse(body);
+          if (created.success) this.follow(created.data.links.events);
+          else this.fail(INVALID_RESPONSE);
+        },
+        error: (error: unknown) => {
+          this.fail(this.explainRefusal(error));
+        },
+      });
+  }
+
+  /** Starts the last Target again. */
+  retry(): void {
+    if (this.lastUrl !== null) this.submit(this.lastUrl);
+  }
+
+  private follow(eventsPath: string): void {
+    const source = this.openEventSource(`${this.config.apiBaseUrl}${eventsPath}`);
+    this.closeStream = listenToTraceStream(source, {
+      event: (event) => {
+        this.apply(event);
+      },
+      invalid: () => {
+        this.fail(INVALID_RESPONSE);
+      },
+      lost: () => {
+        this.fail(CONNECTION_LOST);
+      },
+    });
+  }
+
+  private apply(event: TraceEvent): void {
+    switch (event.event) {
+      case 'phase':
+        this.phaseSignal.set(event.data.phase);
+        return;
+      case 'dns':
+        this.dnsSignal.set(event.data);
+        return;
+      case 'warning':
+        this.warningsSignal.update((warnings) => [...warnings, event.data]);
+        return;
+      case 'completed':
+        this.stopListening();
+        this.phaseSignal.set(event.data.phase);
+        this.dnsSignal.set(event.data.dns);
+        this.warningsSignal.set(event.data.warnings);
+        return;
+      case 'failed':
+        this.fail({ ...FAILURE_EXPLANATIONS[event.data.code], detail: event.data.message });
+        return;
+    }
+  }
+
+  private fail(explanation: FailureExplanation): void {
+    this.stopListening();
+    this.phaseSignal.set('failed');
+    this.failureSignal.set(explanation);
+  }
+
+  private explainRefusal(error: unknown): FailureExplanation {
+    if (!(error instanceof HttpErrorResponse)) return SERVER_UNREACHABLE;
+    const problem = Problem.safeParse(error.error);
+    if (!problem.success) return SERVER_UNREACHABLE;
+    return { message: problem.data.detail ?? problem.data.title, action: 'edit' };
+  }
+
+  private stopListening(): void {
+    this.submission?.unsubscribe();
+    this.submission = null;
+    this.closeStream?.();
+    this.closeStream = null;
+  }
+}

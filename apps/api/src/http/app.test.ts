@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { HealthResponse } from '@voyager/contracts';
 import type { Config } from '../config/config.js';
-import { buildApp } from './app.js';
+import { composeApp } from '../compose.js';
 
 const WEB_ORIGIN = 'https://voyager-web.onrender.com';
 
@@ -13,6 +13,8 @@ const config: Config = {
   trustProxyHops: 3,
   logLevel: 'silent',
   version: '0123abcd',
+  traceTimeoutMs: 60_000,
+  traceTtlMs: 600_000,
 };
 
 let app: FastifyInstance | undefined;
@@ -23,7 +25,7 @@ afterEach(async () => {
 
 describe('GET /api/v1/health', () => {
   it('returns only the status and the git SHA, nothing else', async () => {
-    app = await buildApp(config);
+    app = await composeApp(config);
     const res = await app.inject({ method: 'GET', url: '/api/v1/health' });
 
     expect(res.statusCode).toBe(200);
@@ -36,7 +38,7 @@ describe('GET /api/v1/health', () => {
 
 describe('CORS', () => {
   it('allows the configured web origin, without credentials', async () => {
-    app = await buildApp(config);
+    app = await composeApp(config);
     const res = await app.inject({
       method: 'GET',
       url: '/api/v1/health',
@@ -48,7 +50,7 @@ describe('CORS', () => {
   });
 
   it('answers a preflight from the web origin with GET, POST and DELETE only', async () => {
-    app = await buildApp(config);
+    app = await composeApp(config);
     const res = await app.inject({
       method: 'OPTIONS',
       url: '/api/v1/health',
@@ -62,7 +64,7 @@ describe('CORS', () => {
   });
 
   it('does not allow any other origin', async () => {
-    app = await buildApp(config);
+    app = await composeApp(config);
     for (const origin of ['https://evil.example', 'https://voyager-web.onrender.com.evil.example']) {
       const res = await app.inject({
         method: 'GET',
@@ -76,7 +78,7 @@ describe('CORS', () => {
 
 describe('security headers', () => {
   it('sets the Helmet defaults on every response', async () => {
-    app = await buildApp(config);
+    app = await composeApp(config);
     const res = await app.inject({ method: 'GET', url: '/api/v1/health' });
 
     expect(res.headers['content-security-policy']).toContain("default-src 'self'");
@@ -89,7 +91,7 @@ describe('security headers', () => {
 
 describe('errors as problem+json', () => {
   it('answers an unknown route with a 404 problem', async () => {
-    app = await buildApp(config);
+    app = await composeApp(config);
     const res = await app.inject({ method: 'GET', url: '/api/v1/nope' });
 
     expect(res.statusCode).toBe(404);
@@ -103,7 +105,7 @@ describe('errors as problem+json', () => {
   });
 
   it('hides the details of an unexpected error behind INTERNAL and a request ID', async () => {
-    app = await buildApp(config);
+    app = await composeApp(config);
     app.get('/api/v1/boom', async () => {
       throw new Error('database password is hunter2');
     });
@@ -124,7 +126,7 @@ describe('errors as problem+json', () => {
   });
 
   it('reports a client error from the framework as a BAD_REQUEST problem', async () => {
-    app = await buildApp(config);
+    app = await composeApp(config);
     app.post('/api/v1/echo', async (req) => req.body);
     const res = await app.inject({
       method: 'POST',
@@ -141,7 +143,7 @@ describe('errors as problem+json', () => {
   });
 
   it('reports a body over the size limit as a 413 PAYLOAD_TOO_LARGE problem', async () => {
-    app = await buildApp(config);
+    app = await composeApp(config);
     app.post('/api/v1/echo', { bodyLimit: 10 }, async (req) => req.body);
     const res = await app.inject({
       method: 'POST',
@@ -161,7 +163,7 @@ describe('errors as problem+json', () => {
   });
 
   it('reports an unsupported content type as a 415 UNSUPPORTED_MEDIA_TYPE problem', async () => {
-    app = await buildApp(config);
+    app = await composeApp(config);
     app.post('/api/v1/echo', async (req) => req.body);
     const res = await app.inject({
       method: 'POST',
@@ -180,7 +182,7 @@ describe('errors as problem+json', () => {
   });
 
   it('reports a framework 404 error as a NOT_FOUND problem', async () => {
-    app = await buildApp(config);
+    app = await composeApp(config);
     app.get('/api/v1/gone', async () => {
       throw Object.assign(new Error('row 42 missing in table secrets'), { statusCode: 404 });
     });
@@ -192,7 +194,7 @@ describe('errors as problem+json', () => {
   });
 
   it('keeps the status of any other client error and reports it as CLIENT_ERROR', async () => {
-    app = await buildApp(config);
+    app = await composeApp(config);
     app.get('/api/v1/teapot', async () => {
       throw Object.assign(new Error('internal teapot state'), { statusCode: 418 });
     });
@@ -210,7 +212,7 @@ describe('errors as problem+json', () => {
   });
 
   it('keeps CORS and security headers on error responses', async () => {
-    app = await buildApp(config);
+    app = await composeApp(config);
     const res = await app.inject({
       method: 'GET',
       url: '/api/v1/nope',
@@ -224,7 +226,7 @@ describe('errors as problem+json', () => {
 
 describe('client IP behind proxies', () => {
   it('counts TRUST_PROXY_HOPS from the right of X-Forwarded-For, ignoring spoofed entries', async () => {
-    app = await buildApp(config);
+    app = await composeApp(config);
     app.get('/api/v1/whoami', async (req) => ({ ip: req.ip }));
     const res = await app.inject({
       method: 'GET',
@@ -237,7 +239,7 @@ describe('client IP behind proxies', () => {
   });
 
   it('trusts no forwarded header when TRUST_PROXY_HOPS is 0', async () => {
-    app = await buildApp({ ...config, trustProxyHops: 0 });
+    app = await composeApp({ ...config, trustProxyHops: 0 });
     app.get('/api/v1/whoami', async (req) => ({ ip: req.ip }));
     const res = await app.inject({
       method: 'GET',
@@ -253,7 +255,7 @@ describe('client IP behind proxies', () => {
 describe('request logging', () => {
   it('logs pino JSON with the request ID but never the Viewer IP', async () => {
     const lines: string[] = [];
-    app = await buildApp(
+    app = await composeApp(
       { ...config, logLevel: 'info' },
       { logStream: { write: (line: string) => void lines.push(line) } },
     );

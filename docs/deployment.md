@@ -43,8 +43,10 @@ Nothing environment-specific is in the code: the API checks its environment with
 | `LOG_LEVEL` | `render.yaml` | `info` | pino level |
 | `RENDER_GIT_COMMIT` | Render | commit SHA | Reported as `version` by `/health` |
 | `GIT_SHA` | optional | commit SHA | Overrides `RENDER_GIT_COMMIT`; falls back to `dev` |
+| `TRACE_TIMEOUT_MS` | optional | `60000` | A running Trace is aborted after this long. The default is `60000` (60 s) |
+| `TRACE_TTL_SECONDS` | optional | `600` | A finished Trace is kept this long, then answers `404`. The default is `600` (10 minutes) |
 
-Later milestones add `TRACE_SOURCE`, `GLOBALPING_API_URL`, `GLOBALPING_TOKEN` (secret), `DEFAULT_PROBE_LOCATION` (`Virginia+US`), the GeoLite2 paths, timeouts, rate limits and the `MAXMIND_LICENSE_KEY` build secret, as listed in [architecture.md §5](./spec/architecture.md#environment-variables). None is needed yet.
+Later milestones add `TRACE_SOURCE`, `GLOBALPING_API_URL`, `GLOBALPING_TOKEN` (secret), `DEFAULT_PROBE_LOCATION` (`Virginia+US`), the GeoLite2 paths, the HTTP Check timeout, rate limits and the `MAXMIND_LICENSE_KEY` build secret, as listed in [architecture.md §5](./spec/architecture.md#environment-variables). None is needed yet.
 
 ### `voyager-web` (build time)
 

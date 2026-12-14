@@ -24,6 +24,8 @@ const EnvSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   GIT_SHA: z.string().min(1).optional(),
   RENDER_GIT_COMMIT: z.string().min(1).optional(),
+  TRACE_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+  TRACE_TTL_SECONDS: z.coerce.number().int().positive().default(600),
 });
 
 const ConfigSchema = EnvSchema.transform((env) => ({
@@ -34,6 +36,10 @@ const ConfigSchema = EnvSchema.transform((env) => ({
   logLevel: env.LOG_LEVEL,
   /** The deployed git SHA, reported by `/health`. */
   version: env.GIT_SHA ?? env.RENDER_GIT_COMMIT ?? 'dev',
+  /** A Trace is aborted after this long (architecture.md §3.3). */
+  traceTimeoutMs: env.TRACE_TIMEOUT_MS,
+  /** A finished Trace is kept this long, then forgotten (ADR-0004). */
+  traceTtlMs: env.TRACE_TTL_SECONDS * 1000,
 }));
 
 export type Config = z.output<typeof ConfigSchema>;

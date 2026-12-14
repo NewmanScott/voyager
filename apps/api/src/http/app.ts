@@ -1,22 +1,31 @@
 import { randomUUID } from 'node:crypto';
-import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyBaseLogger, type FastifyInstance, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import { API_PREFIX, HEALTH_ROUTE, type HealthResponse } from '@voyager/contracts';
+import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { Config } from '../config/config.js';
+import type { Traces } from '../traces/traces.js';
 import { registerProblemHandlers } from './problem.js';
+import { traceRoutes } from './traces.js';
 
 export interface BuildOptions {
   /** Where pino writes its JSON lines. Defaults to stdout. */
   logStream?: { write(line: string): void };
+  /** Builds the Traces the routes serve, given the app's logger (wired in `compose.ts`). */
+  traces: (log: FastifyBaseLogger) => Traces;
+  /** Gap between SSE heartbeats. Defaults to 15 s (api.md). */
+  heartbeatMs?: number;
 }
+
+const HEARTBEAT_MS = 15_000;
 
 /** Request log fields. The Viewer IP is left out on purpose (security.md §9). */
 function serializeRequest(request: FastifyRequest) {
   return { method: request.method, url: request.url };
 }
 
-export async function buildApp(config: Config, options: BuildOptions = {}): Promise<FastifyInstance> {
+export async function buildApp(config: Config, options: BuildOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: {
       level: config.logLevel,
@@ -28,6 +37,8 @@ export async function buildApp(config: Config, options: BuildOptions = {}): Prom
     genReqId: () => randomUUID(),
   });
 
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
   registerProblemHandlers(app);
 
   await app.register(helmet);
@@ -38,12 +49,15 @@ export async function buildApp(config: Config, options: BuildOptions = {}): Prom
     credentials: false,
   });
 
+  const traces = options.traces(app.log);
+
   await app.register(
     async (api) => {
       api.get(HEALTH_ROUTE, async (): Promise<HealthResponse> => ({
         status: 'ok',
         version: config.version,
       }));
+      await api.register(traceRoutes, { traces, heartbeatMs: options.heartbeatMs ?? HEARTBEAT_MS });
     },
     { prefix: API_PREFIX },
   );

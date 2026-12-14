@@ -1,14 +1,30 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  type ElementRef,
+  computed,
+  inject,
+  viewChild,
+} from '@angular/core';
 import { HealthWarmup } from './core/health-warmup';
+import { DnsPanel } from './panels/dns-panel';
+import { FailureNotice } from './panels/failure-notice';
+import { PhaseIndicator } from './panels/phase-indicator';
+import type { FailureAction } from './trace/failure-messages';
+import { TraceStore } from './trace/trace-store';
 
 @Component({
   selector: 'app-root',
   templateUrl: './app.html',
   styleUrl: './app.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [PhaseIndicator, DnsPanel, FailureNotice],
 })
 export class App {
   private readonly warmup = inject(HealthWarmup);
+  protected readonly trace = inject(TraceStore);
+
+  private readonly urlInput = viewChild.required<ElementRef<HTMLInputElement>>('urlInput');
 
   private readonly state = this.warmup.state;
   protected readonly version = computed(() => {
@@ -21,8 +37,19 @@ export class App {
     this.warmup.start();
   }
 
-  protected onSubmit(event: Event): void {
-    // Starting a Trace arrives with the Trace endpoints (M3); the skeleton only proves the wiring.
+  protected onSubmit(event: Event, url: string): void {
     event.preventDefault();
+    if (url.trim().length === 0) return;
+    this.trace.submit(url.trim());
+  }
+
+  protected onFailureAction(action: FailureAction): void {
+    if (action === 'retry') {
+      this.trace.retry();
+      return;
+    }
+    const input = this.urlInput().nativeElement;
+    input.focus();
+    input.select();
   }
 }
