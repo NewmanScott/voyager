@@ -38,16 +38,16 @@ import { selectionDetails, toHopRow } from './route-text';
               [class.highlighted]="highlightedHop() === row.index"
               [class.selected]="selectedHop() === row.index"
               (click)="selectedHopChange.emit(row.index)"
-              (mouseenter)="highlightedHopChange.emit(row.index)"
-              (mouseleave)="highlightedHopChange.emit(null)"
+              (mouseenter)="hover(row.index)"
+              (mouseleave)="hover(null)"
             >
               <td>
                 <button
                   type="button"
                   class="hop-button"
                   [attr.aria-expanded]="selectedHop() === row.index"
-                  (focusin)="highlightedHopChange.emit(row.index)"
-                  (focusout)="highlightedHopChange.emit(null)"
+                  (focusin)="focus(row.index)"
+                  (focusout)="focus(null)"
                 >
                   Hop {{ row.index }}
                 </button>
@@ -145,6 +145,23 @@ export class HopList {
   readonly inlinePopup = input(false);
 
   protected readonly rows = computed(() => this.hops().map(toHopRow));
+
+  /**
+   * The row under the pointer and the Hop button with focus. Not a highlight of the list's own: they
+   * only decide what it asks to highlight, the hovered row first, so neither clears the other.
+   */
+  private hovered: number | null = null;
+  private focused: number | null = null;
+
+  protected hover(index: number | null): void {
+    this.hovered = index;
+    this.highlightedHopChange.emit(this.hovered ?? this.focused);
+  }
+
+  protected focus(index: number | null): void {
+    this.focused = index;
+    this.highlightedHopChange.emit(this.hovered ?? this.focused);
+  }
 
   /** The popup shown in the list, when the globe can't hold it. */
   protected readonly inlineDetails = computed(() =>

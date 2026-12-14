@@ -71,6 +71,26 @@ describe('HopList: linked to the globe (FR-14)', () => {
     expect(highlightedHopChange.mock.calls).toEqual([[1], [null], [3], [null]]);
   });
 
+  it('keeps the focused Hop highlighted when the pointer leaves another row', async () => {
+    const { highlightedHopChange } = await renderList();
+    screen.getByRole('button', { name: 'Hop 3' }).dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+
+    rowOf('Hop 1').dispatchEvent(new MouseEvent('mouseenter'));
+    rowOf('Hop 1').dispatchEvent(new MouseEvent('mouseleave'));
+
+    expect(highlightedHopChange.mock.calls.at(-1)).toEqual([3]);
+  });
+
+  it('keeps the hovered Hop highlighted when focus leaves another Hop button', async () => {
+    const { highlightedHopChange } = await renderList();
+    rowOf('Hop 1').dispatchEvent(new MouseEvent('mouseenter'));
+
+    screen.getByRole('button', { name: 'Hop 3' }).dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    screen.getByRole('button', { name: 'Hop 3' }).dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+
+    expect(highlightedHopChange.mock.calls.at(-1)).toEqual([1]);
+  });
+
   it('marks the row of the Hop highlighted on the globe, and the row whose popup is open', async () => {
     await renderList({ highlightedHop: 2, selectedHop: 3 });
 
