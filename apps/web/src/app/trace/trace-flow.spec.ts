@@ -369,7 +369,7 @@ function hopRows(): string[][] {
     .map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent.trim()));
 }
 
-describe('The hop list (FR-6, FR-11, FR-12)', () => {
+describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
   it('lists each Hop as it arrives during tracing, in TTL order', async () => {
     const view = await renderApp();
     const stream = await submit(view);
@@ -382,17 +382,17 @@ describe('The hop list (FR-6, FR-11, FR-12)', () => {
     expect(hopRows().map((cells) => cells[0])).toEqual(['1', '2', '3']);
   });
 
-  it('shows Responding Hops with IP, hostname, RTT and loss; Silent as "No response"; Internal as "Internal hop" with latency only', async () => {
+  it('shows Responding Hops with IP, hostname, RTT and loss, not yet located; Silent as "No response"; Internal as "Internal hop" with latency only', async () => {
     const view = await renderApp();
     const stream = await submit(view);
     send(view, stream, 'phase', { phase: 'tracing', at: AT });
     for (const hop of HOPS) send(view, stream, 'hop', hop);
 
     expect(hopRows()).toEqual([
-      ['1', 'Internal hop', '—', '0.5 ms', '—'],
-      ['2', '52.93.28.155', '—', '2.1 ms', '0 %'],
-      ['3', 'No response', '—', '—', '100 %'],
-      ['4', '93.184.215.14', 'edge.example.net', '3.6 ms', '33.3 %'],
+      ['1', 'Internal hop', '—', '—', '—', '0.5 ms', '—'],
+      ['2', '52.93.28.155', '—', '—', 'Not located yet', '2.1 ms', '0 %'],
+      ['3', 'No response', '—', '—', '—', '—', '100 %'],
+      ['4', '93.184.215.14', 'edge.example.net', '—', 'Not located yet', '3.6 ms', '33.3 %'],
     ]);
   });
 
@@ -402,7 +402,24 @@ describe('The hop list (FR-6, FR-11, FR-12)', () => {
     send(view, stream, 'hop', HOPS[1]);
     send(view, stream, 'hop', { ...HOPS[1], enriched: true, hostname: 'renamed.example.net' });
 
-    expect(hopRows()).toEqual([['2', '52.93.28.155', 'renamed.example.net', '2.1 ms', '0 %']]);
+    expect(hopRows()).toEqual([['2', '52.93.28.155', 'renamed.example.net', '—', '—', '2.1 ms', '0 %']]);
+  });
+
+  it("shows an enriched Hop's network and approximate location, and why it is not placed", async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'hop', HOPS[1]);
+    send(view, stream, 'hop', {
+      ...HOPS[1],
+      enriched: true,
+      network: { asn: 16509, organisation: 'Amazon.com, Inc.' },
+      location: { city: 'Ashburn', country: 'US', point: { lat: 39.04, lng: -77.49 }, accuracyRadiusKm: 20 },
+      placement: { placed: false, reason: 'implausible' },
+    });
+
+    expect(hopRows()).toEqual([
+      ['2', '52.93.28.155', '—', 'AS16509 Amazon.com, Inc.', 'Ashburn, US (approximate) Not placed: implausible location for its round-trip time', '2.1 ms', '0 %'],
+    ]);
   });
 
   it('keeps the Route of the completed Trace', async () => {

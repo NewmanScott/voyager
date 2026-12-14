@@ -23,6 +23,9 @@ describe('toHopRow (FR-12)', () => {
       kind: 'responding',
       address: '52.93.28.155',
       hostname: 'edge.example.net',
+      network: '—',
+      location: 'Not located yet',
+      unplacedReason: null,
       rtt: '2.1 ms',
       loss: '33.3 %',
     });
@@ -51,6 +54,9 @@ describe('toHopRow (FR-12)', () => {
       kind: 'silent',
       address: 'No response',
       hostname: '—',
+      network: '—',
+      location: '—',
+      unplacedReason: null,
       rtt: '—',
       loss: '100 %',
     });
@@ -62,10 +68,65 @@ describe('toHopRow (FR-12)', () => {
       kind: 'internal',
       address: 'Internal hop',
       hostname: '—',
+      network: '—',
+      location: '—',
+      unplacedReason: null,
       rtt: '2.1 ms',
       loss: '—',
     });
     expect(toHopRow({ index: 1, kind: 'internal', enriched: false, rtt: null }).rtt).toBe('—');
+  });
+});
+
+describe('toHopRow: an enriched Responding Hop (FR-12, FR-13, FR-18)', () => {
+  function enriched(overrides: Partial<Extract<Hop, { kind: 'responding' }>>): Hop {
+    return {
+      index: 4,
+      kind: 'responding',
+      enriched: true,
+      ip: '89.160.20.128',
+      hostname: null,
+      rtt: RTT,
+      lossPercent: 0,
+      network: { asn: 29518, organisation: 'Bredband2 AB' },
+      location: { city: 'Linköping', country: 'SE', point: { lat: 58.4, lng: 15.6 }, accuracyRadiusKm: 76 },
+      placement: { placed: true },
+      ...overrides,
+    };
+  }
+
+  it('shows the ASN and network owner', () => {
+    expect(toHopRow(enriched({})).network).toBe('AS29518 Bredband2 AB');
+    expect(toHopRow(enriched({ network: { asn: 209, organisation: null } })).network).toBe('AS209');
+    expect(toHopRow(enriched({ network: { asn: null, organisation: null } })).network).toBe('—');
+  });
+
+  it("shows a Placed Hop's city and country, labelled approximate", () => {
+    expect(toHopRow(enriched({}))).toMatchObject({ location: 'Linköping, SE (approximate)', unplacedReason: null });
+  });
+
+  it('marks a Hop with no location as not placed', () => {
+    const hop = enriched({
+      location: { city: null, country: null, point: null, accuracyRadiusKm: null },
+      placement: { placed: false, reason: 'no-location' },
+    });
+    expect(toHopRow(hop)).toMatchObject({ location: '—', unplacedReason: 'Not placed: no location' });
+  });
+
+  it('shows the country of a country-only Hop, marked as not placed', () => {
+    const hop = enriched({
+      location: { city: null, country: 'BT', point: null, accuracyRadiusKm: null },
+      placement: { placed: false, reason: 'country-only' },
+    });
+    expect(toHopRow(hop)).toMatchObject({ location: 'BT (approximate)', unplacedReason: 'Not placed: country only' });
+  });
+
+  it('shows the location of an implausible Hop, marked as not placed', () => {
+    const hop = enriched({ placement: { placed: false, reason: 'implausible' } });
+    expect(toHopRow(hop)).toMatchObject({
+      location: 'Linköping, SE (approximate)',
+      unplacedReason: 'Not placed: implausible location for its round-trip time',
+    });
   });
 });
 
