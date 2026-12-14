@@ -34,6 +34,8 @@ services:
       # The exact public origin of voyager-web, e.g. https://voyager-web.onrender.com
       - key: CORS_ALLOWED_ORIGINS
         sync: false
+      # The API's own hostname, refused as a Target, comes from RENDER_EXTERNAL_HOSTNAME, which
+      # Render sets. Add API_HOSTNAME only for a custom domain (docs/deployment.md).
 
   - type: web
     name: voyager-web

@@ -1,4 +1,4 @@
-import type { FailureCode } from '@voyager/contracts';
+import type { FailureCode, ProblemCode } from '@voyager/contracts';
 
 /** What the Viewer can do next: start the same Target again, or edit the URL. */
 export type FailureAction = 'retry' | 'edit';
@@ -43,6 +43,33 @@ export const FAILURE_EXPLANATIONS: Record<FailureCode, FailureExplanation> = {
   INTERNAL: {
     message: 'Something went wrong on the measurement server. This is often temporary.',
     action: 'retry',
+  },
+};
+
+/**
+ * A plain explanation for each Target the browser's pre-check or the API refuses (FR-2). The
+ * rule's own message (or the problem `detail`) says exactly what was wrong, shown as `detail`.
+ */
+export const REFUSAL_EXPLANATIONS: Partial<Record<ProblemCode, FailureExplanation>> = {
+  INVALID_URL: {
+    message: "This isn't a website address Voyager can trace.",
+    action: 'edit',
+  },
+  UNSUPPORTED_SCHEME: {
+    message: 'Voyager traces websites only: enter an http:// or https:// address.',
+    action: 'edit',
+  },
+  PORT_NOT_ALLOWED: {
+    message: 'Voyager traces websites on their standard port only (80 for http, 443 for https).',
+    action: 'edit',
+  },
+  CREDENTIALS_NOT_ALLOWED: {
+    message: "Addresses with a user name or password can't be traced.",
+    action: 'edit',
+  },
+  BLOCKED_DESTINATION: {
+    message: 'This address is private or reserved, so Voyager does not trace it.',
+    action: 'edit',
   },
 };
 

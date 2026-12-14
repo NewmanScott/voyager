@@ -10,6 +10,7 @@ const validEnv = {
   RENDER_GIT_COMMIT: 'abc1234',
   TRACE_TIMEOUT_MS: '45000',
   TRACE_TTL_SECONDS: '300',
+  RENDER_EXTERNAL_HOSTNAME: 'voyager-api-6zan.onrender.com',
 };
 
 describe('loadConfig', () => {
@@ -23,6 +24,7 @@ describe('loadConfig', () => {
       version: 'abc1234',
       traceTimeoutMs: 45000,
       traceTtlMs: 300_000,
+      apiHostname: 'voyager-api-6zan.onrender.com',
     });
   });
 
@@ -36,7 +38,18 @@ describe('loadConfig', () => {
       version: 'dev',
       traceTimeoutMs: 60_000,
       traceTtlMs: 600_000,
+      apiHostname: null,
     });
+  });
+
+  it("prefers API_HOSTNAME over RENDER_EXTERNAL_HOSTNAME for the API's own hostname", () => {
+    expect(loadConfig({ ...validEnv, API_HOSTNAME: 'API.Voyager.example' }).apiHostname).toBe('api.voyager.example');
+  });
+
+  it('rejects an API_HOSTNAME that is not a bare hostname', () => {
+    for (const value of ['https://api.voyager.example', 'api.voyager.example:443', 'api.voyager.example/path', 'bad host']) {
+      expect(() => loadConfig({ ...validEnv, API_HOSTNAME: value }), value).toThrow(/API_HOSTNAME/);
+    }
   });
 
   it('prefers GIT_SHA over RENDER_GIT_COMMIT for the version', () => {

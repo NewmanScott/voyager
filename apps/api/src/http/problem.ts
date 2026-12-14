@@ -3,6 +3,10 @@ import { PROBLEM_CONTENT_TYPE, type Problem, type ProblemCode } from '@voyager/c
 
 const TITLES: Record<ProblemCode, string> = {
   INVALID_URL: 'Invalid URL',
+  UNSUPPORTED_SCHEME: 'Unsupported scheme',
+  PORT_NOT_ALLOWED: 'Port not allowed',
+  CREDENTIALS_NOT_ALLOWED: 'Credentials not allowed',
+  BLOCKED_DESTINATION: 'Blocked destination',
   TRACE_NOT_FOUND: 'Trace not found',
   BAD_REQUEST: 'Bad request',
   NOT_FOUND: 'Not found',

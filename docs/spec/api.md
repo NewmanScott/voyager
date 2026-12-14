@@ -194,7 +194,7 @@ interface Warning { code: WarningCode; message: string; at: string }
 
 | Code | Status | Meaning |
 |---|---|---|
-| `INVALID_URL` | 400 | The URL couldn't be parsed or is too long |
+| `INVALID_URL` | 400 | The URL couldn't be parsed, is too long, or its hostname is refused (single-label, IPv6 literal, or a rejected name: [security.md](./security.md) §3) |
 | `UNSUPPORTED_SCHEME` | 400 | Not http or https |
 | `PORT_NOT_ALLOWED` | 400 | Not the default port for the scheme |
 | `CREDENTIALS_NOT_ALLOWED` | 400 | The URL contains `user:pass@` |

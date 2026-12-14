@@ -6,8 +6,10 @@ import {
   CreateTraceResponse,
   Problem,
   TRACES_ROUTE,
+  checkTargetUrl,
   type DnsResult,
   type Phase,
+  type ProblemCode,
   type TraceEvent,
   type Warning,
 } from '@voyager/contracts';
@@ -17,6 +19,7 @@ import {
   CONNECTION_LOST,
   FAILURE_EXPLANATIONS,
   INVALID_RESPONSE,
+  REFUSAL_EXPLANATIONS,
   SERVER_UNREACHABLE,
   type FailureExplanation,
 } from './failure-messages';
@@ -32,6 +35,8 @@ export class TraceStore {
   private readonly http = inject(HttpClient);
   private readonly config = inject(RUNTIME_CONFIG);
   private readonly openEventSource = inject(EVENT_SOURCE_FACTORY);
+  /** The API's own hostname, which the URL rules refuse as a Target. */
+  private readonly apiHostname = new URL(this.config.apiBaseUrl).hostname;
 
   private readonly phaseSignal = signal<ClientPhase>('idle');
   private readonly dnsSignal = signal<DnsResult | null>(null);
@@ -55,7 +60,10 @@ export class TraceStore {
     });
   }
 
-  /** Starts a Trace of `url` and follows it live. */
+  /**
+   * Starts a Trace of `url` and follows it live. The URL rules run here first, so a Target they
+   * refuse is explained without a request; the API checks every Target again (FR-2).
+   */
   submit(url: string): void {
     this.stopListening();
     this.lastUrl = url;
@@ -64,8 +72,13 @@ export class TraceStore {
     this.warningsSignal.set([]);
     this.failureSignal.set(null);
 
+    const checked = checkTargetUrl(url, { apiHostname: this.apiHostname });
+    if (!checked.ok) {
+      this.fail(this.explainCode(checked.code, checked.message));
+      return;
+    }
     this.submission = this.http
-      .post<unknown>(`${this.config.apiBaseUrl}${API_PREFIX}${TRACES_ROUTE}`, { url })
+      .post<unknown>(`${this.config.apiBaseUrl}${API_PREFIX}${TRACES_ROUTE}`, { url: checked.url.href })
       .subscribe({
         next: (body) => {
           const created = CreateTraceResponse.safeParse(body);
@@ -131,7 +144,13 @@ export class TraceStore {
     if (!(error instanceof HttpErrorResponse)) return SERVER_UNREACHABLE;
     const problem = Problem.safeParse(error.error);
     if (!problem.success) return SERVER_UNREACHABLE;
-    return { message: problem.data.detail ?? problem.data.title, action: 'edit' };
+    return this.explainCode(problem.data.code, problem.data.detail ?? problem.data.title);
+  }
+
+  /** The explanation for a refused Target, with what exactly was wrong as its detail. */
+  private explainCode(code: ProblemCode, detail: string): FailureExplanation {
+    const explanation = REFUSAL_EXPLANATIONS[code];
+    return explanation ? { ...explanation, detail } : { message: detail, action: 'edit' };
   }
 
   private stopListening(): void {

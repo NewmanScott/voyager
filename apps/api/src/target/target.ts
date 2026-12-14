@@ -1,30 +1,36 @@
-import type { Target } from '@voyager/contracts';
+import { checkTargetUrl, type Target, type TargetRuleCode, type TargetRulesOptions } from '@voyager/contracts';
+import { classify } from '../ip-policy/ip-policy.js';
 
-/** URL rules found so far (security.md §3). #17 completes them with their own codes. */
 export type TargetOutcome =
-  | { ok: true; target: Target; path: string }
-  | { ok: false; code: 'INVALID_URL' };
+  | {
+      ok: true;
+      target: Target;
+      /** Path and query, kept for the HTTP Check (security.md §3.6). */
+      path: string;
+      /** Set when the Target is an allowed IPv4 literal: it is the Destination, and DNS is skipped. */
+      destinationIp: string | null;
+    }
+  | { ok: false; code: TargetRuleCode | 'BLOCKED_DESTINATION'; message: string };
 
-const MAX_URL_LENGTH = 2048;
-const HAS_SCHEME = /^[a-z][a-z\d+.-]*:\/\//i;
-
-/** Parses and normalises the URL a Viewer submitted. Pure: no DNS, no network. */
-export function parseTarget(input: string): TargetOutcome {
-  const trimmed = input.trim();
-  if (trimmed.length === 0 || trimmed.length > MAX_URL_LENGTH) return { ok: false, code: 'INVALID_URL' };
-  let url: URL;
-  try {
-    url = new URL(HAS_SCHEME.test(trimmed) ? trimmed : `https://${trimmed}`);
-  } catch {
-    // WHATWG URL throws on anything unparseable: that is exactly INVALID_URL.
-    return { ok: false, code: 'INVALID_URL' };
+/**
+ * Parses and normalises the URL a Viewer submitted. Applies every URL rule (shared with the
+ * browser's pre-check), then the IP policy to an IP-literal hostname. Pure: no DNS, no network.
+ */
+export function parseTarget(input: string, options: TargetRulesOptions): TargetOutcome {
+  const checked = checkTargetUrl(input, options);
+  if (!checked.ok) return checked;
+  const { url, hostname, scheme, ipv4Literal } = checked;
+  if (ipv4Literal && !classify(hostname).allowed) {
+    return {
+      ok: false,
+      code: 'BLOCKED_DESTINATION',
+      message: `${hostname} is a private or reserved address, which Voyager does not trace.`,
+    };
   }
-  const scheme = url.protocol === 'https:' ? 'https' : url.protocol === 'http:' ? 'http' : null;
-  if (scheme === null || url.hostname.length === 0) return { ok: false, code: 'INVALID_URL' };
-  url.hash = '';
   return {
     ok: true,
-    target: { url: url.href, hostname: url.hostname, scheme },
+    target: { url: url.href, hostname, scheme },
     path: `${url.pathname}${url.search}`,
+    destinationIp: ipv4Literal ? hostname : null,
   };
 }
