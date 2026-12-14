@@ -362,7 +362,7 @@ export class Traces {
         this.warn(current, 'DESTINATION_NOT_REACHED', `The Route ended before ${destinationIp} answered. Many hosts filter traceroute.`, record);
       }
 
-      // One IPmap request for the whole Route, sent before GeoLite2 is read (architecture.md §3.4).
+      // One IPmap request for the whole Route, awaited before GeoLite2 is read (architecture.md §3.4).
       const lookup = this.locateWithIpmap(current(), destinationIp, signal, log);
       const enrichingAt = this.options.now().toISOString();
       const ipmap = await lookup;
