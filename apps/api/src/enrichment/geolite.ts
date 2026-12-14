@@ -8,9 +8,9 @@ export interface GeoRecord {
   location: GeoLocation;
 }
 
-/** Looks addresses up in GeoLite2 City and ASN. Never throws: an unknown address knows nothing. */
-export interface GeoLookup {
-  lookup(ip: string): GeoRecord;
+/** GeoLite2 City and ASN, open in memory. `locate` never throws: of an unknown address it knows nothing. */
+export interface GeoDatabase {
+  locate(ip: string): GeoRecord;
 }
 
 /** Where the two GeoLite2 databases are (`GEOLITE2_CITY_PATH`, `GEOLITE2_ASN_PATH`). */
@@ -30,7 +30,7 @@ const NOTHING: GeoRecord = {
 };
 
 /** Knows nothing about any address: development without the databases. */
-export const noGeoLite: GeoLookup = { lookup: () => NOTHING };
+export const noGeoLite: GeoDatabase = { locate: () => NOTHING };
 
 /** The parts of a GeoLite2 City record Voyager reads. The file is data from outside: parsed, not trusted. */
 const CityRecord = z.object({
@@ -92,9 +92,9 @@ function find(reader: Reader<Response>, ip: string): unknown {
 }
 
 /** Opens GeoLite2 City and ASN into memory. Throws `GeoLiteUnavailable` if either can't be read. */
-export async function openGeoLite({ cityPath, asnPath }: GeoLitePaths): Promise<GeoLookup> {
+export async function openGeoLite({ cityPath, asnPath }: GeoLitePaths): Promise<GeoDatabase> {
   const [city, asn] = await Promise.all([openDatabase(cityPath), openDatabase(asnPath)]);
   return {
-    lookup: (ip) => ({ network: toNetwork(find(asn, ip)), location: toLocation(find(city, ip)) }),
+    locate: (ip) => ({ network: toNetwork(find(asn, ip)), location: toLocation(find(city, ip)) }),
   };
 }

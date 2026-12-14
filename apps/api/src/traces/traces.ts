@@ -16,7 +16,7 @@ import type {
   WarningCode,
 } from '@voyager/contracts';
 import type { Dns, DnsFailureCode } from '../dns/dns.js';
-import { enrichDestination, enrichHop, type GeoLookup } from '../enrichment/enrichment.js';
+import { enrichDestination, enrichHop, type GeoDatabase } from '../enrichment/enrichment.js';
 import type { EventListener, TraceStore } from '../store/store.js';
 import { parseTarget, type AllowedIp, type DestinationLookup } from '../target/target.js';
 import {
@@ -38,7 +38,7 @@ export interface TracesOptions {
   /** The one configured Trace Source (ADR-0002). */
   traceSource: TraceSource;
   /** GeoLite2 City and ASN, for Enrichment. */
-  geo: GeoLookup;
+  geo: GeoDatabase;
   now: () => Date;
   /** Every Trace is aborted after this long (`TRACE_TIMEOUT_MS`). */
   traceTimeoutMs: number;
