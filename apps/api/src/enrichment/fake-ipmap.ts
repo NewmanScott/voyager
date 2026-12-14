@@ -1,16 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { IPMAP_RECORDINGS_DIR } from '@voyager/contracts/recordings';
+import { LocateAllResponse } from './ipmap.js';
 
 /** A RIPE IPmap `/locate/all` response, recorded or written in its shape (`IPMAP_RECORDINGS_DIR`). */
 export const IpmapRecording = z.object({
   description: z.string(),
   response: z.object({
     status: z.number().int(),
-    body: z.object({
-      data: z.record(z.string(), z.unknown()),
-      metadata: z.object({ service: z.object({ contributions: z.record(z.string(), z.unknown()) }) }).loose(),
-    }).loose(),
+    body: LocateAllResponse,
   }),
 });
 export type IpmapRecording = z.infer<typeof IpmapRecording>;

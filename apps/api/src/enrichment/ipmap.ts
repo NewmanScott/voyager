@@ -51,12 +51,17 @@ const LatencyEngine = z.object({
   latency: z.object({ metadata: z.object({ anycast: z.boolean().nullable().optional() }) }),
 });
 
-/** The response of `GET /locate/all`. Data from outside: each address is parsed on its own. */
-const LocateAllResponse = z.object({
-  data: z.record(z.string(), z.unknown()),
-  metadata: z.object({ service: z.object({ contributions: z.record(z.string(), z.unknown()) }) }),
-});
-type LocateAllResponse = z.infer<typeof LocateAllResponse>;
+/**
+ * The response of `GET /locate/all`, also the shape of the recordings the fake IPmap answers from.
+ * Data from outside: each address is parsed on its own. Other fields are kept, and not read.
+ */
+export const LocateAllResponse = z
+  .object({
+    data: z.record(z.string(), z.unknown()),
+    metadata: z.object({ service: z.object({ contributions: z.record(z.string(), z.unknown()) }) }).loose(),
+  })
+  .loose();
+export type LocateAllResponse = z.infer<typeof LocateAllResponse>;
 
 const NONE: IpmapAnswer = { kind: 'none' };
 
