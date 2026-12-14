@@ -18,12 +18,19 @@ function distanceKm(a: GeoPoint, b: GeoPoint): number {
 }
 
 /**
- * Whether a Hop at `point` could have answered from there in `rttMinMs`: a reply travels there and
- * back, so it got at most `(rttMinMs / 2) × 200 km/ms` away, give or take the accuracy radius and
- * the Reference's own radius.
+ * How far a reply that came back in `rttMinMs` can have gone: it travels there and back, so at most
+ * `(rttMinMs / 2) × 200 km/ms`.
+ */
+function fibreReachKm(rttMinMs: number): number {
+  return (rttMinMs / 2) * FIBRE_KM_PER_MS;
+}
+
+/**
+ * Whether a Hop at `point` could have answered from there in `rttMinMs`: no further than its fibre
+ * reach, give or take the accuracy radius and the Reference's own radius.
  */
 function isPlausible(point: GeoPoint, accuracyRadiusKm: number | null, rttMinMs: number, reference: Reference): boolean {
-  const maxKm = (rttMinMs / 2) * FIBRE_KM_PER_MS + (accuracyRadiusKm ?? 0) + reference.radiusKm;
+  const maxKm = fibreReachKm(rttMinMs) + (accuracyRadiusKm ?? 0) + reference.radiusKm;
   return distanceKm(reference.point, point) <= maxKm;
 }
 
@@ -118,6 +125,11 @@ export interface Reference {
 /** The Reference for a Trace, and whether the Origin's stated point was doubted (`city` is the Reference Hop's). */
 export type CheckedOrigin = Reference & ({ doubtful: false } | { doubtful: true; city: string | null });
 
+/** IPmap evidence whose location has a point to check from. */
+function hasPoint(evidence: IpmapEvidence): evidence is IpmapEvidence & { location: GeoLocation & { point: GeoPoint } } {
+  return evidence.location.point !== null;
+}
+
 /** At least this many Hops IPmap locates are needed before the Origin can be doubted (#54). */
 const MIN_EVIDENCE = 2;
 
@@ -130,16 +142,12 @@ const MIN_EVIDENCE = 2;
  */
 export function referenceFor(stated: GeoPoint, evidence: readonly IpmapEvidence[]): CheckedOrigin {
   const trusted: CheckedOrigin = { doubtful: false, point: stated, radiusKm: 0 };
-  const located = evidence.flatMap(({ location, rttMinMs }) => (location.point === null ? [] : [{ location, point: location.point, rttMinMs }]));
+  const located = evidence.filter(hasPoint);
   if (located.length < MIN_EVIDENCE) return trusted;
-  const implausible = located.filter(({ point, location, rttMinMs }) => !isPlausible(point, location.accuracyRadiusKm, rttMinMs, trusted));
+  const implausible = located.filter(({ location, rttMinMs }) => !isPlausible(location.point, location.accuracyRadiusKm, rttMinMs, trusted));
   if (implausible.length * 2 <= located.length) return trusted;
   const [closest] = [...located].sort((a, b) => a.rttMinMs - b.rttMinMs);
   if (closest === undefined) return trusted;
-  return {
-    doubtful: true,
-    point: closest.point,
-    radiusKm: (closest.location.accuracyRadiusKm ?? 0) + (closest.rttMinMs / 2) * FIBRE_KM_PER_MS,
-    city: closest.location.city,
-  };
+  const { point, accuracyRadiusKm, city } = closest.location;
+  return { doubtful: true, point, radiusKm: (accuracyRadiusKm ?? 0) + fibreReachKm(closest.rttMinMs), city };
 }

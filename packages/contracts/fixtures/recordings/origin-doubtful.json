@@ -1,6 +1,6 @@
 {
-  "description": "A Globalping probe whose stated location is wrong (#54), after a live Trace to example.com: Globalping says Los Angeles, but the Route shows the Probe in Buffalo. A GTT Buffalo Hop answers in 0.5 ms and two Hops RIPE IPmap places in Chicago answer in about 11 ms, far too fast for the 2,800 km from Los Angeles. Hop addresses are public infrastructure addresses: 141.101.73.111 is the Cloudflare Chicago Hop from spike 0002; the GTT addresses are illustrative, in GTT's own range (AS3257).",
-  "destinationIp": "93.184.215.14",
+  "description": "Recorded from a live Trace to example.com (commit 315d3d5, 2026-12-14) by a Globalping probe whose stated location is wrong (#54): Globalping says Los Angeles, but the Route shows the Probe in Buffalo. The GTT Buffalo Hop answers in 0.5 ms, and the Hops RIPE IPmap places in Chicago answer in 10.6 to 12.9 ms, far too fast for the 2,800 km from Los Angeles. Hops 1 to 4 were Internal, so the API redacted their addresses: the private addresses here stand in for them, with their recorded RTTs. The HTTP Check's protocol was not recorded.",
+  "destinationIp": "104.20.23.154",
   "origin": {
     "kind": "probe",
     "label": "Globalping probe, Los Angeles, US (AS36352)",
@@ -8,18 +8,22 @@
     "location": { "city": "Los Angeles", "country": "US", "point": { "lat": 34.05, "lng": -118.24 }, "accuracyRadiusKm": null }
   },
   "hops": [
-    { "index": 1, "kind": "responding", "ip": "10.0.0.1", "hostname": null, "rtt": { "minMs": 0.3, "avgMs": 0.4, "maxMs": 0.6, "samples": 3 }, "lossPercent": 0 },
-    { "index": 2, "kind": "responding", "ip": "89.149.141.170", "hostname": "ae0-100.cr2-buf1.ip4.gtt.net", "rtt": { "minMs": 0.5, "avgMs": 0.7, "maxMs": 1.1, "samples": 3 }, "lossPercent": 0 },
-    { "index": 3, "kind": "silent", "lossPercent": 100 },
-    { "index": 4, "kind": "responding", "ip": "89.149.180.86", "hostname": "ae11.cr0-chi1.ip4.gtt.net", "rtt": { "minMs": 11.2, "avgMs": 11.6, "maxMs": 12.3, "samples": 3 }, "lossPercent": 0 },
-    { "index": 5, "kind": "responding", "ip": "141.101.73.111", "hostname": null, "rtt": { "minMs": 11.7, "avgMs": 12.4, "maxMs": 13.1, "samples": 3 }, "lossPercent": 0 },
-    { "index": 6, "kind": "responding", "ip": "93.184.215.14", "hostname": null, "rtt": { "minMs": 12.0, "avgMs": 12.6, "maxMs": 13.4, "samples": 3 }, "lossPercent": 0 }
+    { "index": 1, "kind": "responding", "ip": "10.0.0.1", "hostname": null, "rtt": { "minMs": 14.153, "avgMs": 18.077, "maxMs": 20.706, "samples": 3 }, "lossPercent": 0 },
+    { "index": 2, "kind": "responding", "ip": "10.0.0.2", "hostname": null, "rtt": { "minMs": 1.602, "avgMs": 3.596, "maxMs": 5.579, "samples": 3 }, "lossPercent": 0 },
+    { "index": 3, "kind": "responding", "ip": "10.0.0.3", "hostname": null, "rtt": { "minMs": 0.378, "avgMs": 0.406, "maxMs": 0.429, "samples": 3 }, "lossPercent": 0 },
+    { "index": 4, "kind": "responding", "ip": "10.0.0.4", "hostname": null, "rtt": { "minMs": 0.67, "avgMs": 1.261, "maxMs": 2.059, "samples": 3 }, "lossPercent": 0 },
+    { "index": 5, "kind": "responding", "ip": "207.162.198.189", "hostname": "ae0-100.cr2-buf1.ip4.gtt.net", "rtt": { "minMs": 0.517, "avgMs": 0.577, "maxMs": 0.68, "samples": 3 }, "lossPercent": 0 },
+    { "index": 6, "kind": "responding", "ip": "213.200.113.46", "hostname": "ae12.cr8-chi1.ip4.gtt.net", "rtt": { "minMs": 10.663, "avgMs": 10.768, "maxMs": 10.871, "samples": 3 }, "lossPercent": 0 },
+    { "index": 7, "kind": "responding", "ip": "173.205.47.11", "hostname": null, "rtt": { "minMs": 10.586, "avgMs": 14.517, "maxMs": 22.277, "samples": 3 }, "lossPercent": 0 },
+    { "index": 8, "kind": "responding", "ip": "141.101.73.110", "hostname": null, "rtt": { "minMs": 11.31, "avgMs": 11.382, "maxMs": 11.496, "samples": 3 }, "lossPercent": 0 },
+    { "index": 9, "kind": "responding", "ip": "141.101.73.157", "hostname": null, "rtt": { "minMs": 12.946, "avgMs": 13.811, "maxMs": 15.497, "samples": 3 }, "lossPercent": 0 },
+    { "index": 10, "kind": "responding", "ip": "104.20.23.154", "hostname": null, "rtt": { "minMs": 12.125, "avgMs": 13.214, "maxMs": 15.114, "samples": 3 }, "lossPercent": 0 }
   ],
   "httpCheck": {
     "outcome": "ok",
     "statusCode": 200,
     "redirectLocation": null,
-    "timings": { "totalMs": 88, "dnsMs": null, "tcpMs": 12, "tlsMs": 25, "firstByteMs": 38, "downloadMs": 5 },
-    "protocol": "HTTP/2"
+    "timings": { "totalMs": 59, "dnsMs": null, "tcpMs": 13, "tlsMs": 23, "firstByteMs": 23, "downloadMs": 0 },
+    "protocol": null
   }
 }
