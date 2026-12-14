@@ -70,7 +70,7 @@ interface TraceSource {
     hostname: string;           // used for the HTTP Check's Host header / SNI
     scheme: 'http' | 'https';
     path: string;
-    viewerCountry: string | null;
+    viewerCountry: CountryCode | null; // ISO 3166-1 alpha-2, parsed in viewer/; null when unknown
     signal: AbortSignal;
   }): TraceRun;
 }

@@ -12,7 +12,7 @@
 import { writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { GLOBALPING_EXCHANGES_DIR } from '@voyager/contracts/recordings';
-import type { RawHop } from '@voyager/contracts';
+import { CountryCode, type RawHop } from '@voyager/contracts';
 import { loadConfig } from '../src/config/config.js';
 import { classify } from '../src/ip-policy/ip-policy.js';
 import { type GlobalpingExchange, GlobalpingExchanges } from '../src/trace-sources/fake-globalping-fetch.js';
@@ -31,6 +31,11 @@ const { values, positionals } = parseArgs({
 const target = classify(positionals[0] ?? '');
 if (!target.allowed) {
   console.error('Usage: npm run smoke:globalping -- <public IPv4> [--country CC] [--record <name>]');
+  process.exit(2);
+}
+const country = values.country === undefined ? null : CountryCode.safeParse(values.country).data;
+if (country === undefined) {
+  console.error('--country takes an ISO 3166-1 alpha-2 code such as DE');
   process.exit(2);
 }
 if (values.record !== undefined && !/^[a-z0-9-]+$/.test(values.record)) {
@@ -72,7 +77,7 @@ const run = source.start({
   hostname: target.ip,
   scheme: 'https',
   path: '/',
-  viewerCountry: values.country ?? null,
+  viewerCountry: country,
   signal: AbortSignal.timeout(config.traceTimeoutMs),
 });
 

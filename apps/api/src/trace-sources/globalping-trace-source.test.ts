@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import type { RawHop } from '@voyager/contracts';
+import { CountryCode, type RawHop } from '@voyager/contracts';
 import type { AllowedIp } from '../ip-policy/ip-policy.js';
 import { classify } from '../ip-policy/ip-policy.js';
 import {
@@ -54,7 +54,7 @@ function source(exchanges: readonly GlobalpingExchange[], options: Partial<Globa
 
 function start(
   traceSource: GlobalpingTraceSource,
-  { destination = '1.1.1.1', viewerCountry = null as string | null, signal = new AbortController().signal } = {},
+  { destination = '1.1.1.1', viewerCountry = null as CountryCode | null, signal = new AbortController().signal } = {},
 ): TraceRun {
   return traceSource.start({
     destinationIp: allowed(destination),
@@ -75,7 +75,7 @@ async function collect(hops: AsyncIterable<RawHop>): Promise<RawHop[]> {
 describe('GlobalpingTraceSource: choosing the Probe', () => {
   it('runs mtr against the Destination IP from a Probe in the Viewer country, with no Warning', async () => {
     const { traceSource, requests } = source(VIEWER_COUNTRY.exchanges);
-    const run = start(traceSource, { viewerCountry: 'DE' });
+    const run = start(traceSource, { viewerCountry: CountryCode.parse('DE') });
     const { origin, warnings } = await run.origin;
     await collect(run.hops);
 
@@ -91,7 +91,7 @@ describe('GlobalpingTraceSource: choosing the Probe', () => {
 
   it('falls back to DEFAULT_PROBE_LOCATION with PROBE_LOCATION_FALLBACK when the Viewer country has no Probe', async () => {
     const { traceSource, requests } = source(NO_PROBE_IN_COUNTRY.exchanges);
-    const run = start(traceSource, { viewerCountry: 'AQ' });
+    const run = start(traceSource, { viewerCountry: CountryCode.parse('AQ') });
     const { origin, warnings } = await run.origin;
     await collect(run.hops);
 
@@ -119,18 +119,10 @@ describe('GlobalpingTraceSource: choosing the Probe', () => {
     expect(warnings[0]?.message).toMatch(/country is unknown/);
   });
 
-  it('treats a Viewer country that is not an ISO 3166-1 alpha-2 code as unknown', async () => {
-    const { traceSource, requests } = source(REACHABLE.exchanges);
-    const run = start(traceSource, { viewerCountry: 'Germany' });
-    await collect(run.hops);
-
-    expect(requests[0]?.body).toMatchObject({ locations: [{ magic: 'Virginia+US' }] });
-  });
-
   it('is unavailable when no Probe is available at DEFAULT_PROBE_LOCATION either', async () => {
     const noProbes = NO_PROBE_IN_COUNTRY.exchanges.slice(0, 1);
     const { traceSource } = source(noProbes);
-    const run = start(traceSource, { viewerCountry: 'AQ' });
+    const run = start(traceSource, { viewerCountry: CountryCode.parse('AQ') });
 
     await expect(run.origin).rejects.toThrow(TraceSourceUnavailable);
     await expect(collect(run.hops)).rejects.toThrow(/no Probe available at Virginia\+US/);

@@ -682,6 +682,15 @@ describe("the Viewer's country, for choosing the Probe", () => {
     expect(spy.requests.map((request) => request.viewerCountry)).toEqual([null]);
   });
 
+  it.each(['Germany', 'gb', 'G1', ''])('is null when the lookup answers %j, which is not an ISO 3166-1 alpha-2 code', async (answer) => {
+    const spy = spyingSource(fakeSource());
+    const api = await start({ traceSource: spy.source, viewerCountry: () => answer });
+    const { body } = await postTrace(api, 'https://example.com/');
+    await readEvents(api, body.links.events);
+
+    expect(spy.requests.map((request) => request.viewerCountry)).toEqual([null]);
+  });
+
   it('ignores a country header sent by the client', async () => {
     const spy = spyingSource(fakeSource());
     const api = await start({ traceSource: spy.source });

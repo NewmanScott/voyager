@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import type { Origin, RawHop } from '@voyager/contracts';
+import type { CountryCode, Origin, RawHop } from '@voyager/contracts';
 import {
   TraceSourceUnavailable,
   type OriginChoice,
@@ -62,12 +62,7 @@ const Measurement = z.object({
 });
 type Measurement = z.infer<typeof Measurement>;
 
-type Location = { country: string } | { magic: string };
-
-/** The Viewer's country if it is a well-formed ISO 3166-1 alpha-2 code, else `null`. */
-function countryCode(viewerCountry: string | null): string | null {
-  return viewerCountry !== null && /^[A-Z]{2}$/.test(viewerCountry) ? viewerCountry : null;
-}
+type Location = { country: CountryCode } | { magic: string };
 
 /** "Globalping probe, City, CC (ASN)". */
 function toOrigin(probe: Probe): Origin {
@@ -219,7 +214,7 @@ export class GlobalpingTraceSource implements TraceSource {
    */
   private async create(request: TraceSourceRequest): Promise<{ id: string; warnings: SourceWarning[] }> {
     const { defaultProbeLocation } = this.options;
-    const country = countryCode(request.viewerCountry);
+    const country = request.viewerCountry;
     if (country !== null) {
       const id = await this.post(request, { country });
       if (id !== null) return { id, warnings: [] };

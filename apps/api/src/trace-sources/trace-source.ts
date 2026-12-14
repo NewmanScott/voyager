@@ -1,4 +1,4 @@
-import type { FailureCode, Hop, HttpCheck, Origin, RawHop, TraceSourceKind, WarningCode } from '@voyager/contracts';
+import type { CountryCode, FailureCode, Hop, HttpCheck, Origin, RawHop, TraceSourceKind, WarningCode } from '@voyager/contracts';
 import { classify, type AllowedIp } from '../ip-policy/ip-policy.js';
 
 /** What a Trace Source needs to measure one Trace (architecture.md §3.2). */
@@ -10,8 +10,8 @@ export interface TraceSourceRequest {
   scheme: 'http' | 'https';
   /** The Target's path and query. */
   path: string;
-  /** ISO 3166-1 alpha-2, where the Probe should be. `null` when unknown. */
-  viewerCountry: string | null;
+  /** Where the Probe should be. `null` when unknown. */
+  viewerCountry: CountryCode | null;
   signal: AbortSignal;
 }
 

@@ -20,6 +20,16 @@ export const FailureCode = z.enum([
 ]);
 export type FailureCode = z.infer<typeof FailureCode>;
 
+/**
+ * An ISO 3166-1 alpha-2 country code, such as `DE`. Branded: only a value that has been parsed has
+ * this type, so a raw string can't be passed where a checked country is needed.
+ */
+export const CountryCode = z
+  .string()
+  .regex(/^[A-Z]{2}$/)
+  .brand<'CountryCode'>();
+export type CountryCode = z.infer<typeof CountryCode>;
+
 /** Non-fatal problems recorded on a Trace (api.md §4). */
 export const WarningCode = z.enum([
   'DESTINATION_NOT_REACHED',
