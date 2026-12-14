@@ -1,10 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { TraceRecording } from '@voyager/contracts';
-import type { RawHop, TraceRun, TraceSource, TraceSourceRequest } from './trace-source.js';
-
-/** The shared recordings (testing.md §3), from both `src/` and `dist/`. */
-const RECORDINGS_DIR = new URL('../../../../packages/contracts/fixtures/recordings/', import.meta.url);
+import { TraceRecording, type RawHop } from '@voyager/contracts';
+import { RECORDINGS_DIR } from '@voyager/contracts/recordings';
+import type { TraceRun, TraceSource, TraceSourceRequest } from './trace-source.js';
 
 /** The longest a timer may wait (2^31 − 1 ms): a stall lasts until the Trace is aborted. */
 const FOREVER_MS = 2 ** 31 - 1;

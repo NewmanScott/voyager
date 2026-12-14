@@ -584,6 +584,17 @@ describe('a Trace that runs out of time while tracing', () => {
     expect(snapshot.warnings.map((w) => w.code)).toEqual(['TRACE_TRUNCATED', 'DESTINATION_NOT_REACHED']);
     expect(snapshot.summary).toMatchObject({ destinationReached: false, totalRttMs: 2.1 });
   });
+
+  it('keeps an HTTP Check that finished before the timeout on the truncated Trace', async () => {
+    const api = await start({ traceSource: fakeSource({ stallAfterHops: 3 }) }, { traceTimeoutMs: 300 });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.map(({ event }) => event)).toContainEqual({ event: 'httpCheck', data: REACHABLE.httpCheck });
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot.warnings.map((w) => w.code)).toContain('TRACE_TRUNCATED');
+    expect(snapshot.httpCheck).toEqual(REACHABLE.httpCheck);
+  });
 });
 
 describe('choosing the Trace Source from configuration (ADR-0002)', () => {

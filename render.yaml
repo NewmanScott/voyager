@@ -28,6 +28,9 @@ services:
         value: production
       - key: LOG_LEVEL
         value: info
+      # The only Trace Source allowed in production (ADR-0002); the API refuses `fake` there.
+      - key: TRACE_SOURCE
+        value: globalping
       # Render's sidecar, Render internal, Cloudflare edge (docs/spikes/0001).
       - key: TRUST_PROXY_HOPS
         value: "3"

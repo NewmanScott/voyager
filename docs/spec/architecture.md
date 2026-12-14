@@ -90,7 +90,7 @@ interface TraceRun {
   - Runs `traceroute -U -n -q 3 -m 30 -w 2 <ip>` with `execFile` (never a shell), with the IP as the only variable argument. It parses each line as it streams in.
   - Runs the HTTP Check with the pinned HTTP client ([security.md](./security.md) §5).
   - Its Origin is the API server, located through GeoLite2 on its own public IP.
-- **`FakeTraceSource`** (`TRACE_SOURCE=fake`): plays back a recording from `packages/contracts/fixtures/recordings/` with no network access, for tests, offline work and the end-to-end test. The recorded Destination is swapped for the one being traced. Selected only by configuration.
+- **`FakeTraceSource`** (`TRACE_SOURCE=fake`): plays back a recording from `packages/contracts/fixtures/recordings/` with no network access, for tests, offline work and the end-to-end test. The recorded Destination is swapped for the one being traced. Selected only by configuration, and for development and tests only: config refuses `TRACE_SOURCE=fake` when `NODE_ENV=production`, and the production image does not ship the recordings.
 - Fallback across sources is forbidden ([ADR-0002](../adr/0002-globalping-default-trace-source-no-silent-fallback.md)).
 
 ### 3.3 Trace lifecycle
@@ -104,9 +104,11 @@ POST /traces
      resolving  dns.resolve(hostname) → pick the first A record that ip-policy allows
      tracing    source.start(...)     → emit origin, emit hop* as they arrive (raw, unenriched)
                                          httpCheck runs at the same time
+                                         once the Route ends: emit warning* (TRACE_TRUNCATED,
+                                         DESTINATION_NOT_REACHED), not only at ready (#18)
      enriching  enrich every hop (GeoLite2 + plausibility); emit hop updates
                 await httpCheck (bounded by the overall timeout)
-     ready      add destinationReached + warnings; emit completed
+     ready      add the summary (destinationReached); emit completed
      on error   emit failed{code}; on abort, stop quietly
      finally    limits.release(ip); store.expireAt(now + TRACE_TTL)
 ```
@@ -171,7 +173,7 @@ src/app/
 | `PORT` | `10000` | Set by Render |
 | `CORS_ALLOWED_ORIGINS` | `https://voyager-web.onrender.com` | Comma-separated exact origins |
 | `TRUST_PROXY_HOPS` | `3` | How many proxy hops to trust when reading `X-Forwarded-For`: Render's sidecar, Render internal, Cloudflare edge ([spike 0001](../spikes/0001-render-network-feasibility.md)) |
-| `TRACE_SOURCE` | `globalping` | `globalping` (default) or `fake`. `local` is not built (spike 0001) |
+| `TRACE_SOURCE` | `globalping` | `globalping` (default) or `fake` (development and tests only: refused when `NODE_ENV=production`). `local` is not built (spike 0001) |
 | `GLOBALPING_API_URL` | `https://api.globalping.io/v1` | |
 | `GLOBALPING_TOKEN` | *(secret)* | |
 | `DEFAULT_PROBE_LOCATION` | `Virginia+US` | Globalping `magic` location (terms join with `+`; a comma matches no Probe) |

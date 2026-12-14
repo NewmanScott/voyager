@@ -28,7 +28,7 @@
 ## 3. Fixtures
 
 - `packages/contracts/fixtures/` holds recorded Globalping runs (they are public) for several cases: a reachable destination, one that's not reached, mostly silent hops, a destination behind a CDN, and no Probe available.
-- `fixtures/recordings/` holds them in the shared Hop model (`TraceRecording`), as the `FakeTraceSource` plays them back. The raw Globalping responses the adapter tests parse sit beside them.
+- `fixtures/recordings/` holds Routes in the shared Hop model (`TraceRecording`), as the `FakeTraceSource` plays them back. For now they are hand-written, not captured: Destinations use documentation IPs (RFC 5737) or example.com's, hostnames end in `.example`, and the transit Hops are illustrative public and private addresses. The raw Globalping responses the adapter tests parse arrive with the Globalping source (#19).
 - The same fixtures feed the API integration and adapter tests, the Playwright run (through the `FakeTraceSource`), and offline development of the frontend.
 - The fixtures are checked against the contracts schemas in a test, so a schema change that breaks a fixture fails CI.
 
