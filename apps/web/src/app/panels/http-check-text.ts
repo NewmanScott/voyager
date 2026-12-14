@@ -19,12 +19,10 @@ const TIMING_LABELS: [keyof HttpCheck['timings'], string][] = [
 ];
 
 function outcomeText(check: HttpCheck): string {
-  if (check.outcome === 'timeout' || check.statusCode === null) {
-    return check.outcome === 'timeout'
-      ? 'No response in time: the HTTP Check timed out'
-      : 'No response: the connection or TLS handshake failed';
-  }
-  return check.protocol === null ? `HTTP ${check.statusCode}` : `HTTP ${check.statusCode} over ${check.protocol}`;
+  if (check.outcome === 'timeout') return 'No response in time: the HTTP Check timed out';
+  if (check.statusCode === null) return 'No response: the connection or TLS handshake failed';
+  if (check.protocol === null) return `HTTP ${check.statusCode}`;
+  return `HTTP ${check.statusCode} over ${check.protocol}`;
 }
 
 /** FR-10: the HTTP Check's status code, any redirect, and the timing breakdown where available. */
