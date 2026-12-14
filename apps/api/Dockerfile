@@ -25,6 +25,8 @@ RUN npm ci --omit=dev -w @voyager/contracts -w @voyager/api --ignore-scripts --n
  && npm cache clean --force
 COPY --from=build /repo/packages/contracts/dist packages/contracts/dist
 COPY --from=build /repo/apps/api/dist apps/api/dist
+# The recorded Routes TRACE_SOURCE=fake plays back (public data, read only when it is selected).
+COPY packages/contracts/fixtures/recordings packages/contracts/fixtures/recordings
 USER node
 WORKDIR /app/apps/api
 EXPOSE 10000

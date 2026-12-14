@@ -572,7 +572,8 @@ describe('a Trace that runs out of time while tracing', () => {
   });
 
   it('is ready with the Hops so far, TRACE_TRUNCATED and DESTINATION_NOT_REACHED when Hops had arrived', async () => {
-    const api = await start({ traceSource: fakeSource({ stallAfterHops: 3 }) }, { traceTimeoutMs: 30 });
+    // Long enough for three Hops even on a busy machine; the stall then outlasts it.
+    const api = await start({ traceSource: fakeSource({ stallAfterHops: 3 }) }, { traceTimeoutMs: 300 });
     const { body } = await postTrace(api, 'https://example.com/');
     const { messages } = await readEvents(api, body.links.events);
 

@@ -10,7 +10,7 @@
 | API integration | Vitest + Fastify `inject` | Routes, the Trace lifecycle and SSE, using a `FakeTraceSource` | Yes |
 | Adapter contract | Vitest + recorded fixtures | `GlobalpingTraceSource` against recorded Globalping responses (with `undici` MockAgent) | Yes |
 | Component | Vitest + Angular Testing Library | Panels, forms, `TraceStore`, the globe adapter's inputs and events (globe.gl mocked) | Yes |
-| End-to-end | Playwright | The main flow against a mocked API (route interception that plays back SSE fixtures) | Yes |
+| End-to-end | Playwright | The main flow against the API with `TRACE_SOURCE=fake`, which plays back the recorded fixtures over real SSE (`npm run e2e`, its own CI job) | Yes |
 | Live smoke test | Node script | One real Trace through the deployed API (example.com) | Manual / after deploy, never blocks a merge |
 
 ## 2. Must-have unit coverage
@@ -27,8 +27,9 @@
 
 ## 3. Fixtures
 
-- `packages/contracts/fixtures/` holds recorded Globalping responses (they are public) for several cases: a reachable destination, one that's not reached, mostly silent hops, a destination behind a CDN, and no Probe available.
-- The same fixtures feed the API adapter tests, the SSE playback in Playwright, and Storybook-style development of the frontend.
+- `packages/contracts/fixtures/` holds recorded Globalping runs (they are public) for several cases: a reachable destination, one that's not reached, mostly silent hops, a destination behind a CDN, and no Probe available.
+- `fixtures/recordings/` holds them in the shared Hop model (`TraceRecording`), as the `FakeTraceSource` plays them back. The raw Globalping responses the adapter tests parse sit beside them.
+- The same fixtures feed the API integration and adapter tests, the Playwright run (through the `FakeTraceSource`), and offline development of the frontend.
 - The fixtures are checked against the contracts schemas in a test, so a schema change that breaks a fixture fails CI.
 
 ## 4. Deliberately not tested

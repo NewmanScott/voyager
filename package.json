@@ -14,13 +14,15 @@
     "build:contracts": "npm run build -w @voyager/contracts",
     "dev": "npm run build:contracts && concurrently -k -n contracts,api,web -c gray,blue,magenta \"npm:dev -w @voyager/contracts\" \"npm:dev -w @voyager/api\" \"npm:dev -w @voyager/web\"",
     "lint": "eslint .",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e/tsconfig.json",
     "test": "npm run build:contracts && npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm audit --omit=dev --audit-level=high"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm audit --omit=dev --audit-level=high",
+    "e2e": "npm run build:contracts && playwright test -c e2e/playwright.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^4.1.12",
     "angular-eslint": "^21.4.0",
