@@ -126,6 +126,17 @@ describe('toGlobeRoute: the Destination (FR-15)', () => {
     expect(toGlobeRoute(input({ hops })).markers.map((marker) => marker.kind)).toEqual(['origin']);
   });
 
+  it('draws only the first Placed Hop at the Destination IP when the Destination answers at several TTLs', () => {
+    const hops = [responding(2, 1), responding(3, 4, { ip: '203.0.113.9' }), responding(4, 5, { ip: '203.0.113.9' })];
+    const { markers, arcs } = toGlobeRoute(input({ hops }));
+    expect(markers.map((marker) => [marker.id, marker.hopIndex])).toEqual([
+      ['origin', null],
+      ['hop-2', 2],
+      ['destination', 3],
+    ]);
+    expect(new Set(arcs.map((arc) => arc.id)).size).toBe(arcs.length);
+  });
+
   it('draws no Destination when the Route did not reach it', () => {
     const hops = [responding(2, 1)];
     expect(toGlobeRoute(input({ hops })).markers.map((marker) => marker.kind)).toEqual(['origin', 'hop']);

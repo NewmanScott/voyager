@@ -103,10 +103,14 @@ export function toGlobeRoute({ phase, origin, destinationIp, hops }: GlobeRouteI
     });
   }
   const largestAvgMs = Math.max(0, ...hops.map((hop) => averageRtt(hop) ?? 0));
+  let destinationDrawn = false;
   for (const hop of hops) {
     const hopPoint = placedPoint(hop);
     if (hop.kind !== 'responding' || hopPoint === null) continue;
     const isDestination = hop.ip === destinationIp;
+    // The Destination can answer at several TTLs: only the first is its marker, so ids stay unique.
+    if (isDestination && destinationDrawn) continue;
+    destinationDrawn ||= isDestination;
     markers.push({
       id: isDestination ? 'destination' : `hop-${hop.index}`,
       kind: isDestination ? 'destination' : 'hop',
