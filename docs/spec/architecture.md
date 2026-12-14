@@ -13,7 +13,7 @@ See [`GLOSSARY.md`](../../GLOSSARY.md) for terms and [`docs/adr/`](../adr/) for 
                 │     ├─ system DNS resolver                                                 │
                 │     └─ [optional] local traceroute (UDP, unprivileged)                     │
                 └──────────┬──────────────────────────────┬──────────────────────────────────┘
-                           │ HTTPS (token)                │ HTTPS: router and Destination IPs only
+                           │ HTTPS (token)                │ HTTPS: Hop and Destination IPs only
                            ▼                              ▼
                  Globalping API ──▶ Probe near the Viewer ──▶ mtr + http ──▶ Destination
                                                  RIPE IPmap API (placement, ADR-0006)
@@ -116,8 +116,8 @@ POST /traces
                                          httpCheck runs at the same time
                                          once the Route ends: emit warning* (TRACE_TRUNCATED,
                                          DESTINATION_NOT_REACHED), not only at ready (#18)
-     enriching  enrich the Destination and every Responding Hop (GeoLite2 + plausibility);
-                emit hop updates; ENRICHMENT_PARTIAL if any Responding Hop is Unplaced
+     enriching  await one RIPE IPmap request, then enrich the Destination and every Responding Hop
+                (IPmap, then GeoLite2 read locally, + plausibility); emit hop updates; ENRICHMENT_PARTIAL if any Responding Hop is Unplaced
                 await httpCheck (bounded by HTTP_CHECK_TIMEOUT_MS and the overall timeout);
                 emit its warnings, httpCheck, and HTTP_CHECK_FAILED if it failed or timed out
      ready      add the summary (destinationReached); emit completed
@@ -143,7 +143,7 @@ Enrichment tries more than one placement source for each Responding Hop, in orde
 **Plausibility check:** the largest possible distance is `maxKm = (rttMin_ms / 2) × 200 km/ms`, using light in fibre at about ⅔c, plus the source's accuracy radius. If the great-circle distance from the Origin is greater than `maxKm`, the location fails. If the Origin has no point, the check is skipped. A Hop is placed only with a city-level point that passes the check.
 
 **IPmap requests:**
-- One batched `GET https://ipmap-api.ripe.net/v1/locate/all?resources=…&client=voyager` per Trace, sent as `enriching` starts, while GeoLite2 is read. It holds the Destination and the Responding Hops: only public addresses, never the Viewer's IP (security.md §9).
+- One batched `GET https://ipmap-api.ripe.net/v1/locate/all?resources=…&client=voyager` per Trace, sent once the Route ends. Enrichment awaits its answer (or its failure), then reads GeoLite2, a local synchronous lookup, for each address; running the two in parallel would gain nothing. It holds the Destination and the Responding Hops: only public addresses, never the Viewer's IP (security.md §9).
 - The request has a 2 s timeout and also stops with the Trace. Answers are cached in memory, at most 20,000 addresses, least recently used out first; a failed request caches nothing.
 - An IPmap failure never fails a Trace: every Hop is placed by GeoLite2 alone, and the Trace gets `IPMAP_UNAVAILABLE`. `IPMAP_ENABLED=false` switches IPmap off, with no Warning.
 - With `TRACE_SOURCE=fake`, IPmap answers come from recorded responses (`packages/contracts/fixtures/ipmap/`), so a played-back Route's addresses are never sent anywhere.
@@ -154,7 +154,7 @@ The ASN and network owner always come from GeoLite2 ASN.
 - Each Responding Hop is sent again as a `hop` event with the same `index` and `enriched: true`. If any Responding Hop is Unplaced, the Trace gets `ENRICHMENT_PARTIAL`.
 - Without the `.mmdb` files the API refuses to start in production. In development it logs one warning and every Responding Hop is Unplaced with `no-location` (so `ENRICHMENT_PARTIAL`).
 
-Internal and Silent Hops are never enriched. The Destination is located in GeoLite2 and is always shown in the summary, with no placement. It is labelled `anycast: true` when IPmap finds it anycast, and is then shown as "Anycast: served from many locations", not as a city. The enriched Destination is sent in the `completed` snapshot.
+Internal and Silent Hops are never enriched. The Destination is located in GeoLite2 and is always shown in the summary, with no placement. It is labelled `anycast: true` when IPmap finds it anycast, and is then shown as "Anycast: served from many locations", not as a city. The Trace moves to `enriching` once IPmap has answered, and its snapshot from then on carries the enriched Destination (as does `completed`).
 
 ### 3.5 Eventing
 

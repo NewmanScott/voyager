@@ -10,14 +10,22 @@ export type IpmapLookup = { ok: true; answers: ReadonlyMap<string, IpmapAnswer> 
 
 /** RIPE IPmap (architecture.md §3.4). `locate` never throws. */
 export interface Ipmap {
-  /** Only router and Destination addresses are ever passed here: never a Viewer's IP (security.md §9). */
+  /** Only Responding Hop and Destination addresses are ever passed here: never a Viewer's IP (security.md §9). */
   locate(ips: readonly string[], signal: AbortSignal): Promise<IpmapLookup>;
 }
 
+/** IPmap has no answer for an address, or could not be asked. */
+const NONE: IpmapAnswer = { kind: 'none' };
+
 /** IPmap switched off (`IPMAP_ENABLED=false`): knows nothing, and is never unavailable. */
 export const noIpmap: Ipmap = {
-  locate: (ips) => Promise.resolve({ ok: true, answers: new Map(ips.map((ip) => [ip, { kind: 'none' } as const])) }),
+  locate: (ips) => Promise.resolve({ ok: true, answers: new Map(ips.map((ip) => [ip, NONE])) }),
 };
+
+/** The answer `lookup` holds for `ip`: `none` when it has none, or when IPmap was unavailable. */
+export function ipmapAnswer(lookup: IpmapLookup, ip: string): IpmapAnswer {
+  return lookup.ok ? (lookup.answers.get(ip) ?? NONE) : NONE;
+}
 
 export interface IpmapOptions {
   fetch: typeof fetch;
@@ -34,7 +42,7 @@ const CLIENT = 'voyager';
 
 /**
  * The parts of an IPmap location Voyager reads. Only a location with a `latency` contribution is
- * used: one from the router name or crowdsourcing alone can be stale or wrong (spike 0002).
+ * used: one from a hostname or crowdsourcing alone can be stale or wrong (spike 0002).
  */
 const LatencyLocation = z.object({
   cityName: z.string(),
@@ -51,14 +59,17 @@ const LatencyEngine = z.object({
   latency: z.object({ metadata: z.object({ anycast: z.boolean().nullable().optional() }) }),
 });
 
-/** The response of `GET /locate/all`. Data from outside: each address is parsed on its own. */
-const LocateAllResponse = z.object({
-  data: z.record(z.string(), z.unknown()),
-  metadata: z.object({ service: z.object({ contributions: z.record(z.string(), z.unknown()) }) }),
-});
-type LocateAllResponse = z.infer<typeof LocateAllResponse>;
-
-const NONE: IpmapAnswer = { kind: 'none' };
+/**
+ * The response of `GET /locate/all`, also the shape of the recordings the fake IPmap answers from.
+ * Data from outside: each address is parsed on its own. Other fields are kept, and not read.
+ */
+export const LocateAllResponse = z
+  .object({
+    data: z.record(z.string(), z.unknown()),
+    metadata: z.object({ service: z.object({ contributions: z.record(z.string(), z.unknown()) }) }).loose(),
+  })
+  .loose();
+export type LocateAllResponse = z.infer<typeof LocateAllResponse>;
 
 function answerFor(ip: string, { data, metadata }: LocateAllResponse): IpmapAnswer {
   const engine = LatencyEngine.safeParse(metadata.service.contributions[ip]);

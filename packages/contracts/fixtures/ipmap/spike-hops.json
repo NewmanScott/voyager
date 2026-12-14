@@ -1,5 +1,5 @@
 {
-  "description": "RIPE IPmap GET /v1/locate/all?resources=62.115.162.226,104.20.23.154,172.66.147.243,141.101.73.111&client=voyager, recorded by hand on 2026-12-14 (spike 0002). An Arelion router in Los Angeles and a Cloudflare router in Chicago, both with latency evidence; a Cloudflare anycast Destination (latency anycast: true, yet a best guess of Delhi); and an address IPmap has no location for (absent from data, single-radius queued).",
+  "description": "RIPE IPmap GET /v1/locate/all?resources=62.115.162.226,104.20.23.154,172.66.147.243,141.101.73.111&client=voyager, recorded by hand on 2026-12-14 (spike 0002). An Arelion Hop in Los Angeles and a Cloudflare Hop in Chicago, both with latency evidence; a Cloudflare anycast Destination (latency anycast: true, yet a best guess of Delhi); and an address IPmap has no location for (absent from data, single-radius queued).",
   "resources": [
     "62.115.162.226",
     "104.20.23.154",

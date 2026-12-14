@@ -3,7 +3,7 @@ import type { GeoDatabase } from './geolite.js';
 import { placeHop, type IpmapAnswer } from './placement.js';
 
 export { GeoLiteUnavailable, noGeoLite, openGeoLite, type GeoDatabase } from './geolite.js';
-export { createIpmap, noIpmap, type Ipmap, type IpmapLookup } from './ipmap.js';
+export { createIpmap, ipmapAnswer, noIpmap, type Ipmap, type IpmapLookup } from './ipmap.js';
 export type { IpmapAnswer } from './placement.js';
 
 type RespondingHop = Extract<Hop, { kind: 'responding' }>;

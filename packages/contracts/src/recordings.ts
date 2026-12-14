@@ -13,7 +13,7 @@ export const GLOBALPING_EXCHANGES_DIR = new URL('../fixtures/globalping/', impor
 
 /**
  * RIPE IPmap `/locate/all` responses (architecture.md §3.4): `<name>.json`, each one response body
- * with a description. `spike-routers.json` was recorded by hand from the live API; the others are
+ * with a description. `spike-hops.json` was recorded by hand from the live API; the others are
  * written for the Trace Source recordings' addresses, in the same shape, for offline work.
  */
 export const IPMAP_RECORDINGS_DIR = new URL('../fixtures/ipmap/', import.meta.url);
