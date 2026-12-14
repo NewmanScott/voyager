@@ -25,6 +25,8 @@ export default defineConfig({
       env: {
         PORT: String(API_PORT),
         CORS_ALLOWED_ORIGINS: `http://localhost:${WEB_PORT}`,
+        // Explicit, so a NODE_ENV=production in the shell can't make the API refuse the fake.
+        NODE_ENV: 'test',
         TRACE_SOURCE: 'fake',
         LOG_LEVEL: 'warn',
       },
