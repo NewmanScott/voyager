@@ -102,16 +102,18 @@ async function renderApp({ webGl = false } = {}) {
 }
 
 /** Types `url` into the form and submits it. */
-function typeUrl(url: string) {
+function typeUrl(url: string, { byEnter = false } = {}) {
   const input = screen.getByLabelText('Website URL');
   (input as HTMLInputElement).value = url;
   input.dispatchEvent(new Event('input'));
-  screen.getByRole('button', { name: 'Trace route' }).click();
+  // Enter in the field submits the form without a click anywhere on the page.
+  if (byEnter) input.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+  else screen.getByRole('button', { name: 'Trace route' }).click();
 }
 
 /** Submits `url` and answers the POST with 202; returns the opened event stream. */
-async function submit(view: Awaited<ReturnType<typeof renderApp>>, url = 'https://example.com/') {
-  typeUrl(url);
+async function submit(view: Awaited<ReturnType<typeof renderApp>>, url = 'https://example.com/', { byEnter = false } = {}) {
+  typeUrl(url, { byEnter });
 
   const post = view.http.expectOne(`${API}/api/v1/traces`);
   expect(post.request.method).toBe('POST');
@@ -685,6 +687,25 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     document.body.click();
     view.detectChanges();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('forgets the selected and the highlighted Hop when a new Trace starts', async () => {
+    const view = await tracedRoute(true);
+    hopButton('Hop 2').click();
+    hopButton('Hop 1').closest('tr')?.dispatchEvent(new MouseEvent('mouseenter'));
+    const first = FakeEventSource.instances.at(-1);
+    if (!first) throw new Error('no event stream');
+    send(view, first, 'phase', { phase: 'ready', at: AT });
+    send(view, first, 'completed', readyTrace({ hops: [{ index: 1, kind: 'silent', enriched: false, lossPercent: 100 }, UNPLACED] }));
+    expect(screen.getByRole('dialog', { name: 'Hop 2' })).toBeTruthy();
+
+    const stream = await submit(view, 'https://example.com/', { byEnter: true });
+    send(view, stream, 'phase', { phase: 'tracing', at: AT });
+    send(view, stream, 'hop', { index: 1, kind: 'silent', enriched: false, lossPercent: 100 });
+    send(view, stream, 'hop', UNPLACED);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hopButton('Hop 1').closest('tr')?.classList).not.toContain('highlighted');
   });
 
   it('without WebGL, opens the popup under the row', async () => {
