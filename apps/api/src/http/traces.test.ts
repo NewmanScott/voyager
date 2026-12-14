@@ -45,6 +45,8 @@ const config: Config = {
 
 const REACHABLE = await loadRecording('reachable');
 const NOT_REACHED = await loadRecording('not-reached');
+/** Globalping says Los Angeles; the Hops say Buffalo, then Chicago at about 11 ms (#54). */
+const ORIGIN_DOUBTFUL = await loadRecording('origin-doubtful');
 
 /** The fake Trace Source, playing `reachable` back with no delay between Hops unless told otherwise. */
 function fakeSource(options: Partial<FakeTraceSourceOptions> = {}) {
@@ -1235,6 +1237,53 @@ describe('enriching the Route (#21)', () => {
       await readEvents(api, body.links.events);
 
       const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+      expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
+    });
+  });
+
+  describe("checking the Origin's stated location against the Route (#54)", () => {
+    async function traceFromTheWrongProbe(ipmapEnabled: boolean) {
+      const api = await start({ traceSource: fakeSource({ recording: ORIGIN_DOUBTFUL }) }, { ipmap: { enabled: ipmapEnabled } });
+      const { body } = await postTrace(api, 'https://example.com/');
+      const { messages } = await readEvents(api, body.links.events);
+      return { messages, snapshot: Trace.parse((await getTrace(api, body.traceId)).json()) };
+    }
+
+    it('raises ORIGIN_LOCATION_DOUBTFUL and places the Chicago Hops when IPmap shows the stated location is wrong', async () => {
+      const { snapshot } = await traceFromTheWrongProbe(true);
+
+      expect(snapshot.hops.filter((hop) => hop.kind === 'responding')).toMatchObject([
+        { index: 2, location: { city: 'Buffalo' }, placement: { placed: true, source: 'hostname' } },
+        { index: 4, location: { city: 'Chicago' }, placement: { placed: true, source: 'ipmap' } },
+        { index: 5, location: { city: 'Chicago' }, placement: { placed: true, source: 'ipmap' } },
+        { index: 6, placement: { placed: false, reason: 'no-location' } },
+      ]);
+      expect(snapshot.warnings.map((w) => [w.code, w.message])).toEqual([
+        ['ORIGIN_LOCATION_DOUBTFUL', "The Probe's stated location (Los Angeles) doesn't match its route; Hops were checked against Chicago instead."],
+        ['ENRICHMENT_PARTIAL', '1 of 4 Responding Hops could not be placed on the globe: they have no credible city-level location.'],
+      ]);
+    });
+
+    it("keeps Globalping's stated Origin, so the page claims no more than it knows", async () => {
+      const { snapshot } = await traceFromTheWrongProbe(true);
+
+      expect(snapshot.origin).toEqual(ORIGIN_DOUBTFUL.origin);
+    });
+
+    it('raises the Warning before any Hop is sent again enriched', async () => {
+      const { messages } = await traceFromTheWrongProbe(true);
+      const events = messages.map(({ event }) => event);
+
+      const warningAt = events.findIndex((event) => event.event === 'warning' && event.data.code === 'ORIGIN_LOCATION_DOUBTFUL');
+      const firstEnrichedAt = events.findIndex((event) => event.event === 'hop' && event.data.kind === 'responding' && event.data.enriched);
+      expect(warningAt).toBeGreaterThan(-1);
+      expect(warningAt).toBeLessThan(firstEnrichedAt);
+    });
+
+    it('trusts the stated location when IPmap locates no Hop: then no Hop of this Route is placed', async () => {
+      const { snapshot } = await traceFromTheWrongProbe(false);
+
+      expect(snapshot.summary?.hopCount.placed).toBe(0);
       expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
     });
   });

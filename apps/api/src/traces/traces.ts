@@ -17,7 +17,17 @@ import type {
   WarningCode,
 } from '@voyager/contracts';
 import type { Dns, DnsFailureCode } from '../dns/dns.js';
-import { enrichDestination, enrichHop, ipmapAnswer, type GeoDatabase, type Ipmap, type IpmapLookup } from '../enrichment/enrichment.js';
+import {
+  enrichDestination,
+  enrichHop,
+  ipmapAnswer,
+  referenceFor,
+  type GeoDatabase,
+  type Ipmap,
+  type IpmapEvidence,
+  type IpmapLookup,
+  type Reference,
+} from '../enrichment/enrichment.js';
 import type { EventListener, TraceStore } from '../store/store.js';
 import { parseTarget, type AllowedIp, type DestinationLookup } from '../target/target.js';
 import {
@@ -396,12 +406,12 @@ export class Traces {
 
   /**
    * Enriches every Responding Hop and sends it again under the same index (architecture.md §3.4).
-   * Only the Hop whose IP is `destinationIp` can be anycast (#49).
+   * Only the Hop whose IP is `destinationIp` can be anycast (#49). Every Hop is checked from the
+   * Reference `referenceFor` gives once for the Trace (#54).
    * Internal and Silent Hops are never enriched. Raises `ENRICHMENT_PARTIAL` if any is left Unplaced.
    */
   private enrich(current: () => Trace, ipmap: IpmapLookup, destinationIp: AllowedIp, record: RecordEvent, log: FastifyBaseLogger): void {
-    const point = current().origin?.location.point ?? null;
-    const context = { reference: point === null ? null : { point, radiusKm: 0 }, destinationIp };
+    const context = { reference: this.checkOrigin(current, ipmap, record, log), destinationIp };
     for (const hop of current().hops) {
       if (hop.kind !== 'responding') continue;
       const enriched = enrichHop(hop, this.options.geo, ipmapAnswer(ipmap, hop.ip), context);
@@ -420,6 +430,30 @@ export class Traces {
       const message = `${unplaced} of ${responding.length} Responding ${noun} could not be placed on the globe: they have no credible city-level location.`;
       this.warn(current, 'ENRICHMENT_PARTIAL', message, record);
     }
+  }
+
+  /**
+   * Where the Trace's Hops are checked from: the Origin's stated point, unless the Hops IPmap
+   * locates show it is wrong, which raises `ORIGIN_LOCATION_DOUBTFUL` (architecture.md §3.4, #54).
+   * The Origin itself is never changed. `null` when it has no point: the check is then skipped.
+   */
+  private checkOrigin(current: () => Trace, ipmap: IpmapLookup, record: RecordEvent, log: FastifyBaseLogger): Reference | null {
+    const origin = current().origin;
+    const stated = origin?.location.point ?? null;
+    if (origin === null || stated === null) return null;
+    const evidence = current().hops.flatMap((hop): IpmapEvidence[] => {
+      if (hop.kind !== 'responding') return [];
+      const answer = ipmapAnswer(ipmap, hop.ip);
+      return answer.kind === 'located' ? [{ location: answer.location, rttMinMs: hop.rtt.minMs }] : [];
+    });
+    const checked = referenceFor(stated, evidence);
+    if (checked.doubtful) {
+      const statedCity = origin.location.city ?? origin.label;
+      log.info({ phase: 'enriching', origin: origin.label, referenceCity: checked.city, radiusKm: Math.round(checked.radiusKm) }, 'Origin location doubtful');
+      const message = `The Probe's stated location (${statedCity}) doesn't match its route; Hops were checked against ${checked.city ?? 'the nearest Hop'} instead.`;
+      this.warn(current, 'ORIGIN_LOCATION_DOUBTFUL', message, record);
+    }
+    return { point: checked.point, radiusKm: checked.radiusKm };
   }
 
   /**
