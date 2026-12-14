@@ -13,7 +13,7 @@ See [`GLOSSARY.md`](../../GLOSSARY.md) for terms and [`docs/adr/`](../adr/) for 
                 │     ├─ system DNS resolver                                                 │
                 │     └─ [optional] local traceroute (UDP, unprivileged)                     │
                 └──────────┬──────────────────────────────┬──────────────────────────────────┘
-                           │ HTTPS (token)                │ HTTPS: router and Destination IPs only
+                           │ HTTPS (token)                │ HTTPS: Hop and Destination IPs only
                            ▼                              ▼
                  Globalping API ──▶ Probe near the Viewer ──▶ mtr + http ──▶ Destination
                                                  RIPE IPmap API (placement, ADR-0006)

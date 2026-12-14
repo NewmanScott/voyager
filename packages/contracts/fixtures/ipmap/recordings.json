@@ -1,5 +1,5 @@
 {
-  "description": "Written by hand, not recorded: RIPE IPmap answers in the /locate/all shape of spike-routers.json, for the addresses of the Trace Source recordings, so the fake Trace Source places Hops offline. Two Hops in Ashburn with latency evidence; 1.1.1.1 (a Destination the e2e tests trace) anycast, as it really is, with a best guess of Sydney that must be ignored; 93.184.215.14 unknown.",
+  "description": "Written by hand, not recorded: RIPE IPmap answers in the /locate/all shape of spike-hops.json, for the addresses of the Trace Source recordings, so the fake Trace Source places Hops offline. Two Hops in Ashburn with latency evidence; 1.1.1.1 (a Destination the e2e tests trace) anycast, as it really is, with a best guess of Sydney that must be ignored; 93.184.215.14 unknown.",
   "response": {
     "status": 200,
     "body": {

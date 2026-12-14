@@ -10,7 +10,7 @@ export type IpmapLookup = { ok: true; answers: ReadonlyMap<string, IpmapAnswer> 
 
 /** RIPE IPmap (architecture.md §3.4). `locate` never throws. */
 export interface Ipmap {
-  /** Only router and Destination addresses are ever passed here: never a Viewer's IP (security.md §9). */
+  /** Only Responding Hop and Destination addresses are ever passed here: never a Viewer's IP (security.md §9). */
   locate(ips: readonly string[], signal: AbortSignal): Promise<IpmapLookup>;
 }
 
@@ -34,7 +34,7 @@ const CLIENT = 'voyager';
 
 /**
  * The parts of an IPmap location Voyager reads. Only a location with a `latency` contribution is
- * used: one from the router name or crowdsourcing alone can be stale or wrong (spike 0002).
+ * used: one from a hostname or crowdsourcing alone can be stale or wrong (spike 0002).
  */
 const LatencyLocation = z.object({
   cityName: z.string(),

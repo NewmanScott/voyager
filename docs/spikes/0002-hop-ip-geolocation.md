@@ -1,12 +1,12 @@
-# Spike 0002: placing router IPs at city level
+# Spike 0002: placing Hop IPs at city level
 
 Run on 2026-12-14. Desk research plus live lookups against RIPE IPmap, the CAIDA Hoiho API, PeeringDB and the LACeS anycast census (no Globalping calls). Bracketed numbers cite the Sources list.
 
-Problem: GeoLite2 City + the plausibility check (`architecture.md` §3.4) places only ~2 of 9 Hops. Backbone routers come back country-only (Arelion AS1299 → `SE`) or with no location.
+Problem: GeoLite2 City + the plausibility check (`architecture.md` §3.4) places only ~2 of 9 Hops. Backbone Hops come back country-only (Arelion AS1299 → `SE`) or with no location.
 
 | # | Source | Verdict |
 |---|--------|---------|
-| 1 | RIPE IPmap (API + daily dump) | **Use first.** Placed 4 of 4 example router IPs at city level, using latency evidence |
+| 1 | RIPE IPmap (API + daily dump) | **Use first.** Placed 4 of 4 example Hop IPs at city level, using latency evidence |
 | 2 | Hostname geohints (IATA tokens from the PTR) | **Use as fallback.** Cheap, local; Hoiho has no rule for `twelve99.net` |
 | 3 | PeeringDB IX prefixes | **Optional, low yield**, and its AUP is restrictive |
 | 4 | Anycast census (LACeS) | **Use for the Destination.** Both Cloudflare Destinations are listed |
@@ -54,7 +54,7 @@ Response shape: `location {cityName, countryCodeAlpha2, latitude, longitude, iat
 
 **Lesson:** IPmap returns a city for anycast IPs too (Delhi above). Voyager must read the `anycast` flag and never use `/best` for the Destination on its own.
 
-**Bulk.** IPmap publishes a daily dump at `ftp.ripe.net/ripe/ipmap/`, holding the "best" result per IP [2][4]. Since 2023-03-22 it covers IPs known to the latency, single-radius or crowdsourced engines [4]. Columns: `ip/32, locationId, city, state, country, cc2, cc3, lat, lon, score`. The 2026-12-14 file is 15 MB bz2 / 147 MB CSV. It has 1,184,686 rows (617,965 IPv4) and 4,628 distinct locations. **All four router IPs above are in it.** The two anycast Destinations are not (104.20.23.154 is, as Delhi).
+**Bulk.** IPmap publishes a daily dump at `ftp.ripe.net/ripe/ipmap/`, holding the "best" result per IP [2][4]. Since 2023-03-22 it covers IPs known to the latency, single-radius or crowdsourced engines [4]. Columns: `ip/32, locationId, city, state, country, cc2, cc3, lat, lon, score`. The 2026-12-14 file is 15 MB bz2 / 147 MB CSV. It has 1,184,686 rows (617,965 IPv4) and 4,628 distinct locations. **All four Hop IPs above are in it.** The two anycast Destinations are not (104.20.23.154 is, as Delhi).
 
 **Rate limits.** None are published for the locate API. Only `single-radius` is described as queued and rate-limited [2].
 
@@ -66,7 +66,7 @@ Response shape: `location {cityName, countryCodeAlpha2, latitude, longitude, iat
 
 ## 2. Hostname geohints
 
-**Hoiho** (CAIDA) learns regexes that pull geohints out of router hostnames: IATA, UN/LOCODE, CLLI, place names and country codes [6][7]. On ground truth from 13 domain suffixes it was correct for **94.0%** of hostnames with a geohint, against 73.1% (HLOC) and 56.6% (DRoP). It was 78.6% correct on operators' custom codes [6][7]. In the authors' slides, Hoiho reaches 94.0% coverage at 95.6% PPV; undns covers only 21.8% but at 98.3% PPV [7].
+**Hoiho** (CAIDA) learns regexes that pull geohints out of Hop hostnames: IATA, UN/LOCODE, CLLI, place names and country codes [6][7]. On ground truth from 13 domain suffixes it was correct for **94.0%** of hostnames with a geohint, against 73.1% (HLOC) and 56.6% (DRoP). It was 78.6% correct on operators' custom codes [6][7]. In the authors' slides, Hoiho reaches 94.0% coverage at 95.6% PPV; undns covers only 21.8% but at 98.3% PPV [7].
 
 Availability:
 
@@ -100,7 +100,7 @@ Limits: anonymous 20 req/min per IP, authenticated 40/min. The docs recommend a 
 
 ## 4. Anycast Destinations
 
-- Cloudflare says every data centre announces the same IP ranges and BGP picks the nearest [20]. It publishes its ranges [21] (e.g. `104.16.0.0/13`, `172.64.0.0/13`, `141.101.64.0/18`). Being in a CDN range does not make an IP anycast: 141.101.73.111 is a unicast router hop (IPmap: one latency cluster, Chicago).
+- Cloudflare says every data centre announces the same IP ranges and BGP picks the nearest [20]. It publishes its ranges [21] (e.g. `104.16.0.0/13`, `172.64.0.0/13`, `141.101.64.0/18`). Being in a CDN range does not make an IP anycast: 141.101.73.111 is a unicast Hop (IPmap: one latency cluster, Chicago).
 - The **LACeS anycast census** (University of Twente) is a daily list of anycast /24 and /48 prefixes, with PoP locations it infers [22][23]. It is CC BY-NC-SA 4.0 [22]. The IPv4 file is 4.9 MB gz with 39,440 prefixes. **Both 104.20.23.0/24 and 172.66.147.0/24 are listed (AS13335).** 141.101.73.0/24 is not.
 - **Honest display:** mark the Destination "anycast". Do not drop a pin from any database. If you want a hint, say "probably served from near the last placed Hop". The physical site is the PoP the Probe's route reached, and the last unicast Hops already bound it. Do not draw the census's PoP list as the Destination's location.
 
@@ -112,7 +112,7 @@ Limits: anonymous 20 req/min per IP, authenticated 40/min. The docs recommend a 
 - **MaxMind GeoIP2 City:**
   - Database price is not published [26].
   - Web service City Plus costs $0.0003/query [27].
-  - MaxMind claims 99.8% at country level and about 66% for US cities within 50 km [28]. It makes no claim for router or backbone IPs.
+  - MaxMind claims 99.8% at country level and about 66% for US cities within 50 km [28]. It makes no claim for backbone Hop IPs.
 - **IP2Location DB5:**
   - Site licence $6,980/year [29].
   - LITE is free with prominent attribution; standalone redistribution is barred [30].
