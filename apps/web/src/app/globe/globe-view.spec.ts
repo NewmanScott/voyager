@@ -203,6 +203,18 @@ describe('GlobeViewComponent (ADR-0001)', () => {
     expect(globe()?.last('pointOfView')).toEqual([{ lat: 51.5, lng: -0.1 }, expect.any(Number)]);
   });
 
+  it('leaves the camera where it is when Hops arrive while a Hop is focused', async () => {
+    const { globe, rerender, detectChanges } = await renderGlobe({ focusedHopId: 4 });
+    const pointed = () => globe()?.calls.filter(([method]) => method === 'pointOfView').length;
+    const before = pointed();
+
+    const later: GlobeMarker = { ...HOP, id: 'hop-5', hopIndex: 5, lat: 48.9, lng: 2.3 };
+    await rerender({ partialUpdate: true, inputs: { markers: [ORIGIN, HOP, later] } });
+    detectChanges();
+
+    expect(pointed()).toBe(before);
+  });
+
   it('turns the camera to the first marker of a Route, and only then', async () => {
     const { globe, rerender, detectChanges } = await renderGlobe({ markers: [] });
     expect(globe()?.called('pointOfView')).toBe(false);

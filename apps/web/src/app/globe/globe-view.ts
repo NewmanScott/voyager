@@ -11,6 +11,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import type { GlobeInstance } from 'globe.gl';
@@ -154,9 +155,11 @@ export class GlobeViewComponent {
       showingRoute = first !== undefined;
     });
 
+    // Only a new focus moves the camera: Hops that arrive later must not pull it back.
     effect(() => {
       const globe = this.globe();
-      const focused = this.markers().find((marker) => marker.hopIndex !== null && marker.hopIndex === this.focusedHopId());
+      const focusedHopId = this.focusedHopId();
+      const focused = untracked(this.markers).find((marker) => marker.hopIndex !== null && marker.hopIndex === focusedHopId);
       if (globe === null || focused === undefined) return;
       globe.pointOfView({ lat: focused.lat, lng: focused.lng }, CAMERA_MS);
     });
