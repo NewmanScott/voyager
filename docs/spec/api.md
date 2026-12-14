@@ -184,6 +184,7 @@ interface Warning { code: WarningCode; message: string; at: string }
 | `DESTINATION_NOT_REACHED` | The Route ended before the Destination answered. Common, because many hosts filter traceroute. |
 | `HTTP_CHECK_FAILED` | The HTTP Check got a connection or TLS error, timed out (`HTTP_CHECK_TIMEOUT_MS`), or the Trace Source could not run it. The Trace is still `ready`, with an `httpCheck` whose outcome is `failed` or `timeout`. |
 | `ENRICHMENT_PARTIAL` | Some Responding Hops couldn't be located: at least one is Unplaced (`no-location`, `country-only`, `implausible` or `anycast`). |
+| `ORIGIN_LOCATION_DOUBTFUL` | Most of the Hops RIPE IPmap places with latency evidence are too far from the Probe's stated location for their RTT, so the Hops were checked against the lowest-RTT one's location instead ([architecture.md §3.4](./architecture.md)). The Origin still shows the stated location. |
 | `IPMAP_UNAVAILABLE` | RIPE IPmap failed or timed out, so every Hop was placed from its hostname and GeoLite2 alone. Not raised when IPmap is switched off (`IPMAP_ENABLED=false`). |
 | `PROBE_LOCATION_FALLBACK` | The Viewer's country (from GeoLite2 City) is unknown or has no Probe; `DEFAULT_PROBE_LOCATION` was used instead. |
 | `MULTIPLE_DESTINATIONS` | DNS returned several usable IPv4 addresses; only one was traced. |

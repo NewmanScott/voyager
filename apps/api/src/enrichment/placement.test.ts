@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { GeoLocation, GeoPoint } from '@voyager/contracts';
-import { placeHop, type HopFacts, type IpmapAnswer } from './placement.js';
+import { placeHop, referenceFor, type HopFacts, type IpmapAnswer, type Reference } from './placement.js';
 
 /** One degree of longitude along the equator on a sphere of radius 6371 km: 2π × 6371 / 360. */
 const KM_PER_DEGREE_AT_EQUATOR = 111.19492664455873;
 
-const ORIGIN: GeoPoint = { lat: 0, lng: 0 };
+const ORIGIN_POINT: GeoPoint = { lat: 0, lng: 0 };
+
+/** A stated Origin's point, trusted: checked with no radius of its own. */
+const ORIGIN: Reference = { point: ORIGIN_POINT, radiusKm: 0 };
 
 /** IPmap knows nothing about the address, so only GeoLite2's location is checked. */
 const NO_IPMAP: IpmapAnswer = { kind: 'none' };
@@ -20,7 +23,7 @@ function destinationHop(rttMinMs: number): HopFacts {
   return { rttMinMs, isDestinationHop: true };
 }
 
-function geoliteOnly(location: GeoLocation, rttMinMs: number, origin: GeoPoint | null) {
+function geoliteOnly(location: GeoLocation, rttMinMs: number, origin: Reference | null) {
   return placeHop({ ipmap: NO_IPMAP, hostname: null, geolite: location }, anyHop(rttMinMs), origin).placement;
 }
 
@@ -48,9 +51,16 @@ describe('placeHop: the latency vs location check', () => {
   it('measures great-circle distance, not degrees', () => {
     // London to Linköping is about 1300 km: plausible at 14 ms (1400 km), implausible at 12 ms (1200 km).
     const linkoping: GeoLocation = { city: 'Linköping', country: 'SE', point: { lat: 58.4167, lng: 15.6167 }, accuracyRadiusKm: 0 };
-    const london: GeoPoint = { lat: 51.5142, lng: -0.0931 };
+    const london: Reference = { point: { lat: 51.5142, lng: -0.0931 }, radiusKm: 0 };
     expect(geoliteOnly(linkoping, 14, london)).toEqual({ placed: true, source: 'geolite2' });
     expect(geoliteOnly(linkoping, 12, london)).toEqual({ placed: false, reason: 'implausible' });
+  });
+
+  it("adds a doubtful Origin's Reference radius to the distance allowed", () => {
+    // 1000 km from 10 ms, plus a Reference radius of 50 km: 1050 km.
+    const doubtful: Reference = { point: ORIGIN_POINT, radiusKm: 50 };
+    expect(geoliteOnly(cityAt(1049, null), 10, doubtful)).toEqual({ placed: true, source: 'geolite2' });
+    expect(geoliteOnly(cityAt(1051, null), 10, doubtful)).toEqual({ placed: false, reason: 'implausible' });
   });
 
   it('skips the check when the Origin has no point', () => {
@@ -212,5 +222,54 @@ describe('placeHop: only the Destination can be anycast (#49)', () => {
       placed: true,
       source: 'hostname',
     });
+  });
+});
+
+describe("referenceFor: checking the Origin's stated point against the Route (#54)", () => {
+  /** 300 km from the Origin: plausible at 4 ms (400 km plus the 10 km radius). */
+  const NEAR: GeoLocation = { ...cityAt(300, 10), city: 'Nearville' };
+  /** 2000 km from the Origin: implausible at 4 ms. */
+  const FAR: GeoLocation = { ...cityAt(2000, 10), city: 'Faraway' };
+  const FARTHER: GeoLocation = { ...cityAt(2100, 20), city: 'Fartherton' };
+
+  it.each([
+    ['no Hop IPmap locates', []],
+    ['only one Hop IPmap locates, even an implausible one', [{ location: FAR, rttMinMs: 4 }]],
+    ['exactly half of them are implausible', [{ location: FAR, rttMinMs: 4 }, { location: NEAR, rttMinMs: 4 }]],
+    [
+      'fewer than half of them are implausible',
+      [{ location: FAR, rttMinMs: 4 }, { location: NEAR, rttMinMs: 4 }, { location: NEAR, rttMinMs: 5 }],
+    ],
+    ['every Hop IPmap locates is plausible', [{ location: NEAR, rttMinMs: 4 }, { location: NEAR, rttMinMs: 5 }]],
+  ])('trusts the stated point when %s', (_, evidence) => {
+    expect(referenceFor(ORIGIN_POINT, evidence)).toEqual({ doubtful: false, point: ORIGIN_POINT, radiusKm: 0 });
+  });
+
+  it("doubts the Origin when more than half of the Hops IPmap locates are implausible, and checks from the lowest-RTT one's location instead", () => {
+    // Fartherton at 4 ms is the closest in time: 20 km radius + 4 ms / 2 × 200 km/ms = 420 km.
+    const evidence = [
+      { location: FAR, rttMinMs: 6 },
+      { location: NEAR, rttMinMs: 5 },
+      { location: FARTHER, rttMinMs: 4 },
+    ];
+    expect(referenceFor(ORIGIN_POINT, evidence)).toEqual({ doubtful: true, point: FARTHER.point, radiusKm: 420, city: 'Fartherton' });
+  });
+
+  it('doubts the Origin when both of two Hops IPmap locates are implausible', () => {
+    // Faraway at 4 ms: 10 km radius + 400 km.
+    const evidence = [
+      { location: FARTHER, rttMinMs: 5 },
+      { location: FAR, rttMinMs: 4 },
+    ];
+    expect(referenceFor(ORIGIN_POINT, evidence)).toEqual({ doubtful: true, point: FAR.point, radiusKm: 410, city: 'Faraway' });
+  });
+
+  it('counts a location without an accuracy radius as exact', () => {
+    const exact: GeoLocation = { ...FAR, accuracyRadiusKm: null };
+    const evidence = [
+      { location: exact, rttMinMs: 3 },
+      { location: FARTHER, rttMinMs: 4 },
+    ];
+    expect(referenceFor(ORIGIN_POINT, evidence)).toMatchObject({ doubtful: true, radiusKm: 300 });
   });
 });

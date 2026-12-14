@@ -1,5 +1,5 @@
 {
-  "description": "Written by hand, not recorded: RIPE IPmap answers in the /locate/all shape of spike-hops.json, for the addresses of the Trace Source recordings, so the fake Trace Source places Hops offline. One Hop in Ashburn with latency evidence; 206.126.236.37 unknown, so its hostname places it (#44); 1.1.1.1 (a Destination the e2e tests trace) anycast, as it really is, with a best guess of Sydney that must be ignored; 93.184.215.14 unknown; 66.28.4.142, a Cogent backbone Hop (be3150.rcr71.buf03.atlas.cogentco.com) from a live Trace to example.com from Buffalo, which IPmap calls anycast: its hostname places it in Buffalo, since only the Destination can be anycast (#49).",
+  "description": "Written by hand, not recorded: RIPE IPmap answers in the /locate/all shape of spike-hops.json, for the addresses of the Trace Source recordings, so the fake Trace Source places Hops offline. One Hop in Ashburn with latency evidence; 206.126.236.37 unknown, so its hostname places it (#44); 1.1.1.1 (a Destination the e2e tests trace) anycast, as it really is, with a best guess of Sydney that must be ignored; 93.184.215.14 unknown; 66.28.4.142, a Cogent backbone Hop (be3150.rcr71.buf03.atlas.cogentco.com) from a live Trace to example.com from Buffalo, which IPmap calls anycast: its hostname places it in Buffalo, since only the Destination can be anycast (#49). For origin-doubtful (#54): 141.101.73.111, the Cloudflare Hop in Chicago recorded in spike-hops.json, and 89.149.180.86, a GTT Hop written by hand in Chicago, both with latency evidence; 89.149.141.170, the GTT Buffalo Hop, unknown, so its hostname places it.",
   "response": {
     "status": 200,
     "body": {
@@ -76,6 +76,84 @@
               "latestDay": "2026-12-12",
               "sourceId": "https://atlas.ripe.net/probes/0",
               "confirmations": 0
+            }
+          },
+          "score": 40,
+          "geofeed": null,
+          "alternatives": []
+        },
+        "141.101.73.111": {
+          "id": "CHICAGO-US-IL-DP3WJ6X4JG19P15JF53W",
+          "type": "city",
+          "cityName": "Chicago",
+          "iataCode": "CHI",
+          "latitude": 41.85003,
+          "geonameId": 4887398,
+          "longitude": -87.65005,
+          "stateName": "Illinois",
+          "countryName": "United States",
+          "stateIsoCode": "US-IL",
+          "cityNameAscii": "Chicago",
+          "pointGeometry": "0101000020E6100000F2B0506B9AE955C0374F75C8CDEC4440",
+          "stateAnsiCode": "IL",
+          "cityPopulation": 2696555,
+          "countryCodeAlpha2": "US",
+          "countryCodeAlpha3": "USA",
+          "contributions": {
+            "worlds": {
+              "score": 3,
+              "populationScore": 3
+            },
+            "latency": {
+              "score": 9.630807678276154,
+              "radius": {
+                "longitude": -87.64,
+                "latitude": 41.86,
+                "maxDistanceMetres": 23684
+              },
+              "minRtt": 0.27,
+              "latestDay": "2026-12-12",
+              "sourceId": "https://atlas.ripe.net/probes/7706",
+              "confirmations": 63
+            }
+          },
+          "score": 44.52323071310462,
+          "geofeed": "141.101.73.111,US,US-IL,Chicago,",
+          "alternatives": []
+        },
+        "89.149.180.86": {
+          "id": "CHICAGO-US-IL-GTT-HAND-WRITTEN",
+          "type": "city",
+          "cityName": "Chicago",
+          "iataCode": "CHI",
+          "latitude": 41.85003,
+          "geonameId": 4887398,
+          "longitude": -87.65005,
+          "stateName": "Illinois",
+          "countryName": "United States",
+          "stateIsoCode": "US-IL",
+          "cityNameAscii": "Chicago",
+          "pointGeometry": "0101000020E6100000F2B0506B9AE955C0374F75C8CDEC4440",
+          "stateAnsiCode": "IL",
+          "cityPopulation": 2696555,
+          "countryCodeAlpha2": "US",
+          "countryCodeAlpha3": "USA",
+          "contributions": {
+            "worlds": {
+              "score": 3,
+              "populationScore": 3
+            },
+            "latency": {
+              "score": 9,
+              "radius": {
+                "longitude": -87.63,
+                "latitude": 41.88,
+                "maxDistanceMetres": 25000
+              },
+              "minRtt": 0.6,
+              "latestDay": "2026-12-12",
+              "sourceId": "https://atlas.ripe.net/probes/0",
+              "confirmations": 12
             }
           },
           "score": 40,
@@ -301,6 +379,128 @@
                 "metadata": {
                   "numClusters": 2,
                   "anycast": true
+                },
+                "scoreFactor": 4
+              },
+              "single-radius": {
+                "engine": "single-radius",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "status": "not-needed",
+                  "locating": false,
+                  "message": "Not scheduling because other engines have results"
+                },
+                "scoreFactor": 4
+              },
+              "reverse-dns": {
+                "engine": "reverse-dns",
+                "type": "mixed",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 1
+              },
+              "worlds": {
+                "engine": "worlds",
+                "type": "passive",
+                "empty": false,
+                "metadata": {},
+                "scoreFactor": 2
+              }
+            },
+            "141.101.73.111": {
+              "crowdsourced": {
+                "engine": "crowdsourced",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 2
+              },
+              "simple-anycast": {
+                "engine": "simple-anycast",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "anycast": null,
+                  "locating": "141.101.73.111"
+                },
+                "scoreFactor": 4
+              },
+              "ixp": {
+                "engine": "ixp",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 4
+              },
+              "latency": {
+                "engine": "latency",
+                "type": "passive",
+                "empty": false,
+                "metadata": {
+                  "numClusters": 1,
+                  "anycast": false
+                },
+                "scoreFactor": 4
+              },
+              "single-radius": {
+                "engine": "single-radius",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "status": "not-needed",
+                  "locating": false,
+                  "message": "Not scheduling because other engines have results"
+                },
+                "scoreFactor": 4
+              },
+              "reverse-dns": {
+                "engine": "reverse-dns",
+                "type": "mixed",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 1
+              },
+              "worlds": {
+                "engine": "worlds",
+                "type": "passive",
+                "empty": false,
+                "metadata": {},
+                "scoreFactor": 2
+              }
+            },
+            "89.149.180.86": {
+              "crowdsourced": {
+                "engine": "crowdsourced",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 2
+              },
+              "simple-anycast": {
+                "engine": "simple-anycast",
+                "type": "active",
+                "empty": true,
+                "metadata": {
+                  "anycast": null,
+                  "locating": "89.149.180.86"
+                },
+                "scoreFactor": 4
+              },
+              "ixp": {
+                "engine": "ixp",
+                "type": "passive",
+                "empty": true,
+                "metadata": {},
+                "scoreFactor": 4
+              },
+              "latency": {
+                "engine": "latency",
+                "type": "passive",
+                "empty": false,
+                "metadata": {
+                  "numClusters": 1,
+                  "anycast": false
                 },
                 "scoreFactor": 4
               },

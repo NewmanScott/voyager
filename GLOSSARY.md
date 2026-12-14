@@ -93,8 +93,12 @@ An address announced from many places at once, so each Probe reaches the nearest
 _Avoid_: CDN address, multi-location
 
 **Implausible Location**:
-An Enrichment location farther from the Origin than the Hop's round-trip time physically allows. The Hop is treated as an Unplaced Hop.
+An Enrichment location farther from the Reference than the Hop's round-trip time physically allows. The Hop is treated as an Unplaced Hop.
 _Avoid_: Wrong location, bad geo
+
+**Reference**:
+Where a Trace's Hops are checked for an Implausible Location from: the Origin's stated location, or, when most Hops RIPE IPmap places are implausible from it, the location of the one with the lowest round-trip time, with a radius for how far the Probe can be from there. The Origin itself never changes.
+_Avoid_: Reference point, corrected Origin
 
 ## Viewer
 

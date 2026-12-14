@@ -1,0 +1,25 @@
+{
+  "description": "A Globalping probe whose stated location is wrong (#54), after a live Trace to example.com: Globalping says Los Angeles, but the Route shows the Probe in Buffalo. A GTT Buffalo Hop answers in 0.5 ms and two Hops RIPE IPmap places in Chicago answer in about 11 ms, far too fast for the 2,800 km from Los Angeles. Hop addresses are public infrastructure addresses: 141.101.73.111 is the Cloudflare Chicago Hop from spike 0002; the GTT addresses are illustrative, in GTT's own range (AS3257).",
+  "destinationIp": "93.184.215.14",
+  "origin": {
+    "kind": "probe",
+    "label": "Globalping probe, Los Angeles, US (AS36352)",
+    "network": { "asn": 36352, "organisation": "HostPapa" },
+    "location": { "city": "Los Angeles", "country": "US", "point": { "lat": 34.05, "lng": -118.24 }, "accuracyRadiusKm": null }
+  },
+  "hops": [
+    { "index": 1, "kind": "responding", "ip": "10.0.0.1", "hostname": null, "rtt": { "minMs": 0.3, "avgMs": 0.4, "maxMs": 0.6, "samples": 3 }, "lossPercent": 0 },
+    { "index": 2, "kind": "responding", "ip": "89.149.141.170", "hostname": "ae0-100.cr2-buf1.ip4.gtt.net", "rtt": { "minMs": 0.5, "avgMs": 0.7, "maxMs": 1.1, "samples": 3 }, "lossPercent": 0 },
+    { "index": 3, "kind": "silent", "lossPercent": 100 },
+    { "index": 4, "kind": "responding", "ip": "89.149.180.86", "hostname": "ae11.cr0-chi1.ip4.gtt.net", "rtt": { "minMs": 11.2, "avgMs": 11.6, "maxMs": 12.3, "samples": 3 }, "lossPercent": 0 },
+    { "index": 5, "kind": "responding", "ip": "141.101.73.111", "hostname": null, "rtt": { "minMs": 11.7, "avgMs": 12.4, "maxMs": 13.1, "samples": 3 }, "lossPercent": 0 },
+    { "index": 6, "kind": "responding", "ip": "93.184.215.14", "hostname": null, "rtt": { "minMs": 12.0, "avgMs": 12.6, "maxMs": 13.4, "samples": 3 }, "lossPercent": 0 }
+  ],
+  "httpCheck": {
+    "outcome": "ok",
+    "statusCode": 200,
+    "redirectLocation": null,
+    "timings": { "totalMs": 88, "dnsMs": null, "tcpMs": 12, "tlsMs": 25, "firstByteMs": 38, "downloadMs": 5 },
+    "protocol": "HTTP/2"
+  }
+}
