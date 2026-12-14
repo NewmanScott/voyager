@@ -11,12 +11,15 @@ import {
   type Trace,
 } from '@voyager/contracts';
 import type { StoredEvent, Traces } from '../traces/traces.js';
+import { findViewerCountry, type ViewerCountryLookup } from '../viewer/viewer.js';
 import { problem, sendProblem } from './problem.js';
 
 export interface TraceRoutesOptions {
   traces: Traces;
   /** Gap between `: heartbeat` comments on an idle stream (api.md: 15 s). */
   heartbeatMs: number;
+  /** The Viewer's country from their IP, for choosing the Probe (ADR-0003). */
+  viewerCountry: ViewerCountryLookup;
 }
 
 /** Headers of the spike-0001 setup that streamed unbuffered through Render's proxy. */
@@ -43,7 +46,7 @@ function formatEvent({ id, event }: StoredEvent): string {
 }
 
 /** `POST /traces`, `GET /traces/:id` and `GET /traces/:id/events` (api.md §1). */
-export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api, { traces, heartbeatMs }) => {
+export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api, { traces, heartbeatMs, viewerCountry }) => {
   /** Ends each open stream when the API shuts down, so closing the server doesn't wait on them. */
   const openStreams = new Set<() => void>();
   api.addHook('preClose', async () => {
@@ -55,10 +58,13 @@ export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api
     TRACES_ROUTE,
     { schema: { body: CreateTraceRequest } },
     async (request, reply) => {
-      const created = traces.create(request.body.url);
+      // `request.ip` counts TRUST_PROXY_HOPS back from the socket peer; client-sent country
+      // headers are never read (security.md §7).
+      const country = findViewerCountry(viewerCountry, request.ip);
+      const created = traces.create(request.body.url, { country });
       if (!created.ok) return sendProblem(reply, problem(created.code, created.message));
       const { trace } = created;
-      request.log.info({ traceId: trace.id, hostname: trace.target.hostname }, 'Trace started');
+      request.log.info({ traceId: trace.id, hostname: trace.target.hostname, viewerCountry: country }, 'Trace started');
       const body: CreateTraceResponse = {
         traceId: trace.id,
         phase: trace.phase,

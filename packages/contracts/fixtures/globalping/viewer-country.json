@@ -1,0 +1,567 @@
+{
+  "description": "1.1.1.1 from a Probe in the Viewer's country (DE): the Destination answers.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/measurements",
+        "body": {
+          "type": "mtr",
+          "target": "1.1.1.1",
+          "locations": [
+            {
+              "country": "DE"
+            }
+          ],
+          "limit": 1
+        }
+      },
+      "response": {
+        "status": 202,
+        "etag": "W/\"3b-4651c9cc5f0f19a1\"",
+        "body": {
+          "id": "2LZiRsjr0xc2tJVeR00021gIi",
+          "probesCount": 1
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2LZiRsjr0xc2tJVeR00021gIi",
+        "ifNoneMatch": null
+      },
+      "response": {
+        "status": 200,
+        "etag": "W/\"130-7faf5abf7e2a867e\"",
+        "body": {
+          "id": "2LZiRsjr0xc2tJVeR00021gIi",
+          "type": "mtr",
+          "status": "in-progress",
+          "createdAt": "2026-12-14T02:48:40.398Z",
+          "updatedAt": "2026-12-14T02:48:40.398Z",
+          "target": "1.1.1.1",
+          "probesCount": 1,
+          "locations": [
+            {
+              "country": "DE"
+            }
+          ],
+          "results": [
+            {
+              "probe": {
+                "continent": "EU",
+                "region": "Western Europe",
+                "country": "DE",
+                "state": null,
+                "city": "Falkenstein",
+                "asn": 24940,
+                "longitude": 12.37,
+                "latitude": 50.48,
+                "network": "Hetzner Online",
+                "tags": [
+                  "datacenter-network"
+                ],
+                "resolvers": [
+                  "private"
+                ]
+              },
+              "result": {
+                "status": "in-progress",
+                "rawOutput": ""
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2LZiRsjr0xc2tJVeR00021gIi",
+        "ifNoneMatch": "W/\"130-7faf5abf7e2a867e\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"130-7faf5abf7e2a867e\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2LZiRsjr0xc2tJVeR00021gIi",
+        "ifNoneMatch": "W/\"130-7faf5abf7e2a867e\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"130-7faf5abf7e2a867e\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2LZiRsjr0xc2tJVeR00021gIi",
+        "ifNoneMatch": "W/\"130-7faf5abf7e2a867e\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"130-7faf5abf7e2a867e\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2LZiRsjr0xc2tJVeR00021gIi",
+        "ifNoneMatch": "W/\"130-7faf5abf7e2a867e\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"130-7faf5abf7e2a867e\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2LZiRsjr0xc2tJVeR00021gIi",
+        "ifNoneMatch": "W/\"130-7faf5abf7e2a867e\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"130-7faf5abf7e2a867e\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2LZiRsjr0xc2tJVeR00021gIi",
+        "ifNoneMatch": "W/\"130-7faf5abf7e2a867e\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"130-7faf5abf7e2a867e\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2LZiRsjr0xc2tJVeR00021gIi",
+        "ifNoneMatch": "W/\"130-7faf5abf7e2a867e\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"130-7faf5abf7e2a867e\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2LZiRsjr0xc2tJVeR00021gIi",
+        "ifNoneMatch": "W/\"130-7faf5abf7e2a867e\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"130-7faf5abf7e2a867e\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2LZiRsjr0xc2tJVeR00021gIi",
+        "ifNoneMatch": "W/\"130-7faf5abf7e2a867e\""
+      },
+      "response": {
+        "status": 200,
+        "etag": "W/\"4fd-ba8f71af0e169834\"",
+        "body": {
+          "id": "2LZiRsjr0xc2tJVeR00021gIi",
+          "type": "mtr",
+          "status": "finished",
+          "createdAt": "2026-12-14T02:48:40.398Z",
+          "updatedAt": "2026-12-14T02:48:46.613Z",
+          "target": "1.1.1.1",
+          "probesCount": 1,
+          "locations": [
+            {
+              "country": "DE"
+            }
+          ],
+          "results": [
+            {
+              "probe": {
+                "continent": "EU",
+                "region": "Western Europe",
+                "country": "DE",
+                "state": null,
+                "city": "Falkenstein",
+                "asn": 24940,
+                "longitude": 12.37,
+                "latitude": 50.48,
+                "network": "Hetzner Online",
+                "tags": [
+                  "datacenter-network"
+                ],
+                "resolvers": [
+                  "private"
+                ]
+              },
+              "result": {
+                "status": "finished",
+                "rawOutput": "Host                                                                          Loss% Drop Rcv  Avg  StDev  Javg\n 1. AS???   _gateway (172.31.1.1)                                              0.0%    0   3  1.7    0.3   1.1\n 2. AS24940 static.202.180.243.136.clients.your-server.de (136.243.180.202)    0.0%    0   3  0.3    0.1   0.3\n 3. AS???   (waiting for reply)\n 4. AS???   (waiting for reply)\n 5. AS24940 core-spine-rdev2.cloud2.fsn1.hetzner.com (213.239.227.209)         0.0%    0   3  0.6    0.4   0.6\n 6. AS24940 core24.fsn1.hetzner.com (213.239.227.222)                          0.0%    0   3  0.5    0.1   0.4\n 7. AS24940 core0.fra.hetzner.com (213.239.224.82)                             0.0%    0   3  6.0    1.2   3.7\n 8. AS24940 core8.fra.hetzner.com (213.239.252.9)                              0.0%    0   3  5.5    0.1   2.8\n 9. AS24940 static.213-133-112-34.clients.your-server.de (213.133.112.34)      0.0%    0   3 12.2    8.2  12.0\n10. AS13335 162.158.84.79 (162.158.84.79)                                      0.0%    0   3  5.5    0.1   2.8\n11. AS13335 162.158.84.35 (162.158.84.35)                                      0.0%    0   3  6.5    0.7   3.8\n12. AS13335 one.one.one.one (1.1.1.1)                                          0.0%    0   3  5.8    0.1   2.9",
+                "resolvedAddress": "1.1.1.1",
+                "resolvedHostname": "one.one.one.one",
+                "hops": [
+                  {
+                    "asn": [],
+                    "resolvedAddress": "172.31.1.1",
+                    "resolvedHostname": "_gateway",
+                    "stats": {
+                      "min": 1.461,
+                      "max": 2.229,
+                      "avg": 1.7,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0.3,
+                      "jMin": 0.7,
+                      "jMax": 1.5,
+                      "jAvg": 1.1
+                    },
+                    "timings": [
+                      {
+                        "rtt": 2.229
+                      },
+                      {
+                        "rtt": 1.534
+                      },
+                      {
+                        "rtt": 1.461
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      24940
+                    ],
+                    "resolvedAddress": "136.243.180.202",
+                    "resolvedHostname": "static.202.180.243.136.clients.your-server.de",
+                    "stats": {
+                      "min": 0.185,
+                      "max": 0.497,
+                      "avg": 0.3,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0.1,
+                      "jMin": 0.3,
+                      "jMax": 0.3,
+                      "jAvg": 0.3
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.497
+                      },
+                      {
+                        "rtt": 0.185
+                      },
+                      {
+                        "rtt": 0.25
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [],
+                    "resolvedAddress": null,
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": null,
+                      "max": null,
+                      "avg": null,
+                      "total": 3,
+                      "loss": 100,
+                      "rcv": 0,
+                      "drop": 3,
+                      "stDev": null,
+                      "jMin": null,
+                      "jMax": null,
+                      "jAvg": null
+                    },
+                    "timings": []
+                  },
+                  {
+                    "asn": [],
+                    "resolvedAddress": null,
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": null,
+                      "max": null,
+                      "avg": null,
+                      "total": 3,
+                      "loss": 100,
+                      "rcv": 0,
+                      "drop": 3,
+                      "stDev": null,
+                      "jMin": null,
+                      "jMax": null,
+                      "jAvg": null
+                    },
+                    "timings": []
+                  },
+                  {
+                    "asn": [
+                      24940
+                    ],
+                    "resolvedAddress": "213.239.227.209",
+                    "resolvedHostname": "core-spine-rdev2.cloud2.fsn1.hetzner.com",
+                    "stats": {
+                      "min": 0.381,
+                      "max": 1.162,
+                      "avg": 0.6,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0.4,
+                      "jMin": 0.4,
+                      "jMax": 0.8,
+                      "jAvg": 0.6
+                    },
+                    "timings": [
+                      {
+                        "rtt": 1.162
+                      },
+                      {
+                        "rtt": 0.405
+                      },
+                      {
+                        "rtt": 0.381
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      24940
+                    ],
+                    "resolvedAddress": "213.239.227.222",
+                    "resolvedHostname": "core24.fsn1.hetzner.com",
+                    "stats": {
+                      "min": 0.405,
+                      "max": 0.723,
+                      "avg": 0.5,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0.1,
+                      "jMin": 0.3,
+                      "jMax": 0.4,
+                      "jAvg": 0.4
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.723
+                      },
+                      {
+                        "rtt": 0.41
+                      },
+                      {
+                        "rtt": 0.405
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      24940
+                    ],
+                    "resolvedAddress": "213.239.224.82",
+                    "resolvedHostname": "core0.fra.hetzner.com",
+                    "stats": {
+                      "min": 5.067,
+                      "max": 7.626,
+                      "avg": 6,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 1.2,
+                      "jMin": 2.4,
+                      "jMax": 5.1,
+                      "jAvg": 3.7
+                    },
+                    "timings": [
+                      {
+                        "rtt": 7.626
+                      },
+                      {
+                        "rtt": 5.208
+                      },
+                      {
+                        "rtt": 5.067
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      24940
+                    ],
+                    "resolvedAddress": "213.239.252.9",
+                    "resolvedHostname": "core8.fra.hetzner.com",
+                    "stats": {
+                      "min": 5.38,
+                      "max": 5.638,
+                      "avg": 5.5,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0.1,
+                      "jMin": 0.3,
+                      "jMax": 5.4,
+                      "jAvg": 2.8
+                    },
+                    "timings": [
+                      {
+                        "rtt": 5.638
+                      },
+                      {
+                        "rtt": 5.38
+                      },
+                      {
+                        "rtt": 5.414
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      24940
+                    ],
+                    "resolvedAddress": "213.133.112.34",
+                    "resolvedHostname": "static.213-133-112-34.clients.your-server.de",
+                    "stats": {
+                      "min": 6.328,
+                      "max": 23.822,
+                      "avg": 12.2,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 8.2,
+                      "jMin": 0.1,
+                      "jMax": 23.8,
+                      "jAvg": 12
+                    },
+                    "timings": [
+                      {
+                        "rtt": 6.328
+                      },
+                      {
+                        "rtt": 6.424
+                      },
+                      {
+                        "rtt": 23.822
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      13335
+                    ],
+                    "resolvedAddress": "162.158.84.79",
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": 5.404,
+                      "max": 5.665,
+                      "avg": 5.5,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0.1,
+                      "jMin": 0.2,
+                      "jMax": 5.4,
+                      "jAvg": 2.8
+                    },
+                    "timings": [
+                      {
+                        "rtt": 5.665
+                      },
+                      {
+                        "rtt": 5.49
+                      },
+                      {
+                        "rtt": 5.404
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      13335
+                    ],
+                    "resolvedAddress": "162.158.84.35",
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": 6.012,
+                      "max": 7.536,
+                      "avg": 6.5,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0.7,
+                      "jMin": 0.1,
+                      "jMax": 7.5,
+                      "jAvg": 3.8
+                    },
+                    "timings": [
+                      {
+                        "rtt": 6.099
+                      },
+                      {
+                        "rtt": 6.012
+                      },
+                      {
+                        "rtt": 7.536
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      13335
+                    ],
+                    "resolvedAddress": "1.1.1.1",
+                    "resolvedHostname": "one.one.one.one",
+                    "stats": {
+                      "min": 5.683,
+                      "max": 5.982,
+                      "avg": 5.8,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0.1,
+                      "jMin": 0.2,
+                      "jMax": 5.7,
+                      "jAvg": 2.9
+                    },
+                    "timings": [
+                      {
+                        "rtt": 5.982
+                      },
+                      {
+                        "rtt": 5.79
+                      },
+                      {
+                        "rtt": 5.683
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

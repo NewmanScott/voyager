@@ -17,6 +17,7 @@ const config: Config = {
   traceTtlMs: 600_000,
   apiHostname: 'voyager-api.example.net',
   traceSource: 'fake',
+  globalping: { apiUrl: 'https://globalping.test/v1', token: null, defaultProbeLocation: 'Virginia+US' },
 };
 
 let app: FastifyInstance | undefined;

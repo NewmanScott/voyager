@@ -31,6 +31,12 @@ services:
       # The only Trace Source allowed in production (ADR-0002); the API refuses `fake` there.
       - key: TRACE_SOURCE
         value: globalping
+      # Globalping `magic` location when the Viewer's country is unknown or has no Probe (spike 0001).
+      - key: DEFAULT_PROBE_LOCATION
+        value: Virginia+US
+      # Optional secret from the Globalping dashboard: without it, lower unauthenticated limits.
+      - key: GLOBALPING_TOKEN
+        sync: false
       # Render's sidecar, Render internal, Cloudflare edge (docs/spikes/0001).
       - key: TRUST_PROXY_HOPS
         value: "3"

@@ -1,0 +1,401 @@
+{
+  "description": "1.1.1.1 from the default location (the Viewer's country is unknown): the Destination answers.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/measurements",
+        "body": {
+          "type": "mtr",
+          "target": "1.1.1.1",
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "limit": 1
+        }
+      },
+      "response": {
+        "status": 202,
+        "etag": "W/\"3b-2168eba10901bcc8\"",
+        "body": {
+          "id": "2SE0jJfrYoKC2wqck00021gIi",
+          "probesCount": 1
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2SE0jJfrYoKC2wqck00021gIi",
+        "ifNoneMatch": null
+      },
+      "response": {
+        "status": 200,
+        "etag": "W/\"153-ca09d56ac44a2224\"",
+        "body": {
+          "id": "2SE0jJfrYoKC2wqck00021gIi",
+          "type": "mtr",
+          "status": "in-progress",
+          "createdAt": "2026-12-14T02:48:21.390Z",
+          "updatedAt": "2026-12-14T02:48:21.390Z",
+          "target": "1.1.1.1",
+          "probesCount": 1,
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "results": [
+            {
+              "probe": {
+                "continent": "NA",
+                "region": "Northern America",
+                "country": "US",
+                "state": "VA",
+                "city": "Ashburn",
+                "asn": 31898,
+                "longitude": -77.49,
+                "latitude": 39.04,
+                "network": "Oracle",
+                "tags": [
+                  "oci-us-ashburn-1",
+                  "oci",
+                  "datacenter-network",
+                  "u-nanonic"
+                ],
+                "resolvers": [
+                  "private"
+                ]
+              },
+              "result": {
+                "status": "in-progress",
+                "rawOutput": ""
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2SE0jJfrYoKC2wqck00021gIi",
+        "ifNoneMatch": "W/\"153-ca09d56ac44a2224\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-ca09d56ac44a2224\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2SE0jJfrYoKC2wqck00021gIi",
+        "ifNoneMatch": "W/\"153-ca09d56ac44a2224\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-ca09d56ac44a2224\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2SE0jJfrYoKC2wqck00021gIi",
+        "ifNoneMatch": "W/\"153-ca09d56ac44a2224\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-ca09d56ac44a2224\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2SE0jJfrYoKC2wqck00021gIi",
+        "ifNoneMatch": "W/\"153-ca09d56ac44a2224\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-ca09d56ac44a2224\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2SE0jJfrYoKC2wqck00021gIi",
+        "ifNoneMatch": "W/\"153-ca09d56ac44a2224\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-ca09d56ac44a2224\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2SE0jJfrYoKC2wqck00021gIi",
+        "ifNoneMatch": "W/\"153-ca09d56ac44a2224\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-ca09d56ac44a2224\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2SE0jJfrYoKC2wqck00021gIi",
+        "ifNoneMatch": "W/\"153-ca09d56ac44a2224\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-ca09d56ac44a2224\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2SE0jJfrYoKC2wqck00021gIi",
+        "ifNoneMatch": "W/\"153-ca09d56ac44a2224\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"153-ca09d56ac44a2224\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2SE0jJfrYoKC2wqck00021gIi",
+        "ifNoneMatch": "W/\"153-ca09d56ac44a2224\""
+      },
+      "response": {
+        "status": 200,
+        "etag": "W/\"370-5eade1daf30f9835\"",
+        "body": {
+          "id": "2SE0jJfrYoKC2wqck00021gIi",
+          "type": "mtr",
+          "status": "finished",
+          "createdAt": "2026-12-14T02:48:21.390Z",
+          "updatedAt": "2026-12-14T02:48:27.544Z",
+          "target": "1.1.1.1",
+          "probesCount": 1,
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "results": [
+            {
+              "probe": {
+                "continent": "NA",
+                "region": "Northern America",
+                "country": "US",
+                "state": "VA",
+                "city": "Ashburn",
+                "asn": 31898,
+                "longitude": -77.49,
+                "latitude": 39.04,
+                "network": "Oracle",
+                "tags": [
+                  "oci-us-ashburn-1",
+                  "oci",
+                  "datacenter-network",
+                  "u-nanonic"
+                ],
+                "resolvers": [
+                  "private"
+                ]
+              },
+              "result": {
+                "status": "finished",
+                "rawOutput": "Host                                         Loss% Drop Rcv Avg  StDev  Javg\n1. AS31898 _gateway (140.91.196.150)          0.0%    0   3 0.4    0.0   0.2\n2. AS31898 129.213.6.72 (129.213.6.72)        0.0%    0   3 0.7    0.0   0.3\n3. AS???   (waiting for reply)\n4. AS13335 173.245.63.145 (173.245.63.145)    0.0%    0   3 0.6    0.0   0.3\n5. AS13335 173.245.63.217 (173.245.63.217)    0.0%    0   3 1.5    0.2   1.1\n6. AS13335 one.one.one.one (1.1.1.1)          0.0%    0   3 0.8    0.0   0.4",
+                "resolvedAddress": "1.1.1.1",
+                "resolvedHostname": "one.one.one.one",
+                "hops": [
+                  {
+                    "asn": [
+                      31898
+                    ],
+                    "resolvedAddress": "140.91.196.150",
+                    "resolvedHostname": "_gateway",
+                    "stats": {
+                      "min": 0.354,
+                      "max": 0.376,
+                      "avg": 0.4,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0,
+                      "jMin": 0,
+                      "jMax": 0.4,
+                      "jAvg": 0.2
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.37
+                      },
+                      {
+                        "rtt": 0.376
+                      },
+                      {
+                        "rtt": 0.354
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      31898
+                    ],
+                    "resolvedAddress": "129.213.6.72",
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": 0.636,
+                      "max": 0.679,
+                      "avg": 0.7,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0,
+                      "jMin": 0,
+                      "jMax": 0.6,
+                      "jAvg": 0.3
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.636
+                      },
+                      {
+                        "rtt": 0.679
+                      },
+                      {
+                        "rtt": 0.646
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [],
+                    "resolvedAddress": null,
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": null,
+                      "max": null,
+                      "avg": null,
+                      "total": 3,
+                      "loss": 100,
+                      "rcv": 0,
+                      "drop": 3,
+                      "stDev": null,
+                      "jMin": null,
+                      "jMax": null,
+                      "jAvg": null
+                    },
+                    "timings": []
+                  },
+                  {
+                    "asn": [
+                      13335
+                    ],
+                    "resolvedAddress": "173.245.63.145",
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": 0.587,
+                      "max": 0.647,
+                      "avg": 0.6,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0,
+                      "jMin": 0.1,
+                      "jMax": 0.6,
+                      "jAvg": 0.3
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.647
+                      },
+                      {
+                        "rtt": 0.587
+                      },
+                      {
+                        "rtt": 0.602
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      13335
+                    ],
+                    "resolvedAddress": "173.245.63.217",
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": 1.138,
+                      "max": 1.694,
+                      "avg": 1.5,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0.2,
+                      "jMin": 0.4,
+                      "jMax": 1.7,
+                      "jAvg": 1.1
+                    },
+                    "timings": [
+                      {
+                        "rtt": 1.551
+                      },
+                      {
+                        "rtt": 1.138
+                      },
+                      {
+                        "rtt": 1.694
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      13335
+                    ],
+                    "resolvedAddress": "1.1.1.1",
+                    "resolvedHostname": "one.one.one.one",
+                    "stats": {
+                      "min": 0.788,
+                      "max": 0.814,
+                      "avg": 0.8,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0,
+                      "jMin": 0,
+                      "jMax": 0.8,
+                      "jAvg": 0.4
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.809
+                      },
+                      {
+                        "rtt": 0.788
+                      },
+                      {
+                        "rtt": 0.814
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

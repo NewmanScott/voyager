@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { TraceRecording, type RawHop } from '@voyager/contracts';
 import { RECORDINGS_DIR } from '@voyager/contracts/recordings';
-import type { TraceRun, TraceSource, TraceSourceRequest } from './trace-source.js';
+import { TraceSourceUnavailable, type TraceRun, type TraceSource, type TraceSourceRequest } from './trace-source.js';
 
 /** The longest a timer may wait (2^31 − 1 ms): a stall lasts until the Trace is aborted. */
 const FOREVER_MS = 2 ** 31 - 1;
@@ -19,6 +19,8 @@ export interface FakeTraceSourceOptions {
   hopDelayMs: number;
   /** Tests: after this many Hops, wait until the Trace is aborted. */
   stallAfterHops?: number;
+  /** Tests: after this many Hops, the run becomes unavailable, as a Globalping failure would. */
+  failAfterHops?: number;
 }
 
 /**
@@ -37,7 +39,7 @@ export class FakeTraceSource implements TraceSource {
       hop.kind === 'responding' && hop.ip === recording.destinationIp ? { ...hop, ip: request.destinationIp } : hop,
     );
     return {
-      origin: Promise.resolve(recording.origin),
+      origin: Promise.resolve({ origin: recording.origin, warnings: [] }),
       hops: this.play(hops, request.signal),
       httpCheck: Promise.resolve(recording.httpCheck),
     };
@@ -46,6 +48,7 @@ export class FakeTraceSource implements TraceSource {
   private async *play(hops: RawHop[], signal: AbortSignal): AsyncGenerator<RawHop> {
     for (const [played, hop] of hops.entries()) {
       if (played === this.options.stallAfterHops) await delay(FOREVER_MS, undefined, { signal });
+      if (played === this.options.failAfterHops) throw new TraceSourceUnavailable('The recording was told to fail here.');
       await delay(this.options.hopDelayMs, undefined, { signal });
       yield hop;
     }

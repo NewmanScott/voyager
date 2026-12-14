@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
 import type {
+  CountryCode,
   Destination,
   DnsResult,
   FailureCode,
-  HttpCheck,
   Phase,
   Target,
   TargetProblemCode,
@@ -36,6 +36,12 @@ export interface TracesOptions {
   log: FastifyBaseLogger;
   /** The API's own public hostname, refused as a Target (security.md §3.7). `null` if unknown. */
   apiHostname: string | null;
+}
+
+/** What is known about the Viewer who asked for a Trace. */
+export interface ViewerContext {
+  /** From the Viewer's IP: where the Probe should be. `null` when unknown. */
+  country: CountryCode | null;
 }
 
 /** A started Trace, or why the submitted URL was refused before any Trace started. */
@@ -142,14 +148,14 @@ export class Traces {
    * Parses the URL a Viewer submitted and, if every URL rule and the IP policy allow it, starts a
    * Trace of it. Returns the first snapshot (`resolving`), or the code it was refused with.
    */
-  create(url: string): CreateOutcome {
+  create(url: string, viewer: ViewerContext): CreateOutcome {
     const parsed = parseTarget(url, { apiHostname: this.options.apiHostname });
     if (!parsed.ok) return parsed;
-    return { ok: true, trace: this.start(parsed.target, parsed.lookup) };
+    return { ok: true, trace: this.start(parsed.target, parsed.lookup, viewer) };
   }
 
   /** Starts a Trace of `target`, whose Destination is found as `lookup` says. */
-  private start(target: Target, lookup: DestinationLookup): Trace {
+  private start(target: Target, lookup: DestinationLookup, viewer: ViewerContext): Trace {
     const { store, now, traceTimeoutMs } = this.options;
     const at = now().toISOString();
     const trace = newTrace(randomUUID(), target, at);
@@ -160,7 +166,7 @@ export class Traces {
     const timer = setTimeout(() => {
       controller.abort(new TraceTimeout());
     }, traceTimeoutMs);
-    const done = this.run(trace, lookup, controller.signal)
+    const done = this.run(trace, lookup, viewer, controller.signal)
       .catch((error: unknown) => {
         // Handled here, at creation, so a crash never becomes an unhandled rejection.
         this.options.log.error({ err: error, traceId: trace.id }, 'Trace run crashed');
@@ -190,7 +196,7 @@ export class Traces {
     await Promise.all(running.map(({ done }) => done));
   }
 
-  private async run(initial: Trace, lookup: DestinationLookup, signal: AbortSignal): Promise<void> {
+  private async run(initial: Trace, lookup: DestinationLookup, viewer: ViewerContext, signal: AbortSignal): Promise<void> {
     const log = this.options.log.child({ traceId: initial.id, hostname: initial.target.hostname });
     let trace = initial;
     const record: RecordEvent = (next, event) => {
@@ -222,7 +228,7 @@ export class Traces {
         };
         record({ ...trace, warnings: [...trace.warnings, warning] }, { event: 'warning', data: warning });
       }
-      const summary = await this.traceRoute(() => trace, destinationIp, signal, record, log);
+      const summary = await this.traceRoute(() => trace, destinationIp, viewer, signal, record, log);
       const { finished, at } = this.finish({ ...trace, summary }, 'ready');
       record(finished, { event: 'phase', data: { phase: 'ready', at } });
       record(finished, { event: 'completed', data: finished });
@@ -257,6 +263,7 @@ export class Traces {
   private async traceRoute(
     current: () => Trace,
     destinationIp: AllowedIp,
+    viewer: ViewerContext,
     signal: AbortSignal,
     record: RecordEvent,
     log: FastifyBaseLogger,
@@ -273,45 +280,48 @@ export class Traces {
       hostname: target.hostname,
       scheme: target.scheme,
       path: `${url.pathname}${url.search}`,
-      viewerCountry: null,
+      viewerCountry: viewer.country,
       signal,
     });
     // Settles on its own, alongside the Route; awaited during `enriching`.
-    const httpCheck = run.httpCheck.then(
-      (check): HttpCheck | null => check,
-      (error: unknown) => {
+    const httpCheck = run.httpCheck.catch(
+      (error: unknown): null => {
         // #20 turns this into HTTP_CHECK_FAILED; until then the Trace goes on without one.
         log.warn({ err: error }, 'HTTP Check failed');
         return null;
       },
     );
 
-    let truncated = false;
+    /** Why the Route stopped early, if it did: kept, not failed, once a Hop has arrived (PRD principle 4). */
+    let truncatedBecause: string | null = null;
     try {
-      const origin = await run.origin;
+      const { origin, warnings } = await run.origin;
       record({ ...current(), origin }, { event: 'origin', data: origin });
+      log.info({ phase: 'tracing', source: traceSource.kind, origin: origin.label }, 'Origin chosen');
+      for (const { code, message } of warnings) this.warn(current, code, message, record);
       for await (const raw of run.hops) {
         const hop = toHop(raw);
         record({ ...current(), hops: [...current().hops, hop] }, { event: 'hop', data: hop });
       }
     } catch (error) {
-      if (!(signal.reason instanceof TraceTimeout) || current().hops.length === 0) throw error;
-      truncated = true;
+      if (current().hops.length === 0) throw error;
+      if (signal.reason instanceof TraceTimeout) {
+        truncatedBecause = `The Trace stopped after ${this.options.traceTimeoutMs / 1000} s, before the Route was complete.`;
+      } else if (error instanceof TraceSourceUnavailable && !signal.aborted) {
+        log.warn({ err: error, source: traceSource.kind }, 'Trace Source stopped after the first Hop');
+        truncatedBecause = 'The Trace Source stopped before the Route was complete.';
+      } else {
+        throw error;
+      }
     }
 
     const summary = summarise(current().hops, destinationIp);
     const durationMs = this.options.now().getTime() - tracingStarted.getTime();
+    const truncated = truncatedBecause !== null;
     log.info({ phase: 'tracing', durationMs, source: traceSource.kind, hops: summary.hopCount.total, truncated }, 'Route traced');
-    const warnings: [WarningCode, string][] = [];
-    if (truncated) {
-      warnings.push(['TRACE_TRUNCATED', `The Trace stopped after ${this.options.traceTimeoutMs / 1000} s, before the Route was complete.`]);
-    }
+    if (truncatedBecause !== null) this.warn(current, 'TRACE_TRUNCATED', truncatedBecause, record);
     if (!summary.destinationReached) {
-      warnings.push(['DESTINATION_NOT_REACHED', `The Route ended before ${destinationIp} answered. Many hosts filter traceroute.`]);
-    }
-    for (const [code, message] of warnings) {
-      const warning: Warning = { code, message, at: this.options.now().toISOString() };
-      record({ ...current(), warnings: [...current().warnings, warning] }, { event: 'warning', data: warning });
+      this.warn(current, 'DESTINATION_NOT_REACHED', `The Route ended before ${destinationIp} answered. Many hosts filter traceroute.`, record);
     }
 
     const enrichingAt = this.options.now().toISOString();
@@ -321,6 +331,12 @@ export class Traces {
     if (check !== null) record({ ...current(), httpCheck: check }, { event: 'httpCheck', data: check });
     if (signal.reason instanceof Shutdown) throw signal.reason;
     return summary;
+  }
+
+  /** Adds a Warning to the Trace and emits it. */
+  private warn(current: () => Trace, code: WarningCode, message: string, record: RecordEvent): void {
+    const warning: Warning = { code, message, at: this.options.now().toISOString() };
+    record({ ...current(), warnings: [...current().warnings, warning] }, { event: 'warning', data: warning });
   }
 
   /** The Destination of an IP-literal Target as it is, or of any other Target from DNS. */

@@ -1,0 +1,358 @@
+{
+  "description": "146.75.29.57 (www.fastly.com, on the Fastly CDN) from the default location (the Viewer's country is unknown).",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/measurements",
+        "body": {
+          "type": "mtr",
+          "target": "146.75.29.57",
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "limit": 1
+        }
+      },
+      "response": {
+        "status": 202,
+        "etag": "W/\"3b-bb790d074b28af41\"",
+        "body": {
+          "id": "2gpMkNIkVyYgcKkeQ00021gIu",
+          "probesCount": 1
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2gpMkNIkVyYgcKkeQ00021gIu",
+        "ifNoneMatch": null
+      },
+      "response": {
+        "status": 200,
+        "etag": "W/\"15a-6252bc8e04069b8c\"",
+        "body": {
+          "id": "2gpMkNIkVyYgcKkeQ00021gIu",
+          "type": "mtr",
+          "status": "in-progress",
+          "createdAt": "2026-12-14T03:00:14.121Z",
+          "updatedAt": "2026-12-14T03:00:14.121Z",
+          "target": "146.75.29.57",
+          "probesCount": 1,
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "results": [
+            {
+              "probe": {
+                "continent": "NA",
+                "region": "Northern America",
+                "country": "US",
+                "state": "VA",
+                "city": "Ashburn",
+                "asn": 31898,
+                "longitude": -77.49,
+                "latitude": 39.04,
+                "network": "Oracle",
+                "tags": [
+                  "oci-us-ashburn-1",
+                  "oci",
+                  "datacenter-network",
+                  "u-LindenCX"
+                ],
+                "resolvers": [
+                  "private"
+                ]
+              },
+              "result": {
+                "status": "in-progress",
+                "rawOutput": ""
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2gpMkNIkVyYgcKkeQ00021gIu",
+        "ifNoneMatch": "W/\"15a-6252bc8e04069b8c\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"15a-6252bc8e04069b8c\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2gpMkNIkVyYgcKkeQ00021gIu",
+        "ifNoneMatch": "W/\"15a-6252bc8e04069b8c\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"15a-6252bc8e04069b8c\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2gpMkNIkVyYgcKkeQ00021gIu",
+        "ifNoneMatch": "W/\"15a-6252bc8e04069b8c\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"15a-6252bc8e04069b8c\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2gpMkNIkVyYgcKkeQ00021gIu",
+        "ifNoneMatch": "W/\"15a-6252bc8e04069b8c\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"15a-6252bc8e04069b8c\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2gpMkNIkVyYgcKkeQ00021gIu",
+        "ifNoneMatch": "W/\"15a-6252bc8e04069b8c\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"15a-6252bc8e04069b8c\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2gpMkNIkVyYgcKkeQ00021gIu",
+        "ifNoneMatch": "W/\"15a-6252bc8e04069b8c\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"15a-6252bc8e04069b8c\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2gpMkNIkVyYgcKkeQ00021gIu",
+        "ifNoneMatch": "W/\"15a-6252bc8e04069b8c\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"15a-6252bc8e04069b8c\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2gpMkNIkVyYgcKkeQ00021gIu",
+        "ifNoneMatch": "W/\"15a-6252bc8e04069b8c\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"15a-6252bc8e04069b8c\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2gpMkNIkVyYgcKkeQ00021gIu",
+        "ifNoneMatch": "W/\"15a-6252bc8e04069b8c\""
+      },
+      "response": {
+        "status": 304,
+        "etag": "W/\"15a-6252bc8e04069b8c\""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2gpMkNIkVyYgcKkeQ00021gIu",
+        "ifNoneMatch": "W/\"15a-6252bc8e04069b8c\""
+      },
+      "response": {
+        "status": 200,
+        "etag": "W/\"2f3-9b2cd89b442eaa08\"",
+        "body": {
+          "id": "2gpMkNIkVyYgcKkeQ00021gIu",
+          "type": "mtr",
+          "status": "finished",
+          "createdAt": "2026-12-14T03:00:14.121Z",
+          "updatedAt": "2026-12-14T03:00:20.326Z",
+          "target": "146.75.29.57",
+          "probesCount": 1,
+          "locations": [
+            {
+              "magic": "Virginia+US"
+            }
+          ],
+          "results": [
+            {
+              "probe": {
+                "continent": "NA",
+                "region": "Northern America",
+                "country": "US",
+                "state": "VA",
+                "city": "Ashburn",
+                "asn": 31898,
+                "longitude": -77.49,
+                "latitude": 39.04,
+                "network": "Oracle",
+                "tags": [
+                  "oci-us-ashburn-1",
+                  "oci",
+                  "datacenter-network",
+                  "u-LindenCX"
+                ],
+                "resolvers": [
+                  "private"
+                ]
+              },
+              "result": {
+                "status": "finished",
+                "rawOutput": "Host                                         Loss% Drop Rcv Avg  StDev  Javg\n1. AS31898 _gateway (140.91.196.154)          0.0%    0   3 0.2    0.0   0.1\n2. AS???   103.244.50.203 (103.244.50.203)    0.0%    0   3 1.0    0.6   1.0\n3. AS???   103.244.50.202 (103.244.50.202)    0.0%    0   3 0.6    0.0   0.3\n4. AS54113 146.75.29.57 (146.75.29.57)        0.0%    0   3 0.5    0.0   0.3",
+                "resolvedAddress": "146.75.29.57",
+                "resolvedHostname": "146.75.29.57",
+                "hops": [
+                  {
+                    "asn": [
+                      31898
+                    ],
+                    "resolvedAddress": "140.91.196.154",
+                    "resolvedHostname": "_gateway",
+                    "stats": {
+                      "min": 0.187,
+                      "max": 0.271,
+                      "avg": 0.2,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0,
+                      "jMin": 0.1,
+                      "jMax": 0.2,
+                      "jAvg": 0.1
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.271
+                      },
+                      {
+                        "rtt": 0.187
+                      },
+                      {
+                        "rtt": 0.201
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [],
+                    "resolvedAddress": "103.244.50.203",
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": 0.564,
+                      "max": 1.849,
+                      "avg": 1,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0.6,
+                      "jMin": 0.7,
+                      "jMax": 1.3,
+                      "jAvg": 1
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.564
+                      },
+                      {
+                        "rtt": 1.849
+                      },
+                      {
+                        "rtt": 0.686
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [],
+                    "resolvedAddress": "103.244.50.202",
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": 0.553,
+                      "max": 0.596,
+                      "avg": 0.6,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0,
+                      "jMin": 0,
+                      "jMax": 0.6,
+                      "jAvg": 0.3
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.553
+                      },
+                      {
+                        "rtt": 0.596
+                      },
+                      {
+                        "rtt": 0.555
+                      }
+                    ]
+                  },
+                  {
+                    "asn": [
+                      54113
+                    ],
+                    "resolvedAddress": "146.75.29.57",
+                    "resolvedHostname": null,
+                    "stats": {
+                      "min": 0.436,
+                      "max": 0.475,
+                      "avg": 0.5,
+                      "total": 3,
+                      "loss": 0,
+                      "rcv": 3,
+                      "drop": 0,
+                      "stDev": 0,
+                      "jMin": 0,
+                      "jMax": 0.5,
+                      "jAvg": 0.3
+                    },
+                    "timings": [
+                      {
+                        "rtt": 0.436
+                      },
+                      {
+                        "rtt": 0.465
+                      },
+                      {
+                        "rtt": 0.475
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

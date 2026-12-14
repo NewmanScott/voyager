@@ -1,4 +1,4 @@
-import type { FailureCode, Hop, HttpCheck, Origin, RawHop, TraceSourceKind } from '@voyager/contracts';
+import type { CountryCode, FailureCode, Hop, HttpCheck, Origin, RawHop, TraceSourceKind, WarningCode } from '@voyager/contracts';
 import { classify, type AllowedIp } from '../ip-policy/ip-policy.js';
 
 /** What a Trace Source needs to measure one Trace (architecture.md §3.2). */
@@ -10,16 +10,30 @@ export interface TraceSourceRequest {
   scheme: 'http' | 'https';
   /** The Target's path and query. */
   path: string;
-  viewerCountry: string | null;
+  /** Where the Probe should be. `null` when unknown. */
+  viewerCountry: CountryCode | null;
   signal: AbortSignal;
+}
+
+/** A Warning a Trace Source raises about its own run, such as `PROBE_LOCATION_FALLBACK`. */
+export interface SourceWarning {
+  code: WarningCode;
+  message: string;
+}
+
+/** The Origin a Trace Source measures from, and any Warning about how it was chosen. */
+export interface OriginChoice {
+  origin: Origin;
+  warnings: SourceWarning[];
 }
 
 /** One measurement in progress. Each part settles on its own; all stop when the signal aborts. */
 export interface TraceRun {
-  origin: Promise<Origin>;
+  origin: Promise<OriginChoice>;
   /** In TTL order. May arrive all at once. */
   hops: AsyncIterable<RawHop>;
-  httpCheck: Promise<HttpCheck>;
+  /** `null` when this source runs no HTTP Check (Globalping until #20). */
+  httpCheck: Promise<HttpCheck | null>;
 }
 
 /** Discovers the Hops of a Trace. One is chosen by configuration; there is never a fallback (ADR-0002). */
