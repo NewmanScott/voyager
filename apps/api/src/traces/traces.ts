@@ -366,7 +366,7 @@ export class Traces {
         destination === null ? null : enrichDestination(destination, this.options.geo, ipmapAnswer(ipmap, destination.ip));
       record({ ...current(), phase: 'enriching', destination: enrichedDestination }, { event: 'phase', data: { phase: 'enriching', at: enrichingAt } });
       if (!ipmap.ok && !signal.aborted) {
-        this.warn(current, 'IPMAP_UNAVAILABLE', 'RIPE IPmap could not be reached, so Hops were placed with GeoLite2 alone.', record);
+        this.warn(current, 'IPMAP_UNAVAILABLE', 'RIPE IPmap could not be reached, so Hops were placed from their hostnames and GeoLite2 alone.', record);
       }
       this.enrich(current, ipmap, record, log);
       const settled = await httpCheck;

@@ -70,6 +70,23 @@ describe('enrichHop', () => {
     });
   });
 
+  it("places a Hop at the city its hostname names when IPmap has no answer, keeping GeoLite2's network (#44)", () => {
+    const hop = { ...respondingHop('89.160.20.128', 14), hostname: 'ams-b1-link.ip.twelve99.net' };
+    expect(enrichHop(hop, geo, NO_IPMAP, LONDON)).toMatchObject({
+      network: { asn: 29518, organisation: 'Bredband2 AB' },
+      location: { city: 'Amsterdam', country: 'NL', point: { lat: 52.31, lng: 4.76 }, accuracyRadiusKm: 50 },
+      placement: { placed: true, source: 'hostname' },
+    });
+  });
+
+  it('falls through to GeoLite2 when the city its hostname names is too far for its RTT', () => {
+    const hop = { ...respondingHop('89.160.20.128', 14), hostname: 'lax-b6-link.ip.twelve99.net' };
+    expect(enrichHop(hop, geo, NO_IPMAP, LONDON)).toMatchObject({
+      location: { city: 'Linköping' },
+      placement: { placed: true, source: 'geolite2' },
+    });
+  });
+
   it('does not place an anycast Hop', () => {
     expect(enrichHop(respondingHop('89.160.20.128', 14), geo, { kind: 'anycast' }, LONDON).placement).toEqual({
       placed: false,

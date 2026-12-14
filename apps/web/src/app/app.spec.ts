@@ -90,12 +90,13 @@ describe('App warm-up (FR-4)', () => {
 });
 
 describe('Credits (#41)', () => {
-  it('credits RIPE IPmap and GeoLite2 for the locations of Hops', async () => {
+  it('credits RIPE IPmap, OurAirports and GeoLite2 for the locations of Hops', async () => {
     await renderApp();
 
     const credits = screen.getByRole('contentinfo');
     expect(credits.textContent).toContain('RIPE IPmap');
     expect(credits.textContent).toContain('GeoLite2');
+    expect(credits.textContent).toContain('OurAirports');
     expect(screen.getByRole('link', { name: 'RIPE IPmap' }).getAttribute('href')).toBe('https://ipmap.ripe.net/');
   });
 });
