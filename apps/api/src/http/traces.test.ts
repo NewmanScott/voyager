@@ -491,8 +491,8 @@ describe('discovering the Route with the fake Trace Source', () => {
     const { body } = await postTrace(api, 'https://example.com/');
     const { messages } = await readEvents(api, body.links.events);
 
-    // Each Hop as it is discovered, then the three Responding Hops again, enriched (none placed:
-    // they are not in the GeoLite2 test databases, hence ENRICHMENT_PARTIAL).
+    // Each Hop as it is discovered, then the three Responding Hops again, enriched. Only Hop 5 is
+    // placed, by its hostname; the others are not in the GeoLite2 test databases (ENRICHMENT_PARTIAL).
     expect(messages.map((m) => m.event.event)).toEqual([
       'phase', 'dns', 'phase', 'origin', 'hop', 'hop', 'hop', 'hop', 'hop', 'hop',
       'phase', 'hop', 'hop', 'hop', 'warning', 'httpCheck', 'phase', 'completed',
@@ -509,7 +509,7 @@ describe('discovering the Route with the fake Trace Source', () => {
       kind: 'responding',
       enriched: false,
       ip: '206.126.236.37',
-      hostname: 'ae-12.edge1.iad.transit.example',
+      hostname: 'ae1.cr2-wdc12.ip4.gtt.net',
       rtt: { minMs: 2.9, avgMs: 3.4, maxMs: 4.2, samples: 3 },
       lossPercent: 0,
       network: { asn: null, organisation: null },
@@ -533,7 +533,7 @@ describe('discovering the Route with the fake Trace Source', () => {
       httpCheck: { outcome: 'ok', statusCode: 200 },
       warnings: [expect.objectContaining({ code: 'ENRICHMENT_PARTIAL' })],
       summary: {
-        hopCount: { total: 6, responding: 3, silent: 1, internal: 2, placed: 0 },
+        hopCount: { total: 6, responding: 3, silent: 1, internal: 2, placed: 1 },
         destinationReached: true,
         totalRttMs: 3.6,
       },
@@ -855,7 +855,7 @@ describe('an HTTP Check that fails (#20)', () => {
     expect(snapshot.hops).toHaveLength(6);
     expect(snapshot.httpCheck).toEqual({ outcome: 'failed', statusCode: null, redirectLocation: null, timings: NO_TIMINGS, protocol: null });
     expect(snapshot.warnings.map(({ code, message }) => ({ code, message }))).toEqual([
-      { code: 'ENRICHMENT_PARTIAL', message: '3 of 3 Responding Hops could not be placed on the globe: they have no credible city-level location.' },
+      { code: 'ENRICHMENT_PARTIAL', message: '2 of 3 Responding Hops could not be placed on the globe: they have no credible city-level location.' },
       { code: 'HTTP_CHECK_FAILED', message: 'The HTTP Check of example.com failed: no HTTP response came back.' },
     ]);
   });
@@ -884,7 +884,7 @@ describe('an HTTP Check that fails (#20)', () => {
     expect(snapshot.phase).toBe('ready');
     expect(snapshot.httpCheck).toEqual({ outcome: 'timeout', statusCode: null, redirectLocation: null, timings: NO_TIMINGS, protocol: null });
     expect(snapshot.warnings.map(({ code, message }) => ({ code, message }))).toEqual([
-      { code: 'ENRICHMENT_PARTIAL', message: '3 of 3 Responding Hops could not be placed on the globe: they have no credible city-level location.' },
+      { code: 'ENRICHMENT_PARTIAL', message: '2 of 3 Responding Hops could not be placed on the globe: they have no credible city-level location.' },
       { code: 'HTTP_CHECK_FAILED', message: 'The HTTP Check of example.com took longer than 0.03 s.' },
     ]);
     expect(spy.requests[0]?.httpCheckSignal.aborted).toBe(true);
@@ -1203,7 +1203,7 @@ describe('enriching the Route (#21)', () => {
       expect(snapshot.summary?.hopCount.placed).toBe(2);
       expect(snapshot.destination?.anycast).toBe(false);
       expect(snapshot.warnings.map((w) => [w.code, w.message])).toEqual([
-        ['IPMAP_UNAVAILABLE', 'RIPE IPmap could not be reached, so Hops were placed with GeoLite2 alone.'],
+        ['IPMAP_UNAVAILABLE', 'RIPE IPmap could not be reached, so Hops were placed from their hostnames and GeoLite2 alone.'],
         ['ENRICHMENT_PARTIAL', '3 of 5 Responding Hops could not be placed on the globe: they have no credible city-level location.'],
       ]);
     });
@@ -1244,7 +1244,7 @@ describe('without the GeoLite2 databases', () => {
     ).rejects.toThrow(/GeoLite2/);
   });
 
-  it('starts in development with one warning, and places no Hop: every one is no-location, with ENRICHMENT_PARTIAL', async () => {
+  it('starts in development with one warning, and places a Hop only by its hostname: the rest are no-location, with ENRICHMENT_PARTIAL', async () => {
     const entries: Record<string, unknown>[] = [];
     const logStream = { write: (line: string) => void entries.push(JSON.parse(line) as Record<string, unknown>) };
     const api = await start({ logStream }, { nodeEnv: 'development', logLevel: 'warn', geolite: missing });
@@ -1255,7 +1255,7 @@ describe('without the GeoLite2 databases', () => {
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     const responding = snapshot.hops.filter((hop) => hop.kind === 'responding');
     expect(responding.map((hop) => hop.placement)).toEqual([
-      { placed: false, reason: 'no-location' }, { placed: false, reason: 'no-location' }, { placed: false, reason: 'no-location' },
+      { placed: false, reason: 'no-location' }, { placed: true, source: 'hostname' }, { placed: false, reason: 'no-location' },
     ]);
     expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
   });

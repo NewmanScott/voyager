@@ -53,7 +53,7 @@ render.yaml            Render Blueprint for both services
 | `ip-policy/` | Classifies an IP as public or blocked (a pure function) | — |
 | `dns/` | Resolves A, AAAA and CNAME with TTLs, then picks the Destination | `ip-policy` |
 | `trace-sources/` | The `TraceSource` interface; `GlobalpingTraceSource` and `LocalTraceSource` | `ip-policy` (local) |
-| `enrichment/` | Locating IPs in RIPE IPmap and GeoLite2, the plausibility check, placement decisions | — |
+| `enrichment/` | Locating IPs in RIPE IPmap and GeoLite2, reading city codes in Hop hostnames, the plausibility check, placement decisions | — |
 | `store/` | In-memory Trace map with TTL expiry and a subscriber list per Trace | — |
 | `limits/` | Per-IP and app-wide rate limits and concurrency slots | — |
 | `viewer/` | The Viewer's country (for the Probe) and Viewer Location, from the request IP | `enrichment` |
@@ -117,7 +117,7 @@ POST /traces
                                          once the Route ends: emit warning* (TRACE_TRUNCATED,
                                          DESTINATION_NOT_REACHED), not only at ready (#18)
      enriching  await one RIPE IPmap request, then enrich the Destination and every Responding Hop
-                (IPmap, then GeoLite2 read locally, + plausibility); emit hop updates; ENRICHMENT_PARTIAL if any Responding Hop is Unplaced
+                (IPmap, then the hostname's city code, then GeoLite2 read locally, + plausibility); emit hop updates; ENRICHMENT_PARTIAL if any Responding Hop is Unplaced
                 await httpCheck (bounded by HTTP_CHECK_TIMEOUT_MS and the overall timeout);
                 emit its warnings, httpCheck, and HTTP_CHECK_FAILED if it failed or timed out
      ready      add the summary (destinationReached); emit completed
@@ -137,22 +137,33 @@ Enrichment tries more than one placement source for each Responding Hop, in orde
 
 1. **Anycast:** if RIPE IPmap's latency engine reports `anycast: true` for the IP, the Hop is `{ placed: false, reason: 'anycast' }`. No source places it.
 2. **RIPE IPmap:** used only when its answer has a `latency` contribution. Its accuracy radius is `latency.radius.maxDistanceMetres`. If it passes the check, the Hop is `{ placed: true, source: 'ipmap' }` and takes IPmap's city, country and point.
-3. **GeoLite2 City:** locate the IP (location point, accuracy radius, city, country). If it passes the check, the Hop is `{ placed: true, source: 'geolite2' }`.
-4. **Otherwise** the Hop keeps GeoLite2's location and is Unplaced with GeoLite2's reason. Country-only results give `reason: 'country-only'`, and so does a city with no point. No result gives `reason: 'no-location'`. A city-level point that fails the check gives `reason: 'implausible'`.
+3. **Hostname:** the city code a carrier puts in the Hop's hostname (#44; spike 0002 §2). Only hostnames under an allowed carrier suffix are read, each with one pattern anchored to the end of the name that reads the one position where that carrier puts its code, never a scan of the whole name:
+
+   | Suffix | Where the code is | Example |
+   |---|---|---|
+   | `twelve99.net`, `telia.net` | the leading 3 letters of the first label, before a `-` | `chi-bb2-link.ip.twelve99.net` → CHI |
+   | `cogentco.com` | the label before `atlas` | `be3150.rcr71.buf03.atlas.cogentco.com` → BUF |
+   | `he.net` | the label after `coreN` | `core1.chi1.he.net` → CHI |
+   | `zayo.com` | the label before `<cc>.zip.zayo.com` | `ae6.mpr1.tor3.ca.zip.zayo.com` → TOR |
+   | `gtt.net` | after `crN-` in the second label | `ae0.cr0-chi1.ip4.gtt.net` → CHI |
+
+   `level3.net` and `ntt.net` are left out: they use place names and CLLI codes, not IATA. The code is looked up first in the carrier's own code table, for carriers whose codes are not IATA (Arelion: `nyk`→NYC, `sjo`→SJC, `hbg`→HAM, `dls`→DFW and others), then in a small hand-kept table of metro codes that are not airports (CHI, NYC, WDC, TOR, LON, PAR, TYO, STO, MIL), then in a committed subset of OurAirports (large and medium airports with an IATA code; `apps/api/src/enrichment/data/`, public domain, no network call at runtime). A known code gives that city's point with a 50 km accuracy radius. If it passes the check, the Hop is `{ placed: true, source: 'hostname' }` and takes that city, country and point. An unknown code, another carrier's hostname or no hostname gives nothing from this step.
+4. **GeoLite2 City:** locate the IP (location point, accuracy radius, city, country). If it passes the check, the Hop is `{ placed: true, source: 'geolite2' }`.
+5. **Otherwise** the Hop keeps GeoLite2's location and is Unplaced with GeoLite2's reason. Country-only results give `reason: 'country-only'`, and so does a city with no point. No result gives `reason: 'no-location'`. A city-level point that fails the check gives `reason: 'implausible'`.
 
 **Plausibility check:** the largest possible distance is `maxKm = (rttMin_ms / 2) × 200 km/ms`, using light in fibre at about ⅔c, plus the source's accuracy radius. If the great-circle distance from the Origin is greater than `maxKm`, the location fails. If the Origin has no point, the check is skipped. A Hop is placed only with a city-level point that passes the check.
 
 **IPmap requests:**
 - One batched `GET https://ipmap-api.ripe.net/v1/locate/all?resources=…&client=voyager` per Trace, sent once the Route ends. Enrichment awaits its answer (or its failure), then reads GeoLite2, a local synchronous lookup, for each address; running the two in parallel would gain nothing. It holds the Destination and the Responding Hops: only public addresses, never the Viewer's IP (security.md §9).
 - The request has a 2 s timeout and also stops with the Trace. Answers are cached in memory, at most 20,000 addresses, least recently used out first; a failed request caches nothing.
-- An IPmap failure never fails a Trace: every Hop is placed by GeoLite2 alone, and the Trace gets `IPMAP_UNAVAILABLE`. `IPMAP_ENABLED=false` switches IPmap off, with no Warning.
+- An IPmap failure never fails a Trace: every Hop is placed from its hostname and GeoLite2 alone, and the Trace gets `IPMAP_UNAVAILABLE`. `IPMAP_ENABLED=false` switches IPmap off, with no Warning.
 - With `TRACE_SOURCE=fake`, IPmap answers come from recorded responses (`packages/contracts/fixtures/ipmap/`), so a played-back Route's addresses are never sent anywhere.
 
 The ASN and network owner always come from GeoLite2 ASN.
 
 - A country-level answer keeps only its country: GeoLite2's point for it is the country's centre, not the address, so `point` and `accuracyRadiusKm` are `null`. An implausible Hop keeps its location; it is only not placed.
 - Each Responding Hop is sent again as a `hop` event with the same `index` and `enriched: true`. If any Responding Hop is Unplaced, the Trace gets `ENRICHMENT_PARTIAL`.
-- Without the `.mmdb` files the API refuses to start in production. In development it logs one warning and every Responding Hop is Unplaced with `no-location` (so `ENRICHMENT_PARTIAL`).
+- Without the `.mmdb` files the API refuses to start in production. In development it logs one warning, and every Responding Hop that neither IPmap nor its hostname places is Unplaced with `no-location` (so `ENRICHMENT_PARTIAL`).
 
 Internal and Silent Hops are never enriched. The Destination is located in GeoLite2 and is always shown in the summary, with no placement. It is labelled `anycast: true` when IPmap finds it anycast, and is then shown as "Anycast: served from many locations", not as a city. The Trace moves to `enriching` once IPmap has answered, and its snapshot from then on carries the enriched Destination (as does `completed`).
 
@@ -210,7 +221,7 @@ src/app/
 | `GLOBALPING_TOKEN` | *(secret)* | Optional. Without it (or empty), Globalping is called unauthenticated, with lower limits. Never logged |
 | `DEFAULT_PROBE_LOCATION` | `Virginia+US` | Globalping `magic` location (terms join with `+`; a comma matches no Probe) |
 | `GEOLITE2_CITY_PATH` / `GEOLITE2_ASN_PATH` | `/data/GeoLite2-City.mmdb` / `/data/GeoLite2-ASN.mmdb` | Optional; the defaults are where the image puts them. In production the API refuses to start if either is missing |
-| `IPMAP_ENABLED` | `true` | Optional; `true` is the default. `false` switches RIPE IPmap off, so Hops are placed with GeoLite2 alone (ADR-0006) |
+| `IPMAP_ENABLED` | `true` | Optional; `true` is the default. `false` switches RIPE IPmap off, so Hops are placed from their hostnames and GeoLite2 alone (ADR-0006) |
 | `TRACE_TIMEOUT_MS` | `60000` | |
 | `HTTP_CHECK_TIMEOUT_MS` | `10000` | The HTTP Check's own budget; past it the Trace is `ready` with `HTTP_CHECK_FAILED` |
 | `TRACE_TTL_SECONDS` | `600` | |

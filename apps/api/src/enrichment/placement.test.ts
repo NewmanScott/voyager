@@ -11,7 +11,7 @@ const ORIGIN: GeoPoint = { lat: 0, lng: 0 };
 const NO_IPMAP: IpmapAnswer = { kind: 'none' };
 
 function geoliteOnly(location: GeoLocation, rttMinMs: number, origin: GeoPoint | null) {
-  return placeHop({ ipmap: NO_IPMAP, geolite: location }, rttMinMs, origin).placement;
+  return placeHop({ ipmap: NO_IPMAP, hostname: null, geolite: location }, rttMinMs, origin).placement;
 }
 
 /** A city-level location due east of the Origin, `km` away along the equator. */
@@ -70,7 +70,7 @@ describe('placeHop: the reason a Hop is not placed', () => {
   });
 });
 
-describe('placeHop: RIPE IPmap first, then GeoLite2 (architecture.md §3.4)', () => {
+describe('placeHop: anycast, then RIPE IPmap, then the hostname, then GeoLite2 (architecture.md §3.4)', () => {
   /** 500 km east of the Origin: GeoLite2's answer. */
   const GEOLITE = cityAt(500, 50);
   /** 300 km east of the Origin, with IPmap's latency radius of 10 km. */
@@ -78,7 +78,7 @@ describe('placeHop: RIPE IPmap first, then GeoLite2 (architecture.md §3.4)', ()
 
   it('places a Hop where IPmap puts it, when the RTT allows it, and keeps that location', () => {
     // 10 ms allows 1000 km: both sources are plausible, and IPmap comes first.
-    expect(placeHop({ ipmap: { kind: 'located', location: IPMAP_CITY }, geolite: GEOLITE }, 10, ORIGIN)).toEqual({
+    expect(placeHop({ ipmap: { kind: 'located', location: IPMAP_CITY }, hostname: null, geolite: GEOLITE }, 10, ORIGIN)).toEqual({
       location: IPMAP_CITY,
       placement: { placed: true, source: 'ipmap' },
     });
@@ -88,7 +88,7 @@ describe('placeHop: RIPE IPmap first, then GeoLite2 (architecture.md §3.4)', ()
     // 4 ms allows 400 km + the radius: IPmap 2000 km away is not credible, GeoLite2 at 300 km is.
     const farIpmap: GeoLocation = { ...cityAt(2000, 10), city: 'Faraway' };
     const nearGeolite = cityAt(300, 50);
-    expect(placeHop({ ipmap: { kind: 'located', location: farIpmap }, geolite: nearGeolite }, 4, ORIGIN)).toEqual({
+    expect(placeHop({ ipmap: { kind: 'located', location: farIpmap }, hostname: null, geolite: nearGeolite }, 4, ORIGIN)).toEqual({
       location: nearGeolite,
       placement: { placed: true, source: 'geolite2' },
     });
@@ -97,30 +97,74 @@ describe('placeHop: RIPE IPmap first, then GeoLite2 (architecture.md §3.4)', ()
   it("gives GeoLite2's reason when neither source is credible", () => {
     const farIpmap: GeoLocation = { ...cityAt(2000, 10), city: 'Faraway' };
     const countryOnly: GeoLocation = { city: null, country: 'GQ', point: null, accuracyRadiusKm: null };
-    expect(placeHop({ ipmap: { kind: 'located', location: farIpmap }, geolite: countryOnly }, 4, ORIGIN)).toEqual({
+    expect(placeHop({ ipmap: { kind: 'located', location: farIpmap }, hostname: null, geolite: countryOnly }, 4, ORIGIN)).toEqual({
       location: countryOnly,
       placement: { placed: false, reason: 'country-only' },
     });
   });
 
   it('uses GeoLite2 when IPmap has no answer: empty, timed out, failed or switched off', () => {
-    expect(placeHop({ ipmap: { kind: 'none' }, geolite: GEOLITE }, 10, ORIGIN)).toEqual({
+    expect(placeHop({ ipmap: { kind: 'none' }, hostname: null, geolite: GEOLITE }, 10, ORIGIN)).toEqual({
       location: GEOLITE,
       placement: { placed: true, source: 'geolite2' },
     });
   });
 
   it('never places an anycast address, even where GeoLite2 has a credible city', () => {
-    expect(placeHop({ ipmap: { kind: 'anycast' }, geolite: GEOLITE }, 10, ORIGIN)).toEqual({
+    expect(placeHop({ ipmap: { kind: 'anycast' }, hostname: null, geolite: GEOLITE }, 10, ORIGIN)).toEqual({
       location: GEOLITE,
       placement: { placed: false, reason: 'anycast' },
     });
   });
 
   it("places an IPmap location without the check when the Origin has no point", () => {
-    expect(placeHop({ ipmap: { kind: 'located', location: IPMAP_CITY }, geolite: GEOLITE }, 1, null).placement).toEqual({
+    expect(placeHop({ ipmap: { kind: 'located', location: IPMAP_CITY }, hostname: null, geolite: GEOLITE }, 1, null).placement).toEqual({
       placed: true,
       source: 'ipmap',
+    });
+  });
+});
+
+describe('placeHop: the hostname after RIPE IPmap, before GeoLite2 (#44)', () => {
+  /** 500 km east of the Origin: GeoLite2's answer. */
+  const GEOLITE = cityAt(500, 50);
+  /** 200 km east of the Origin, with a hostname code's 50 km radius. */
+  const HOSTNAME_CITY: GeoLocation = { ...cityAt(200, 50), city: 'Hostnameville' };
+  const IPMAP_CITY: GeoLocation = { ...cityAt(300, 10), city: 'Ipmapville' };
+  /** 2000 km east of the Origin: too far for 4 ms (400 km plus the radius). */
+  const FARAWAY: GeoLocation = { ...cityAt(2000, 10), city: 'Faraway' };
+
+  it("places a Hop at its hostname's city when IPmap has no answer, and keeps that location", () => {
+    expect(placeHop({ ipmap: NO_IPMAP, hostname: HOSTNAME_CITY, geolite: GEOLITE }, 10, ORIGIN)).toEqual({
+      location: HOSTNAME_CITY,
+      placement: { placed: true, source: 'hostname' },
+    });
+  });
+
+  it('prefers a credible IPmap location to the hostname', () => {
+    expect(
+      placeHop({ ipmap: { kind: 'located', location: IPMAP_CITY }, hostname: HOSTNAME_CITY, geolite: GEOLITE }, 10, ORIGIN),
+    ).toEqual({ location: IPMAP_CITY, placement: { placed: true, source: 'ipmap' } });
+  });
+
+  it("uses the hostname when IPmap's location is implausible", () => {
+    expect(
+      placeHop({ ipmap: { kind: 'located', location: FARAWAY }, hostname: HOSTNAME_CITY, geolite: GEOLITE }, 4, ORIGIN).placement,
+    ).toEqual({ placed: true, source: 'hostname' });
+  });
+
+  it("falls through to GeoLite2 when the hostname's city is implausible", () => {
+    const nearGeolite = cityAt(300, 50);
+    expect(placeHop({ ipmap: NO_IPMAP, hostname: FARAWAY, geolite: nearGeolite }, 4, ORIGIN)).toEqual({
+      location: nearGeolite,
+      placement: { placed: true, source: 'geolite2' },
+    });
+  });
+
+  it('never places an anycast address, even where its hostname names a city', () => {
+    expect(placeHop({ ipmap: { kind: 'anycast' }, hostname: HOSTNAME_CITY, geolite: GEOLITE }, 10, ORIGIN).placement).toEqual({
+      placed: false,
+      reason: 'anycast',
     });
   });
 });

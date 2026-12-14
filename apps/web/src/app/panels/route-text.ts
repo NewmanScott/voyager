@@ -57,6 +57,7 @@ const ANYCAST = 'Anycast: served from many locations';
 
 const PLACEMENT_SOURCES: Record<PlacementSource, string> = {
   ipmap: 'Location: RIPE IPmap',
+  hostname: 'Location: hostname',
   geolite2: 'Location: GeoLite2',
 };
 

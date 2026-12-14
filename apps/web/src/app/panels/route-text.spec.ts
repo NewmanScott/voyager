@@ -120,6 +120,7 @@ describe('toHopRow: an enriched Responding Hop (FR-12, FR-13, FR-18)', () => {
   it('says where a Placed Hop\'s location came from (#41)', () => {
     expect(toHopRow(enriched({})).locationSource).toBe('Location: GeoLite2');
     expect(toHopRow(enriched({ placement: { placed: true, source: 'ipmap' } })).locationSource).toBe('Location: RIPE IPmap');
+    expect(toHopRow(enriched({ placement: { placed: true, source: 'hostname' } })).locationSource).toBe('Location: hostname');
     expect(toHopRow(enriched({ placement: { placed: false, reason: 'implausible' } })).locationSource).toBeNull();
   });
 
@@ -255,6 +256,7 @@ describe('hopDetails: the popup of a Hop (FR-17)', () => {
 
   it('says where a Placed Hop\'s location came from (#41)', () => {
     expect(hopDetails({ ...placed, placement: { placed: true, source: 'ipmap' } }, null).source).toBe('Location: RIPE IPmap');
+    expect(hopDetails({ ...placed, placement: { placed: true, source: 'hostname' } }, null).source).toBe('Location: hostname');
     expect(hopDetails({ ...placed, placement: { placed: false, reason: 'anycast' } }, null)).toMatchObject({
       source: null,
       reason: 'Not placed: anycast',

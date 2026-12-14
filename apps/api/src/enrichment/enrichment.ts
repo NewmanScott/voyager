@@ -1,5 +1,6 @@
 import type { Destination, GeoPoint, Hop } from '@voyager/contracts';
 import type { GeoDatabase } from './geolite.js';
+import { hostnameLocation } from './hostname.js';
 import { placeHop, type IpmapAnswer } from './placement.js';
 
 export { GeoLiteUnavailable, noGeoLite, openGeoLite, type GeoDatabase } from './geolite.js';
@@ -10,13 +11,13 @@ type RespondingHop = Extract<Hop, { kind: 'responding' }>;
 
 /**
  * A Responding Hop with its GeoLite2 network, and its location and placement from the first source
- * whose city-level point its RTT allows from `origin`: RIPE IPmap, then GeoLite2 (architecture.md
- * §3.4). An anycast Hop is never placed. Silent and Internal Hops are never enriched, so only a
- * Responding Hop is accepted.
+ * whose city-level point its RTT allows from `origin`: RIPE IPmap, the city code in its hostname,
+ * then GeoLite2 (architecture.md §3.4). An anycast Hop is never placed. Silent and Internal Hops
+ * are never enriched, so only a Responding Hop is accepted.
  */
 export function enrichHop(hop: RespondingHop, geo: GeoDatabase, ipmap: IpmapAnswer, origin: GeoPoint | null): RespondingHop {
   const { network, location: geolite } = geo.locate(hop.ip);
-  const { location, placement } = placeHop({ ipmap, geolite }, hop.rtt.minMs, origin);
+  const { location, placement } = placeHop({ ipmap, hostname: hostnameLocation(hop.hostname), geolite }, hop.rtt.minMs, origin);
   return { ...hop, enriched: true, network, location, placement };
 }
 
