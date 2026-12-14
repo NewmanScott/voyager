@@ -1,5 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import type { Subscription } from 'rxjs';
 import {
   API_PREFIX,
   CreateTraceResponse,
@@ -44,6 +45,8 @@ export class TraceStore {
   readonly running = computed(() => RUNNING.includes(this.phaseSignal()));
 
   private lastUrl: string | null = null;
+  /** The pending `POST /traces`, cancelled by a new submission so a stale answer can't take over. */
+  private submission: Subscription | null = null;
   private closeStream: (() => void) | null = null;
 
   constructor() {
@@ -61,7 +64,7 @@ export class TraceStore {
     this.warningsSignal.set([]);
     this.failureSignal.set(null);
 
-    this.http
+    this.submission = this.http
       .post<unknown>(`${this.config.apiBaseUrl}${API_PREFIX}${TRACES_ROUTE}`, { url })
       .subscribe({
         next: (body) => {
@@ -132,6 +135,8 @@ export class TraceStore {
   }
 
   private stopListening(): void {
+    this.submission?.unsubscribe();
+    this.submission = null;
     this.closeStream?.();
     this.closeStream = null;
   }

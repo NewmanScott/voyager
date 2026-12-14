@@ -7,6 +7,7 @@ import { App } from '../app';
 import { EVENT_SOURCE_FACTORY, type EventSourceLike } from '../core/trace-stream';
 import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
+import { TraceStore } from './trace-store';
 
 const API = 'https://api.test';
 const TRACE_ID = '6f1c2c1e-8a8c-4a4b-9b1a-0d0c1b2a3f4e';
@@ -163,16 +164,31 @@ describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
     expect(stream.closed).toBe(true);
   });
 
-  it('shows a MULTIPLE_DESTINATIONS Warning as a notice', async () => {
+  it('shows a MULTIPLE_DESTINATIONS Warning as a notice once the Trace is ready (FR-9)', async () => {
     const view = await renderApp();
     const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'resolving', at: AT });
     send(view, stream, 'warning', {
       code: 'MULTIPLE_DESTINATIONS',
       message: 'DNS returned 2 usable IPv4 addresses; only 93.184.215.14 is traced.',
       at: AT,
     });
+    expect(screen.queryByText(/only 93\.184\.215\.14 is traced/)).toBeNull();
 
+    send(view, stream, 'phase', { phase: 'ready', at: AT });
     expect(screen.getByText(/only 93\.184\.215\.14 is traced/)).toBeTruthy();
+  });
+
+  it('cancels a pending submission when a new one starts, so its late answer is ignored', async () => {
+    const view = await renderApp();
+    const store = TestBed.inject(TraceStore);
+    store.submit('https://first.example/');
+    store.submit('https://second.example/');
+
+    const [first, second] = view.http.match(`${API}/api/v1/traces`);
+    expect(first?.request.body).toEqual({ url: 'https://first.example/' });
+    expect(first?.cancelled).toBe(true);
+    expect(second?.cancelled).toBe(false);
   });
 
   it('rejects an event that does not match the contracts and stops listening', async () => {

@@ -34,8 +34,11 @@
     <app-failure-notice [failure]="failure" (action)="onFailureAction($event)" />
   }
 
-  @for (warning of trace.warnings(); track $index) {
-    <p class="notice">{{ warning.message }}</p>
+  <!-- FR-9: a ready Trace shows its Warnings. -->
+  @if (trace.phase() === 'ready') {
+    @for (warning of trace.warnings(); track $index) {
+      <p class="notice">{{ warning.message }}</p>
+    }
   }
 
   @if (trace.dns(); as dns) {
