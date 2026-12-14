@@ -13,6 +13,9 @@ const ACTION_LABELS: Record<FailureAction, string> = {
   template: `
     <div class="failure" role="alert">
       <p>{{ failure().message }}</p>
+      @if (failure().detail; as detail) {
+        <p class="detail">{{ detail }}</p>
+      }
       <button type="button" (click)="action.emit(failure().action)">
         {{ actionLabels[failure().action] }}
       </button>
@@ -23,6 +26,10 @@ const ACTION_LABELS: Record<FailureAction, string> = {
       border-left: 4px solid #b91c1c;
       background: #fef2f2;
       padding: 0.5rem 1rem;
+    }
+    .detail {
+      color: #555;
+      font-size: 0.9em;
     }
   `,
 })

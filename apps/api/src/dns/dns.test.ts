@@ -29,10 +29,10 @@ describe('dns: resolving a Target hostname and picking the Destination', () => {
 
     expect(outcome).toEqual({
       ok: true,
-      destination: '93.184.215.14',
       allowedCount: 2,
       dns: {
-        resolver: 'Voyager API',
+        resolver: 'Voyager API (us-east)',
+        destinationIp: '93.184.215.14',
         durationMs: 12,
         records: [
           { type: 'CNAME', value: 'example.edgesuite.net', ttl: null },
@@ -76,7 +76,7 @@ describe('dns: resolving a Target hostname and picking the Destination', () => {
 
     const outcome = await dns.resolve('mixed.example', signal());
 
-    expect(outcome).toMatchObject({ ok: true, destination: '93.184.215.14', allowedCount: 1 });
+    expect(outcome).toMatchObject({ ok: true, dns: { destinationIp: '93.184.215.14' }, allowedCount: 1 });
   });
 
   it('fails with BLOCKED_DESTINATION when every A record is blocked', async () => {
@@ -124,6 +124,13 @@ describe('dns: resolving a Target hostname and picking the Destination', () => {
 
     expect(await dns.resolve('slow.example', signal())).toEqual({ ok: false, code: 'DNS_FAILURE' });
     expect(client.cancelled).toBe(true);
+  });
+
+  it('rethrows an error that did not come from the resolver', async () => {
+    const bug = new TypeError('not a resolver error');
+    const dns = dnsWith({ ...fakeDnsClient({}), resolve4: () => Promise.reject(bug) });
+
+    await expect(dns.resolve('example.com', signal())).rejects.toBe(bug);
   });
 
   it('stops and rethrows the abort reason when the Trace is aborted', async () => {

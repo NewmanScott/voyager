@@ -19,9 +19,8 @@ export type DnsFailureCode = Extract<
 export type DnsOutcome =
   | {
       ok: true;
+      /** `dns.destinationIp` is the first A record that `ip-policy` allows: the only address a Trace may act on. */
       dns: DnsResult;
-      /** The first A record that `ip-policy` allows: the only address a Trace may act on. */
-      destination: string;
       /** How many A records `ip-policy` allows (more than one raises `MULTIPLE_DESTINATIONS`). */
       allowedCount: number;
     }
@@ -39,22 +38,39 @@ export interface DnsOptions {
 export interface Dns {
   /**
    * Resolves A, AAAA and CNAME once and picks the Destination. Resolver errors and the timeout
-   * become failure codes; an abort of `signal` rejects with its reason.
+   * become failure codes; an abort of `signal` rejects with its reason; any other error is rethrown.
    */
   resolve(hostname: string, signal: AbortSignal): Promise<DnsOutcome>;
 }
 
-const RESOLVER_LABEL = 'Voyager API';
+/** FR-10: the records are labelled "Resolved by Voyager API (us-east)". */
+const RESOLVER_LABEL = 'Voyager API (us-east)';
 /** Resolver codes that mean "no such name" or "no records of this type", not a failure. */
 const NO_DATA_CODES = new Set(['ENODATA', 'ENOTFOUND']);
 const MAX_CNAME_CHAIN = 8;
+/** Every error code `node:dns` rejects with: only these (and the timeout) are resolver failures. */
+const RESOLVER_ERROR_CODES = new Set([
+  'ENODATA', 'EFORMERR', 'ESERVFAIL', 'ENOTFOUND', 'ENOTIMP', 'EREFUSED', 'EBADQUERY', 'EBADNAME',
+  'EBADFAMILY', 'EBADRESP', 'ECONNREFUSED', 'ETIMEOUT', 'EOF', 'EFILE', 'ENOMEM', 'EDESTRUCTION',
+  'EBADSTR', 'EBADFLAGS', 'ENONAME', 'EBADHINTS', 'ENOTINITIALIZED', 'ELOADIPHLPAPI',
+  'EADDRGETNETWORKPARAMS', 'ECANCELLED',
+]);
 
 class DnsTimeout extends Error {
   override readonly name = 'DnsTimeout';
 }
 
+function errorCode(error: unknown): string | undefined {
+  return error instanceof Error && 'code' in error ? String(error.code) : undefined;
+}
+
 function isNoData(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && NO_DATA_CODES.has(String(error.code));
+  return NO_DATA_CODES.has(errorCode(error) ?? '');
+}
+
+/** A timeout, or an error `node:dns` raised: anything else is a bug and is rethrown. */
+function isResolverFailure(error: unknown): boolean {
+  return error instanceof DnsTimeout || RESOLVER_ERROR_CODES.has(errorCode(error) ?? '');
 }
 
 /** Runs a query, turning "no records" into an empty list. Any other error is rethrown. */
@@ -129,10 +145,11 @@ export function createDns(options: DnsOptions): Dns {
       let result: Awaited<ReturnType<typeof lookup>>;
       try {
         result = await Promise.race([lookup(client, hostname), stopped]);
-      } catch {
+      } catch (error) {
         if (signal.aborted) throw signal.reason;
         // A timeout or a resolver error (SERVFAIL, REFUSED, …): handled as the Trace's failure code.
-        return { ok: false, code: 'DNS_FAILURE' };
+        if (isResolverFailure(error)) return { ok: false, code: 'DNS_FAILURE' };
+        throw error;
       } finally {
         clear();
       }
@@ -145,9 +162,13 @@ export function createDns(options: DnsOptions): Dns {
       if (destination === undefined) return { ok: false, code: 'BLOCKED_DESTINATION' };
       return {
         ok: true,
-        destination,
         allowedCount: allowed.length,
-        dns: { resolver: RESOLVER_LABEL, records: result.records, durationMs: options.now() - started },
+        dns: {
+          resolver: RESOLVER_LABEL,
+          records: result.records,
+          destinationIp: destination,
+          durationMs: options.now() - started,
+        },
       };
     },
   };

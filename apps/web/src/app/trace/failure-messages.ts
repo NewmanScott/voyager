@@ -6,9 +6,14 @@ export type FailureAction = 'retry' | 'edit';
 export interface FailureExplanation {
   message: string;
   action: FailureAction;
+  /** The API's short technical reason (`failed` event `message`), shown under the explanation. */
+  detail?: string;
 }
 
-/** A short explanation and an action for each failure code (FR-8). */
+/**
+ * A plain explanation and an action for each failure code (FR-8). The API's own `message` is the
+ * technical reason and is shown as `detail`, under this explanation.
+ */
 export const FAILURE_EXPLANATIONS: Record<FailureCode, FailureExplanation> = {
   DNS_NO_RESULT: {
     message: "We couldn't find any DNS records for this website. Check the address for typos.",
@@ -33,6 +38,10 @@ export const FAILURE_EXPLANATIONS: Record<FailureCode, FailureExplanation> = {
   },
   TRACE_TIMEOUT: {
     message: 'The Trace took too long and was stopped before any Hop answered.',
+    action: 'retry',
+  },
+  INTERNAL: {
+    message: 'Something went wrong on the measurement server. This is often temporary.',
     action: 'retry',
   },
 };

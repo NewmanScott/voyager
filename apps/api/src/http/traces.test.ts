@@ -8,7 +8,7 @@ import {
   hangingDnsClient,
   type FakeZoneEntry,
 } from '../dns/fake-dns-client.js';
-import { buildApp, type BuildOptions } from './app.js';
+import { composeApp, type ComposeOptions } from '../compose.js';
 
 const config: Config = {
   nodeEnv: 'test',
@@ -51,8 +51,8 @@ afterEach(async () => {
   app = undefined;
 });
 
-async function start(options: BuildOptions = {}, overrides: Partial<Config> = {}) {
-  app = await buildApp({ ...config, ...overrides }, { dnsClient: () => fakeDnsClient(ZONE), ...options });
+async function start(options: ComposeOptions = {}, overrides: Partial<Config> = {}) {
+  app = await composeApp({ ...config, ...overrides }, { dnsClient: () => fakeDnsClient(ZONE), ...options });
   return app;
 }
 
@@ -149,7 +149,8 @@ describe('a Trace that resolves', () => {
     expect(messages.map((m) => m.event.event)).toEqual(['phase', 'dns', 'phase', 'completed']);
     expect(messages[0]?.event.data).toMatchObject({ phase: 'resolving' });
     expect(messages[1]?.event.data).toMatchObject({
-      resolver: 'Voyager API',
+      resolver: 'Voyager API (us-east)',
+      destinationIp: '93.184.215.14',
       records: [
         { type: 'A', value: '93.184.215.14', ttl: 300 },
         { type: 'AAAA', value: '2606:2800:21f:cb07:6820:80da:af6b:8b2c', ttl: 300 },
@@ -229,6 +230,46 @@ describe('a Trace that fails', () => {
     const { messages } = await readEvents(api, body.links.events);
 
     expect(messages.at(-1)?.event).toMatchObject({ event: 'failed', data: { code: 'TRACE_TIMEOUT' } });
+  });
+});
+
+describe('an unexpected error while running a Trace', () => {
+  /** Captures the API's log lines as parsed JSON. */
+  function logCapture() {
+    const entries: Record<string, unknown>[] = [];
+    return { entries, logStream: { write: (line: string) => void entries.push(JSON.parse(line) as Record<string, unknown>) } };
+  }
+
+  it('fails the Trace with INTERNAL, exposes no details, and logs the error with the trace ID', async () => {
+    const { entries, logStream } = logCapture();
+    const brokenClient = () => ({
+      ...fakeDnsClient(ZONE),
+      resolve4: () => Promise.reject(new TypeError('secret internal state is undefined')),
+    });
+    const api = await start({ dnsClient: brokenClient, logStream }, { logLevel: 'error' });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.at(-1)?.event).toMatchObject({ event: 'failed', data: { code: 'INTERNAL' } });
+    expect(JSON.stringify(messages)).not.toContain('secret internal state');
+    const logged = entries.find((entry) => entry['traceId'] === body.traceId && entry['level'] === 50);
+    expect(JSON.stringify(logged)).toContain('secret internal state');
+  });
+
+  it('logs a crash of the run itself instead of leaving an unhandled rejection', async () => {
+    const { entries, logStream } = logCapture();
+    let calls = 0;
+    const clockThatBreaks = () => {
+      calls += 1;
+      if (calls > 1) throw new Error('clock broke');
+      return new Date('2026-12-13T10:00:00.000Z');
+    };
+    const api = await start({ now: clockThatBreaks, logStream }, { logLevel: 'error' });
+    const { body } = await postTrace(api, 'https://servfail.example/');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const logged = entries.find((entry) => entry['traceId'] === body.traceId && entry['msg'] === 'Trace run crashed');
+    expect(JSON.stringify(logged)).toContain('clock broke');
   });
 });
 

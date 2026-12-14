@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 /** ISO-8601 UTC timestamp (api.md). */
-const Timestamp = z.iso.datetime();
+/** An ISO 8601 UTC instant. */
+export const Timestamp = z.iso.datetime();
 
 /** The stage a Trace is in (GLOSSARY: Phase). */
 export const Phase = z.enum(['resolving', 'tracing', 'enriching', 'ready', 'failed']);
@@ -15,6 +16,7 @@ export const FailureCode = z.enum([
   'BLOCKED_DESTINATION',
   'TRACE_SOURCE_UNAVAILABLE',
   'TRACE_TIMEOUT',
+  'INTERNAL',
 ]);
 export type FailureCode = z.infer<typeof FailureCode>;
 
@@ -44,9 +46,11 @@ export const DnsRecord = z.object({
 export type DnsRecord = z.infer<typeof DnsRecord>;
 
 export const DnsResult = z.object({
-  /** Who resolved the records, e.g. "Voyager API". */
+  /** Who resolved the records, e.g. "Voyager API (us-east)". */
   resolver: z.string(),
   records: z.array(DnsRecord),
+  /** The A record picked as the Destination: the IP that is traced. */
+  destinationIp: z.string(),
   durationMs: z.number().nonnegative(),
 });
 export type DnsResult = z.infer<typeof DnsResult>;

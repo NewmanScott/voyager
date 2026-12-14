@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import type { DnsResult } from '@voyager/contracts';
+import type { DnsRecord, DnsResult } from '@voyager/contracts';
 
 /** Every resolved record with its TTL, labelled with who resolved it, the traced IP marked (FR-10). */
 @Component({
@@ -19,11 +19,11 @@ import type { DnsResult } from '@voyager/contracts';
         </thead>
         <tbody>
           @for (record of dns().records; track $index) {
-            <tr [class.traced]="record.type === 'A' && record.value === destinationIp()">
+            <tr [class.traced]="isTraced(record)">
               <td>{{ record.type }}</td>
               <td>
                 <code>{{ record.value }}</code>
-                @if (record.type === 'A' && record.value === destinationIp()) {
+                @if (isTraced(record)) {
                   <span class="badge">Traced</span>
                 }
               </td>
@@ -63,6 +63,9 @@ import type { DnsResult } from '@voyager/contracts';
 })
 export class DnsPanel {
   readonly dns = input.required<DnsResult>();
-  /** The traced IP, once known. */
-  readonly destinationIp = input<string | null>(null);
+
+  /** Whether `record` is the A record picked as the Destination: the traced IP. */
+  protected isTraced(record: DnsRecord): boolean {
+    return record.type === 'A' && record.value === this.dns().destinationIp;
+  }
 }

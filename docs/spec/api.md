@@ -102,6 +102,7 @@ interface Trace {
 interface DnsResult {
   resolver: string;                   // e.g. "Voyager API (us-east)"
   records: Array<{ type: 'A' | 'AAAA' | 'CNAME'; value: string; ttl: number | null }>;
+  destinationIp: string;              // the A record picked as the Destination (the traced IP)
   durationMs: number;
 }
 
@@ -219,6 +220,7 @@ interface Warning { code: WarningCode; message: string; at: string }
 | `BLOCKED_DESTINATION` | Every resolved IPv4 address is blocked |
 | `TRACE_SOURCE_UNAVAILABLE` | Globalping error, quota reached, or no Probe available |
 | `TRACE_TIMEOUT` | No Hop arrived before `TRACE_TIMEOUT_MS` |
+| `INTERNAL` | Unexpected error; no details exposed |
 
 ### Problem body
 

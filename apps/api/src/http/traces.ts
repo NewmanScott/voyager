@@ -10,9 +10,8 @@ import {
   tracePath,
   type Trace,
 } from '@voyager/contracts';
-import type { StoredEvent } from '../store/store.js';
 import { parseTarget } from '../target/target.js';
-import type { Traces } from '../traces/traces.js';
+import type { StoredEvent, Traces } from '../traces/traces.js';
 import { problem, sendProblem } from './problem.js';
 
 export interface TraceRoutesOptions {
@@ -90,11 +89,11 @@ export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api
     }
     raw.writeHead(200, headers);
 
-    const stream = { closed: false };
+    const connection = { closed: false };
     const cleanups: (() => void)[] = [];
     const close = () => {
-      if (stream.closed) return;
-      stream.closed = true;
+      if (connection.closed) return;
+      connection.closed = true;
       for (const cleanup of cleanups) cleanup();
       raw.end();
     };
@@ -109,14 +108,14 @@ export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api
     raw.on('close', close);
 
     const unsubscribe = traces.subscribe(id, lastEventId(request.headers['last-event-id']), (stored) => {
-      if (stream.closed) return;
+      if (connection.closed) return;
       raw.write(formatEvent(stored));
       if (TERMINAL_EVENT_NAMES.includes(stored.event.event)) close();
     });
     if (!unsubscribe) {
       // The Trace expired between the check above and now.
       close();
-    } else if (stream.closed) {
+    } else if (connection.closed) {
       // The replay already reached `completed` or `failed`.
       unsubscribe();
     } else {

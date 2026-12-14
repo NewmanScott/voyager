@@ -7,6 +7,7 @@ import { App } from '../app';
 import { EVENT_SOURCE_FACTORY, type EventSourceLike } from '../core/trace-stream';
 import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
+import { TraceStore } from './trace-store';
 
 const API = 'https://api.test';
 const TRACE_ID = '6f1c2c1e-8a8c-4a4b-9b1a-0d0c1b2a3f4e';
@@ -41,7 +42,8 @@ class FakeEventSource implements EventSourceLike {
 }
 
 const DNS: DnsResult = {
-  resolver: 'Voyager API',
+  resolver: 'Voyager API (us-east)',
+  destinationIp: '93.184.215.14',
   durationMs: 14,
   records: [
     { type: 'CNAME', value: 'example.edgesuite.net', ttl: null },
@@ -137,17 +139,21 @@ describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
     expect(phaseAnnouncement().textContent).toContain('Ready');
   });
 
-  it('fills the DNS panel, labelled as resolved by Voyager API, and marks the traced IP', async () => {
+  it('fills the DNS panel, labelled as resolved by Voyager API (us-east), and marks the traced IP', async () => {
     const view = await renderApp();
     const stream = await submit(view);
     send(view, stream, 'phase', { phase: 'resolving', at: AT });
     send(view, stream, 'dns', DNS);
 
     const panel = screen.getByRole('region', { name: 'DNS' });
-    expect(within(panel).getByText('Resolved by Voyager API')).toBeTruthy();
+    expect(within(panel).getByText('Resolved by Voyager API (us-east)')).toBeTruthy();
     expect(within(panel).getByText('example.edgesuite.net')).toBeTruthy();
     expect(within(panel).getByText('2606:2800:21f:cb07:6820:80da:af6b:8b2c')).toBeTruthy();
     expect(within(panel).getAllByRole('row')).toHaveLength(1 + DNS.records.length);
+
+    // The traced IP is known from the dns event, before the Trace completes.
+    const tracedEarly = within(panel).getByText('93.184.215.14').closest('tr');
+    expect(tracedEarly?.textContent).toContain('Traced');
 
     send(view, stream, 'phase', { phase: 'ready', at: AT });
     send(view, stream, 'completed', readyTrace());
@@ -158,16 +164,31 @@ describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
     expect(stream.closed).toBe(true);
   });
 
-  it('shows a MULTIPLE_DESTINATIONS Warning as a notice', async () => {
+  it('shows a MULTIPLE_DESTINATIONS Warning as a notice once the Trace is ready (FR-9)', async () => {
     const view = await renderApp();
     const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'resolving', at: AT });
     send(view, stream, 'warning', {
       code: 'MULTIPLE_DESTINATIONS',
       message: 'DNS returned 2 usable IPv4 addresses; only 93.184.215.14 is traced.',
       at: AT,
     });
+    expect(screen.queryByText(/only 93\.184\.215\.14 is traced/)).toBeNull();
 
+    send(view, stream, 'phase', { phase: 'ready', at: AT });
     expect(screen.getByText(/only 93\.184\.215\.14 is traced/)).toBeTruthy();
+  });
+
+  it('cancels a pending submission when a new one starts, so its late answer is ignored', async () => {
+    const view = await renderApp();
+    const store = TestBed.inject(TraceStore);
+    store.submit('https://first.example/');
+    store.submit('https://second.example/');
+
+    const [first, second] = view.http.match(`${API}/api/v1/traces`);
+    expect(first?.request.body).toEqual({ url: 'https://first.example/' });
+    expect(first?.cancelled).toBe(true);
+    expect(second?.cancelled).toBe(false);
   });
 
   it('rejects an event that does not match the contracts and stops listening', async () => {
@@ -187,7 +208,8 @@ describe('A failed Trace (FR-8)', () => {
     ['DNS_FAILURE', /DNS lookup failed/i, 'Try again'],
     ['NO_IPV4', /only IPv6/i, 'Try another URL'],
     ['BLOCKED_DESTINATION', /private or reserved/i, 'Try another URL'],
-  ])('explains %s and offers an action', async (code, explanation, action) => {
+    ['INTERNAL', /went wrong on the measurement server/i, 'Try again'],
+  ])('explains %s, adds the server message as detail, and offers an action', async (code, explanation, action) => {
     const view = await renderApp();
     const stream = await submit(view);
     send(view, stream, 'phase', { phase: 'failed', at: AT });
@@ -196,6 +218,7 @@ describe('A failed Trace (FR-8)', () => {
     expect(phaseAnnouncement().textContent).toContain('Failed');
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toMatch(explanation);
+    expect(within(alert).getByText('server message')).toBeTruthy();
     expect(within(alert).getByRole('button', { name: action })).toBeTruthy();
     expect(stream.closed).toBe(true);
   });
