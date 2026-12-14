@@ -104,6 +104,45 @@ describe('HopPopup (FR-17)', () => {
     expect(closed).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves Escape alone when something else has already handled it', async () => {
+    const { closed } = await renderPopup(hopDetails(responding(), null));
+
+    const handled = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    handled.preventDefault();
+    document.dispatchEvent(handled);
+
+    expect(closed).not.toHaveBeenCalled();
+  });
+
+  it('leaves Escape to a text field, where it clears or cancels the typing', async () => {
+    const { closed } = await renderPopup(hopDetails(responding(), null));
+    const input = document.createElement('input');
+    const textarea = document.createElement('textarea');
+    const editable = document.createElement('div');
+    editable.setAttribute('contenteditable', '');
+    document.body.append(input, textarea, editable);
+
+    for (const field of [input, textarea, editable]) {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    }
+
+    expect(closed).not.toHaveBeenCalled();
+    input.remove();
+    textarea.remove();
+    editable.remove();
+  });
+
+  it('closes on Escape from a button, such as the Hop button in the list', async () => {
+    const { closed } = await renderPopup(hopDetails(responding(), null));
+    const button = document.createElement('button');
+    document.body.append(button);
+
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(closed).toHaveBeenCalledOnce();
+    button.remove();
+  });
+
   it('closes on a click outside it, but not on a click inside it', async () => {
     const { closed, dialog } = await renderPopup(hopDetails(responding(), null));
 
