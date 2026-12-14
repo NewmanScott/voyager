@@ -135,7 +135,7 @@ POST /traces
 
 Enrichment tries more than one placement source for each Responding Hop, in order ([ADR-0006](../adr/0006-placement-uses-ripe-ipmap-before-geolite2.md)). A source's location is used only if it passes the plausibility check; one that fails falls through to the next source. The decision is a pure function over the sources' answers.
 
-1. **Anycast:** if RIPE IPmap's latency engine reports `anycast: true` for the IP, the Hop is `{ placed: false, reason: 'anycast' }`. No source places it.
+1. **Anycast:** only the Destination can be anycast (#49). If RIPE IPmap's latency engine reports `anycast: true` for the Destination Hop (the Responding Hop whose IP is the Destination's), it is `{ placed: false, reason: 'anycast' }` and no source places it. For any other Hop, an anycast answer counts as no IPmap answer: the Hop goes on to the hostname step, then GeoLite2.
 2. **RIPE IPmap:** used only when its answer has a `latency` contribution. Its accuracy radius is `latency.radius.maxDistanceMetres`. If it passes the check, the Hop is `{ placed: true, source: 'ipmap' }` and takes IPmap's city, country and point.
 3. **Hostname:** the city code a carrier puts in the Hop's hostname (#44; spike 0002 §2). Only hostnames under an allowed carrier suffix are read, each with one pattern anchored to the end of the name that reads the one position where that carrier puts its code, never a scan of the whole name:
 

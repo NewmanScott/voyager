@@ -66,8 +66,9 @@ function check(location: GeoLocation, rttMinMs: number, origin: GeoPoint | null)
 }
 
 /**
- * Where a Responding Hop may be drawn (architecture.md §3.4). An anycast address is never placed.
- * Otherwise each source is tried in order, RIPE IPmap, the hostname's city code, then GeoLite2,
+ * Where a Responding Hop may be drawn (architecture.md §3.4). An IPmap answer of anycast is never
+ * placed; enrichment gives one only for the Destination Hop, since only the Destination can be
+ * anycast (#49). Otherwise each source is tried in order, RIPE IPmap, the hostname's city code, then GeoLite2,
  * and the first location that passes the check is used. If none does, the Hop keeps GeoLite2's
  * location and is Unplaced with GeoLite2's reason. Pure: no I/O.
  */
