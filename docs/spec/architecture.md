@@ -99,7 +99,7 @@ interface TraceRun {
   - Runs `traceroute -U -n -q 3 -m 30 -w 2 <ip>` with `execFile` (never a shell), with the IP as the only variable argument. It parses each line as it streams in.
   - Runs the HTTP Check with the pinned HTTP client ([security.md](./security.md) §5).
   - Its Origin is the API server, located through GeoLite2 on its own public IP.
-- **`FakeTraceSource`** (`TRACE_SOURCE=fake`): plays back a recording from `packages/contracts/fixtures/recordings/` with no network access, for tests, offline work and the end-to-end test. The recorded Destination is swapped for the one being traced. Selected only by configuration, and for development and tests only: config refuses `TRACE_SOURCE=fake` when `NODE_ENV=production`, and the production image does not ship the recordings.
+- **`FakeTraceSource`** (`TRACE_SOURCE=fake`): plays back the recording `FAKE_RECORDING` names (default `reachable`) from `packages/contracts/fixtures/recordings/` with no network access, for tests, offline work and the end-to-end test. The recorded Destination is swapped for the one being traced. Selected only by configuration, and for development and tests only: config refuses `TRACE_SOURCE=fake` when `NODE_ENV=production`, and the production image does not ship the recordings.
 - Fallback across sources is forbidden ([ADR-0002](../adr/0002-globalping-default-trace-source-no-silent-fallback.md)).
 
 ### 3.3 Trace lifecycle
@@ -116,7 +116,8 @@ POST /traces
                                          httpCheck runs at the same time
                                          once the Route ends: emit warning* (TRACE_TRUNCATED,
                                          DESTINATION_NOT_REACHED), not only at ready (#18)
-     enriching  await one RIPE IPmap request, then enrich the Destination and every Responding Hop
+     enriching  await one RIPE IPmap request, then check the Origin against the Route (ORIGIN_LOCATION_DOUBTFUL if it is wrong),
+                then enrich the Destination and every Responding Hop
                 (IPmap, then the hostname's city code, then GeoLite2 read locally, + plausibility); emit hop updates; ENRICHMENT_PARTIAL if any Responding Hop is Unplaced
                 await httpCheck (bounded by HTTP_CHECK_TIMEOUT_MS and the overall timeout);
                 emit its warnings, httpCheck, and HTTP_CHECK_FAILED if it failed or timed out
@@ -133,7 +134,7 @@ POST /traces
 
 ### 3.4 Enrichment and placement
 
-Enrichment tries more than one placement source for each Responding Hop, in order ([ADR-0006](../adr/0006-placement-uses-ripe-ipmap-before-geolite2.md)). A source's location is used only if it passes the plausibility check; one that fails falls through to the next source. The decision, the anycast rule included, is one pure function over the sources' answers, the Hop's minimum RTT, whether it is the Destination Hop, and the Origin's point.
+Enrichment tries more than one placement source for each Responding Hop, in order ([ADR-0006](../adr/0006-placement-uses-ripe-ipmap-before-geolite2.md)). A source's location is used only if it passes the plausibility check; one that fails falls through to the next source. The decision, the anycast rule included, is one pure function over the sources' answers, the Hop's minimum RTT, whether it is the Destination Hop, and the Trace's Reference (the Origin's point, or a Hop's location when the Origin is doubtful: see the Origin check below).
 
 1. **Anycast:** only the Destination can be anycast (#49). If RIPE IPmap's latency engine reports `anycast: true` for the Destination Hop (the Responding Hop whose IP is the Destination's), it is `{ placed: false, reason: 'anycast' }` and no source places it. For any other Hop, an anycast answer counts as no IPmap answer: the Hop goes on to the hostname step, then GeoLite2.
 2. **RIPE IPmap:** used only when its answer has a `latency` contribution. Its accuracy radius is `latency.radius.maxDistanceMetres`. If it passes the check, the Hop is `{ placed: true, source: 'ipmap' }` and takes IPmap's city, country and point.
@@ -151,7 +152,13 @@ Enrichment tries more than one placement source for each Responding Hop, in orde
 4. **GeoLite2 City:** locate the IP (location point, accuracy radius, city, country). If it passes the check, the Hop is `{ placed: true, source: 'geolite2' }`.
 5. **Otherwise** the Hop keeps GeoLite2's location and is Unplaced with GeoLite2's reason. Country-only results give `reason: 'country-only'`, and so does a city with no point. No result gives `reason: 'no-location'`. A city-level point that fails the check gives `reason: 'implausible'`.
 
-**Plausibility check:** the largest possible distance is `maxKm = (rttMin_ms / 2) × 200 km/ms`, using light in fibre at about ⅔c, plus the source's accuracy radius. If the great-circle distance from the Origin is greater than `maxKm`, the location fails. If the Origin has no point, the check is skipped. A Hop is placed only with a city-level point that passes the check.
+**Plausibility check:** the largest possible distance is `maxKm = (rttMin_ms / 2) × 200 km/ms`, using light in fibre at about ⅔c, plus the source's accuracy radius, plus the Reference's radius. If the great-circle distance from the Reference is greater than `maxKm`, the location fails. If the Origin has no point, the check is skipped. A Hop is placed only with a city-level point that passes the check.
+
+**Origin check** (#54): Globalping's stated location for a Probe can be wrong, and then every Hop fails the check. So once IPmap has answered, and before any Hop is placed, the Origin's stated point is checked against the Route, once per Trace, by one pure function (`referenceFor`):
+- The evidence is the Responding Hops IPmap places with latency evidence (step 2), the most trusted locations there are.
+- The Origin is doubtful when there are at least 2 such Hops and more than half of them fail the plausibility check from its stated point. With fewer than 2, or half or fewer failing, the Reference is the stated point with a radius of 0 km.
+- A doubtful Origin's Reference is the IPmap location of the evidence Hop with the lowest minimum RTT. Its radius is that location's accuracy radius plus `(rttMin_ms / 2) × 200 km/ms`. This is the triangle inequality: the Probe is within that distance of the Reference, so adding it to every Hop's `maxKm` can only widen the check, never make it too tight. Every Hop, the Reference Hop included, then goes through the steps above against the Reference.
+- A doubtful Origin raises `ORIGIN_LOCATION_DOUBTFUL`, before any Hop is sent again enriched, naming the stated city and the Reference Hop's city. The Origin itself is not changed: the `origin` event and snapshot keep Globalping's stated city and point, so the page claims no more than it knows.
 
 **IPmap requests:**
 - One batched `GET https://ipmap-api.ripe.net/v1/locate/all?resources=…&client=voyager` per Trace, sent once the Route ends. Enrichment awaits its answer (or its failure), then reads GeoLite2, a local synchronous lookup, for each address; running the two in parallel would gain nothing. It holds the Destination and the Responding Hops: only public addresses, never the Viewer's IP (security.md §9).
@@ -217,6 +224,7 @@ src/app/
 | `CORS_ALLOWED_ORIGINS` | `https://voyager-web.onrender.com` | Comma-separated exact origins |
 | `TRUST_PROXY_HOPS` | `3` | How many proxy hops to trust when reading `X-Forwarded-For`: Render's sidecar, Render internal, Cloudflare edge ([spike 0001](../spikes/0001-render-network-feasibility.md)) |
 | `TRACE_SOURCE` | `globalping` | `globalping` (default) or `fake` (development and tests only: refused when `NODE_ENV=production`). `local` is not built (spike 0001) |
+| `FAKE_RECORDING` | `reachable` | Optional; `reachable` is the default. The recording `TRACE_SOURCE=fake` plays back, by file name in `packages/contracts/fixtures/recordings/`; a plain name only |
 | `GLOBALPING_API_URL` | `https://api.globalping.io/v1` | Optional; this is the default |
 | `GLOBALPING_TOKEN` | *(secret)* | Optional. Without it (or empty), Globalping is called unauthenticated, with lower limits. Never logged |
 | `DEFAULT_PROBE_LOCATION` | `Virginia+US` | Globalping `magic` location (terms join with `+`; a comma matches no Probe) |
