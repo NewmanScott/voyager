@@ -95,12 +95,17 @@ async function renderApp() {
   return { ...view, http };
 }
 
-/** Submits `url` and answers the POST with 202; returns the opened event stream. */
-async function submit(view: Awaited<ReturnType<typeof renderApp>>, url = 'https://example.com/') {
+/** Types `url` into the form and submits it. */
+function typeUrl(url: string) {
   const input = screen.getByLabelText('Website URL');
   (input as HTMLInputElement).value = url;
   input.dispatchEvent(new Event('input'));
   screen.getByRole('button', { name: 'Trace route' }).click();
+}
+
+/** Submits `url` and answers the POST with 202; returns the opened event stream. */
+async function submit(view: Awaited<ReturnType<typeof renderApp>>, url = 'https://example.com/') {
+  typeUrl(url);
 
   const post = view.http.expectOne(`${API}/api/v1/traces`);
   expect(post.request.method).toBe('POST');
@@ -179,6 +184,43 @@ describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
     expect(screen.getByText(/only 93\.184\.215\.14 is traced/)).toBeTruthy();
   });
 
+  it('shows the Destination IP of an IP-literal Target, typed by the Viewer, with no DNS lookup', async () => {
+    const view = await renderApp();
+    const stream = await submit(view, 'http://1.1.1.1/');
+    send(view, stream, 'phase', { phase: 'resolving', at: AT });
+
+    // No dns event comes for an IP literal (security.md §4), yet the Destination is known.
+    const destination = screen.getByRole('region', { name: 'Destination' });
+    expect(within(destination).getByText('1.1.1.1')).toBeTruthy();
+    expect(destination.textContent).toMatch(/you typed an IP address, so there was no DNS lookup/i);
+    expect(screen.queryByRole('region', { name: 'DNS' })).toBeNull();
+
+    send(view, stream, 'phase', { phase: 'ready', at: AT });
+    send(view, stream, 'completed', readyTrace({
+      target: { url: 'http://1.1.1.1/', hostname: '1.1.1.1', scheme: 'http' },
+      dns: null,
+      destination: {
+        ip: '1.1.1.1',
+        network: { asn: null, organisation: null },
+        location: { city: null, country: null, point: null, accuracyRadiusKm: null },
+      },
+    }));
+    expect(phaseAnnouncement().textContent).toContain('Ready');
+    expect(within(screen.getByRole('region', { name: 'Destination' })).getByText('1.1.1.1')).toBeTruthy();
+  });
+
+  it('shows the Destination IP picked by DNS once the dns event arrives', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'resolving', at: AT });
+    expect(screen.queryByRole('region', { name: 'Destination' })).toBeNull();
+
+    send(view, stream, 'dns', DNS);
+    const destination = screen.getByRole('region', { name: 'Destination' });
+    expect(within(destination).getByText('93.184.215.14')).toBeTruthy();
+    expect(destination.textContent).toMatch(/picked from DNS/i);
+  });
+
   it('cancels a pending submission when a new one starts, so its late answer is ignored', async () => {
     const view = await renderApp();
     const store = TestBed.inject(TraceStore);
@@ -233,26 +275,71 @@ describe('A failed Trace (FR-8)', () => {
     expect(view.http.expectOne(`${API}/api/v1/traces`).request.body).toEqual({ url: 'https://example.com/a' });
   });
 
-  it('shows the problem detail when the API refuses the Target', async () => {
+  it('explains a Target the API refuses, with the problem detail under it', async () => {
     const view = await renderApp();
-    const input = screen.getByLabelText('Website URL');
-    (input as HTMLInputElement).value = 'https://exa mple.com';
-    input.dispatchEvent(new Event('input'));
-    screen.getByRole('button', { name: 'Trace route' }).click();
+    typeUrl('http://10.0.0.1/');
 
     view.http.expectOne(`${API}/api/v1/traces`).flush(
       {
-        type: 'https://voyager/errors/invalid-url',
-        title: 'Invalid URL',
-        status: 400,
-        code: 'INVALID_URL',
-        detail: 'The URL could not be read. Check it and try again.',
+        type: 'https://voyager/errors/blocked-destination',
+        title: 'Blocked destination',
+        status: 422,
+        code: 'BLOCKED_DESTINATION',
+        detail: '10.0.0.1 is a private or reserved address, which Voyager does not trace.',
       },
-      { status: 400, statusText: 'Bad Request' },
+      { status: 422, statusText: 'Unprocessable Entity' },
     );
     view.detectChanges();
 
-    expect(screen.getByRole('alert').textContent).toContain('The URL could not be read.');
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('This address is private or reserved, so Voyager does not trace it.');
+    expect(within(alert).getByText('10.0.0.1 is a private or reserved address, which Voyager does not trace.')).toBeTruthy();
+    expect(within(alert).getByRole('button', { name: 'Try another URL' })).toBeTruthy();
     expect(FakeEventSource.instances).toHaveLength(0);
+  });
+});
+
+describe('Checking a Target in the browser before sending it (FR-2)', () => {
+  it.each([
+    ['https://exa mple.com', /isn.t a website address Voyager can trace/i, 'The URL could not be read. Check it and try again.'],
+    ['ftp://example.com', /http:\/\/ or https:\/\//i, 'Only http:// and https:// URLs can be traced.'],
+    ['https://example.com:8443', /standard port/i, 'Only the default port for http or https can be traced.'],
+    ['http://user:pw@example.com', /user name or password/i, 'Remove the user name and password from the URL.'],
+    ['http://intranet', /isn.t a website address Voyager can trace/i, 'intranet is a local name. Enter a full public hostname such as example.com.'],
+    ['http://foo.internal', /isn.t a website address Voyager can trace/i, 'foo.internal is a local, internal or hosting-platform name, which Voyager does not trace.'],
+  ])('rejects %s with a specific message and never sends it', async (url, explanation, detail) => {
+    const view = await renderApp();
+    typeUrl(url);
+    view.detectChanges();
+
+    view.http.expectNone(`${API}/api/v1/traces`);
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toMatch(explanation);
+    expect(within(alert).getByText(detail)).toBeTruthy();
+    expect(within(alert).getByRole('button', { name: 'Try another URL' })).toBeTruthy();
+    expect(phaseAnnouncement().textContent).toContain('Failed');
+  });
+
+  it("rejects the API's own hostname, taken from the runtime config", async () => {
+    const view = await renderApp();
+    typeUrl('https://api.test/api/v1/health');
+    view.detectChanges();
+
+    view.http.expectNone(`${API}/api/v1/traces`);
+    expect(screen.getByRole('alert').textContent).toContain('api.test');
+  });
+
+  it('adds https:// to a bare hostname and sends the normalised URL', async () => {
+    const view = await renderApp();
+    typeUrl('example.com/a#top');
+
+    expect(view.http.expectOne(`${API}/api/v1/traces`).request.body).toEqual({ url: 'https://example.com/a' });
+  });
+
+  it('leaves the IP policy to the server: an IP literal is sent as it is', async () => {
+    const view = await renderApp();
+    typeUrl('http://1.1.1.1');
+
+    expect(view.http.expectOne(`${API}/api/v1/traces`).request.body).toEqual({ url: 'http://1.1.1.1/' });
   });
 });

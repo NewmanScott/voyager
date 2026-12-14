@@ -6,8 +6,10 @@ import {
   CreateTraceResponse,
   Problem,
   TRACES_ROUTE,
+  checkTargetUrl,
   type DnsResult,
   type Phase,
+  type ProblemCode,
   type TraceEvent,
   type Warning,
 } from '@voyager/contracts';
@@ -17,12 +19,22 @@ import {
   CONNECTION_LOST,
   FAILURE_EXPLANATIONS,
   INVALID_RESPONSE,
+  REFUSAL_EXPLANATIONS,
   SERVER_UNREACHABLE,
   type FailureExplanation,
 } from './failure-messages';
 
 /** The Phase as the client sees it: `idle` before any submission, `submitting` until the 202. */
 export type ClientPhase = 'idle' | 'submitting' | Phase;
+
+/**
+ * The IP being traced and how it was found: picked from DNS, or typed by the Viewer as an IPv4
+ * literal, which is its own Destination with no DNS lookup (security.md §4).
+ */
+export interface DestinationView {
+  ip: string;
+  foundBy: 'dns' | 'ipLiteral';
+}
 
 const RUNNING: readonly ClientPhase[] = ['submitting', 'resolving', 'tracing', 'enriching'];
 
@@ -32,9 +44,13 @@ export class TraceStore {
   private readonly http = inject(HttpClient);
   private readonly config = inject(RUNTIME_CONFIG);
   private readonly openEventSource = inject(EVENT_SOURCE_FACTORY);
+  /** The API's own hostname, which the URL rules refuse as a Target. */
+  private readonly apiHostname = new URL(this.config.apiBaseUrl).hostname;
 
   private readonly phaseSignal = signal<ClientPhase>('idle');
   private readonly dnsSignal = signal<DnsResult | null>(null);
+  /** The IPv4-literal Target of the followed Trace: its Destination, as no `dns` event will come. */
+  private readonly literalDestinationSignal = signal<string | null>(null);
   private readonly warningsSignal = signal<readonly Warning[]>([]);
   private readonly failureSignal = signal<FailureExplanation | null>(null);
 
@@ -42,6 +58,12 @@ export class TraceStore {
   readonly dns = this.dnsSignal.asReadonly();
   readonly warnings = this.warningsSignal.asReadonly();
   readonly failure = this.failureSignal.asReadonly();
+  readonly destination = computed((): DestinationView | null => {
+    const dns = this.dnsSignal();
+    if (dns !== null) return { ip: dns.destinationIp, foundBy: 'dns' };
+    const literal = this.literalDestinationSignal();
+    return literal === null ? null : { ip: literal, foundBy: 'ipLiteral' };
+  });
   readonly running = computed(() => RUNNING.includes(this.phaseSignal()));
 
   private lastUrl: string | null = null;
@@ -55,21 +77,30 @@ export class TraceStore {
     });
   }
 
-  /** Starts a Trace of `url` and follows it live. */
+  /**
+   * Starts a Trace of `url` and follows it live. The URL rules run here first, so a Target they
+   * refuse is explained without a request; the API checks every Target again (FR-2).
+   */
   submit(url: string): void {
     this.stopListening();
     this.lastUrl = url;
     this.phaseSignal.set('submitting');
     this.dnsSignal.set(null);
+    this.literalDestinationSignal.set(null);
     this.warningsSignal.set([]);
     this.failureSignal.set(null);
 
+    const checked = checkTargetUrl(url, { apiHostname: this.apiHostname });
+    if (!checked.ok) {
+      this.fail(this.explainCode(checked.code, checked.message));
+      return;
+    }
     this.submission = this.http
-      .post<unknown>(`${this.config.apiBaseUrl}${API_PREFIX}${TRACES_ROUTE}`, { url })
+      .post<unknown>(`${this.config.apiBaseUrl}${API_PREFIX}${TRACES_ROUTE}`, { url: checked.url.href })
       .subscribe({
         next: (body) => {
           const created = CreateTraceResponse.safeParse(body);
-          if (created.success) this.follow(created.data.links.events);
+          if (created.success) this.follow(created.data.links.events, checked.ipv4Literal ? checked.hostname : null);
           else this.fail(INVALID_RESPONSE);
         },
         error: (error: unknown) => {
@@ -83,7 +114,9 @@ export class TraceStore {
     if (this.lastUrl !== null) this.submit(this.lastUrl);
   }
 
-  private follow(eventsPath: string): void {
+  /** `literalDestination` is the Target's hostname when it is an IPv4 literal. */
+  private follow(eventsPath: string, literalDestination: string | null): void {
+    this.literalDestinationSignal.set(literalDestination);
     const source = this.openEventSource(`${this.config.apiBaseUrl}${eventsPath}`);
     this.closeStream = listenToTraceStream(source, {
       event: (event) => {
@@ -131,7 +164,13 @@ export class TraceStore {
     if (!(error instanceof HttpErrorResponse)) return SERVER_UNREACHABLE;
     const problem = Problem.safeParse(error.error);
     if (!problem.success) return SERVER_UNREACHABLE;
-    return { message: problem.data.detail ?? problem.data.title, action: 'edit' };
+    return this.explainCode(problem.data.code, problem.data.detail ?? problem.data.title);
+  }
+
+  /** The explanation for a refused Target, with what exactly was wrong as its detail. */
+  private explainCode(code: ProblemCode, detail: string): FailureExplanation {
+    const explanation = REFUSAL_EXPLANATIONS[code];
+    return explanation ? { ...explanation, detail } : { message: detail, action: 'edit' };
   }
 
   private stopListening(): void {

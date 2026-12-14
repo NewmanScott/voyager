@@ -10,7 +10,6 @@ import {
   tracePath,
   type Trace,
 } from '@voyager/contracts';
-import { parseTarget } from '../target/target.js';
 import type { StoredEvent, Traces } from '../traces/traces.js';
 import { problem, sendProblem } from './problem.js';
 
@@ -31,7 +30,7 @@ const SSE_HEADERS = {
 const TraceParams = z.object({ id: z.string() });
 
 const notFound = () =>
-  problem('TRACE_NOT_FOUND', 404, 'This Trace does not exist or has expired. Start a new one.');
+  problem('TRACE_NOT_FOUND', 'This Trace does not exist or has expired. Start a new one.');
 
 /** `Last-Event-ID` → the last event the client has seen; anything unusable means "none". */
 function lastEventId(header: string | string[] | undefined): number {
@@ -56,11 +55,9 @@ export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api
     TRACES_ROUTE,
     { schema: { body: CreateTraceRequest } },
     async (request, reply) => {
-      const parsed = parseTarget(request.body.url);
-      if (!parsed.ok) {
-        return sendProblem(reply, problem(parsed.code, 400, 'The URL could not be read. Check it and try again.'));
-      }
-      const trace = traces.start(parsed.target);
+      const created = traces.create(request.body.url);
+      if (!created.ok) return sendProblem(reply, problem(created.code, created.message));
+      const { trace } = created;
       request.log.info({ traceId: trace.id, hostname: trace.target.hostname }, 'Trace started');
       const body: CreateTraceResponse = {
         traceId: trace.id,

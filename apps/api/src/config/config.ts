@@ -7,6 +7,14 @@ const exactOrigin = z
     error: 'must be an exact origin such as https://voyager-web.onrender.com',
   });
 
+/** A bare hostname such as voyager-api.onrender.com: no scheme, port or path. Lowercased. */
+const hostname = z
+  .string()
+  .transform((value) => value.trim().toLowerCase())
+  .refine((value) => parseHttpUrl(`https://${value}`)?.host === value, {
+    error: 'must be a bare hostname such as voyager-api.onrender.com',
+  });
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -26,6 +34,8 @@ const EnvSchema = z.object({
   RENDER_GIT_COMMIT: z.string().min(1).optional(),
   TRACE_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
   TRACE_TTL_SECONDS: z.coerce.number().int().positive().default(600),
+  API_HOSTNAME: hostname.optional(),
+  RENDER_EXTERNAL_HOSTNAME: hostname.optional(),
 });
 
 const ConfigSchema = EnvSchema.transform((env) => ({
@@ -40,6 +50,8 @@ const ConfigSchema = EnvSchema.transform((env) => ({
   traceTimeoutMs: env.TRACE_TIMEOUT_MS,
   /** A finished Trace is kept this long, then forgotten (ADR-0004). */
   traceTtlMs: env.TRACE_TTL_SECONDS * 1000,
+  /** The API's own public hostname, rejected as a Target (security.md §3.7). `null` when unknown. */
+  apiHostname: env.API_HOSTNAME ?? env.RENDER_EXTERNAL_HOSTNAME ?? null,
 }));
 
 export type Config = z.output<typeof ConfigSchema>;

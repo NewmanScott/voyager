@@ -3,6 +3,10 @@ import { PROBLEM_CONTENT_TYPE, type Problem, type ProblemCode } from '@voyager/c
 
 const TITLES: Record<ProblemCode, string> = {
   INVALID_URL: 'Invalid URL',
+  UNSUPPORTED_SCHEME: 'Unsupported scheme',
+  PORT_NOT_ALLOWED: 'Port not allowed',
+  CREDENTIALS_NOT_ALLOWED: 'Credentials not allowed',
+  BLOCKED_DESTINATION: 'Blocked destination',
   TRACE_NOT_FOUND: 'Trace not found',
   BAD_REQUEST: 'Bad request',
   NOT_FOUND: 'Not found',
@@ -10,6 +14,25 @@ const TITLES: Record<ProblemCode, string> = {
   UNSUPPORTED_MEDIA_TYPE: 'Unsupported media type',
   CLIENT_ERROR: 'Client error',
   INTERNAL: 'Internal error',
+};
+
+/**
+ * The HTTP status of each code (api.md §5). A URL rule is a 400; a blocked IP literal is found
+ * before any DNS, so it is a 422. `CLIENT_ERROR` stands for any other 4xx and keeps the framework's status.
+ */
+const STATUSES: Record<ProblemCode, number> = {
+  INVALID_URL: 400,
+  UNSUPPORTED_SCHEME: 400,
+  PORT_NOT_ALLOWED: 400,
+  CREDENTIALS_NOT_ALLOWED: 400,
+  BLOCKED_DESTINATION: 422,
+  TRACE_NOT_FOUND: 404,
+  BAD_REQUEST: 400,
+  NOT_FOUND: 404,
+  PAYLOAD_TOO_LARGE: 413,
+  UNSUPPORTED_MEDIA_TYPE: 415,
+  CLIENT_ERROR: 400,
+  INTERNAL: 500,
 };
 
 /** Framework client errors with a code of their own. Any other 4xx keeps its status as `CLIENT_ERROR`. */
@@ -20,7 +43,8 @@ const CLIENT_ERRORS: Partial<Record<number, { code: ProblemCode; detail: string 
   415: { code: 'UNSUPPORTED_MEDIA_TYPE', detail: 'The request content type is not supported.' },
 };
 
-export function problem(code: ProblemCode, status: number, detail?: string): Problem {
+/** The problem body for `code`, with that code's status unless `status` overrides it (only `CLIENT_ERROR` does). */
+export function problem(code: ProblemCode, detail?: string, status: number = STATUSES[code]): Problem {
   return {
     type: `https://voyager/errors/${code.toLowerCase().replaceAll('_', '-')}`,
     title: TITLES[code],
@@ -41,7 +65,7 @@ export function sendProblem(reply: FastifyReply, body: Problem): FastifyReply {
  */
 export function registerProblemHandlers(app: FastifyInstance): void {
   app.setNotFoundHandler((request, reply) =>
-    sendProblem(reply, problem('NOT_FOUND', 404, `No route for ${request.method} ${request.url}.`)),
+    sendProblem(reply, problem('NOT_FOUND', `No route for ${request.method} ${request.url}.`)),
   );
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
@@ -52,11 +76,11 @@ export function registerProblemHandlers(app: FastifyInstance): void {
       return sendProblem(
         reply,
         known
-          ? problem(known.code, status, known.detail)
-          : problem('CLIENT_ERROR', status, 'The request was rejected.'),
+          ? problem(known.code, known.detail)
+          : problem('CLIENT_ERROR', 'The request was rejected.', status),
       );
     }
     request.log.error({ err: error }, 'unhandled error');
-    return sendProblem(reply, { ...problem('INTERNAL', 500), requestId: request.id });
+    return sendProblem(reply, { ...problem('INTERNAL'), requestId: request.id });
   });
 }

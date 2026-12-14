@@ -34,7 +34,9 @@ The API is public and unauthenticated. Any client can make it perform network ac
 4. `username` and `password` must be empty.
 5. Hostname: international names are converted to punycode by `URL`. It must be a valid name, or an IPv4 literal. IPv6 literals are rejected in the MVP. Single-label names (`localhost`, `intranet`) are rejected.
 6. The fragment is dropped, and the path and query are kept for the HTTP Check.
-7. Rejected outright: `*.localhost`, `*.local`, `*.internal`, `*.onrender.com` (other Render services), and the API's own hostname.
+7. Rejected outright: `*.localhost`, `*.local`, `*.internal`, `*.onrender.com` (other Render services), and the API's own hostname (`API_HOSTNAME`, else Render's `RENDER_EXTERNAL_HOSTNAME`). Each suffix also covers the bare name, and a trailing dot is ignored.
+
+Rules 1–7 live in `packages/contracts` (`checkTargetUrl`), so the browser's pre-check and the API run the same code; the API is the authority. A failure of rule 5 or 7 is `INVALID_URL`. An IPv4-literal hostname then goes straight to the IP policy (§4): blocked is a `422 BLOCKED_DESTINATION` before any DNS, allowed makes it the Destination and DNS is skipped.
 
 ## 4. IP policy (`ip-policy/`) and DNS
 

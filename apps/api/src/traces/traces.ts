@@ -1,8 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
-import type { FailureCode, Phase, Target, Trace, TraceEvent, Warning } from '@voyager/contracts';
-import type { Dns, DnsOutcome } from '../dns/dns.js';
+import type {
+  Destination,
+  DnsResult,
+  FailureCode,
+  Phase,
+  Target,
+  TargetProblemCode,
+  Trace,
+  TraceEvent,
+  Warning,
+} from '@voyager/contracts';
+import type { Dns, DnsFailureCode } from '../dns/dns.js';
 import type { EventListener, TraceStore } from '../store/store.js';
+import { parseTarget, type AllowedIp, type DestinationLookup } from '../target/target.js';
 
 /** An event in a Trace's log with its SSE `id`; `http/` formats these without importing `store/`. */
 export type { StoredEvent } from '../store/store.js';
@@ -16,7 +27,19 @@ export interface TracesOptions {
   /** A finished Trace is kept this long (`TRACE_TTL_SECONDS`). */
   traceTtlMs: number;
   log: FastifyBaseLogger;
+  /** The API's own public hostname, refused as a Target (security.md §3.7). `null` if unknown. */
+  apiHostname: string | null;
 }
+
+/** A started Trace, or why the submitted URL was refused before any Trace started. */
+export type CreateOutcome =
+  | { ok: true; trace: Trace }
+  | { ok: false; code: TargetProblemCode; message: string };
+
+/** The Destination and how it was found: `dns` is `null` for an IP-literal Target. */
+type FoundDestination =
+  | { ok: true; destinationIp: AllowedIp; dns: DnsResult | null; allowedCount: number }
+  | { ok: false; code: DnsFailureCode };
 
 /** The abort reason when a Trace runs past `TRACE_TIMEOUT_MS`. */
 class TraceTimeout extends Error {
@@ -68,20 +91,36 @@ function newTrace(id: string, target: Target, createdAt: string): Trace {
   };
 }
 
-const UNKNOWN_NETWORK = { asn: null, organisation: null };
-const UNKNOWN_LOCATION = { city: null, country: null, point: null, accuracyRadiusKm: null };
+/** The Destination before enrichment: only its IP is known. */
+function unenrichedDestination(destinationIp: AllowedIp): Destination {
+  return {
+    ip: destinationIp,
+    network: { asn: null, organisation: null },
+    location: { city: null, country: null, point: null, accuracyRadiusKm: null },
+  };
+}
 
 /**
  * Creates Traces and runs each through its Phases (architecture.md §3.3), recording every change
- * in the store as an event. There is no Trace Source yet, so a Trace is `ready` once DNS resolves.
+ * in the store as an event. There is no Trace Source yet, so a Trace is `ready` once its Destination is known.
  */
 export class Traces {
   private readonly running = new Map<string, { controller: AbortController; done: Promise<void> }>();
 
   constructor(private readonly options: TracesOptions) {}
 
-  /** Starts a Trace of `target` and returns its first snapshot (`resolving`). */
-  start(target: Target): Trace {
+  /**
+   * Parses the URL a Viewer submitted and, if every URL rule and the IP policy allow it, starts a
+   * Trace of it. Returns the first snapshot (`resolving`), or the code it was refused with.
+   */
+  create(url: string): CreateOutcome {
+    const parsed = parseTarget(url, { apiHostname: this.options.apiHostname });
+    if (!parsed.ok) return parsed;
+    return { ok: true, trace: this.start(parsed.target, parsed.lookup) };
+  }
+
+  /** Starts a Trace of `target`, whose Destination is found as `lookup` says. */
+  private start(target: Target, lookup: DestinationLookup): Trace {
     const { store, now, traceTimeoutMs } = this.options;
     const at = now().toISOString();
     const trace = newTrace(randomUUID(), target, at);
@@ -92,7 +131,7 @@ export class Traces {
     const timer = setTimeout(() => {
       controller.abort(new TraceTimeout());
     }, traceTimeoutMs);
-    const done = this.run(trace, controller.signal)
+    const done = this.run(trace, lookup, controller.signal)
       .catch((error: unknown) => {
         // Handled here, at creation, so a crash never becomes an unhandled rejection.
         this.options.log.error({ err: error, traceId: trace.id }, 'Trace run crashed');
@@ -122,7 +161,7 @@ export class Traces {
     await Promise.all(running.map(({ done }) => done));
   }
 
-  private async run(initial: Trace, signal: AbortSignal): Promise<void> {
+  private async run(initial: Trace, lookup: DestinationLookup, signal: AbortSignal): Promise<void> {
     const log = this.options.log.child({ traceId: initial.id, hostname: initial.target.hostname });
     let trace = initial;
     const record = (next: Trace, event: TraceEvent) => {
@@ -131,21 +170,25 @@ export class Traces {
     };
 
     try {
-      const outcome: DnsOutcome = await this.options.dns.resolve(trace.target.hostname, signal);
-      if (!outcome.ok) {
-        this.fail(trace, outcome.code, record, log);
+      const found = await this.findDestination(trace.target.hostname, lookup, signal);
+      if (!found.ok) {
+        this.fail(trace, found.code, record, log);
         return;
       }
-      const { destinationIp } = outcome.dns;
-      log.info({ phase: 'resolving', durationMs: outcome.dns.durationMs, destination: destinationIp }, 'DNS resolved');
-      record(
-        { ...trace, dns: outcome.dns, destination: { ip: destinationIp, network: UNKNOWN_NETWORK, location: UNKNOWN_LOCATION } },
-        { event: 'dns', data: outcome.dns },
-      );
-      if (outcome.allowedCount > 1) {
+      const { destinationIp, dns, allowedCount } = found;
+      const located: Trace = { ...trace, dns, destination: unenrichedDestination(destinationIp) };
+      if (dns === null) {
+        // An IP-literal Target is its own Destination: nothing was resolved, so no `dns` event.
+        log.info({ phase: 'resolving', destination: destinationIp }, 'IP literal needs no DNS');
+        trace = located;
+      } else {
+        log.info({ phase: 'resolving', durationMs: dns.durationMs, destination: destinationIp }, 'DNS resolved');
+        record(located, { event: 'dns', data: dns });
+      }
+      if (allowedCount > 1) {
         const warning: Warning = {
           code: 'MULTIPLE_DESTINATIONS',
-          message: `DNS returned ${outcome.allowedCount} usable IPv4 addresses; only ${destinationIp} is traced.`,
+          message: `DNS returned ${allowedCount} usable IPv4 addresses; only ${destinationIp} is traced.`,
           at: this.options.now().toISOString(),
         };
         record({ ...trace, warnings: [...trace.warnings, warning] }, { event: 'warning', data: warning });
@@ -170,6 +213,20 @@ export class Traces {
       const expiresAt = trace.expiresAt === null ? this.options.now() : new Date(trace.expiresAt);
       this.options.store.expireAt(trace.id, expiresAt);
     }
+  }
+
+  /** The Destination of an IP-literal Target as it is, or of any other Target from DNS. */
+  private async findDestination(
+    hostname: string,
+    lookup: DestinationLookup,
+    signal: AbortSignal,
+  ): Promise<FoundDestination> {
+    if (lookup.by === 'ipLiteral') {
+      return { ok: true, destinationIp: lookup.destinationIp, dns: null, allowedCount: 1 };
+    }
+    const outcome = await this.options.dns.resolve(hostname, signal);
+    if (!outcome.ok) return outcome;
+    return { ok: true, destinationIp: outcome.dns.destinationIp, dns: outcome.dns, allowedCount: outcome.allowedCount };
   }
 
   /** The Trace in its final Phase, stamped with when it finished and when it expires. */

@@ -44,6 +44,7 @@ export async function composeApp(config: Config, options: ComposeOptions = {}): 
         now,
         traceTimeoutMs: config.traceTimeoutMs,
         traceTtlMs: config.traceTtlMs,
+        apiHostname: config.apiHostname,
         log,
       }),
   });
