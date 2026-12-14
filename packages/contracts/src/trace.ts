@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 /** ISO-8601 UTC timestamp (api.md). */
-const Timestamp = z.iso.datetime();
+/** An ISO 8601 UTC instant. */
+export const Timestamp = z.iso.datetime();
 
 /** The stage a Trace is in (GLOSSARY: Phase). */
 export const Phase = z.enum(['resolving', 'tracing', 'enriching', 'ready', 'failed']);
