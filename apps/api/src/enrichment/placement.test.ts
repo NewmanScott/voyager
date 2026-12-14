@@ -70,7 +70,7 @@ describe('placeHop: the reason a Hop is not placed', () => {
   });
 });
 
-describe('placeHop: RIPE IPmap first, then GeoLite2 (architecture.md §3.4)', () => {
+describe('placeHop: anycast, then RIPE IPmap, then the hostname, then GeoLite2 (architecture.md §3.4)', () => {
   /** 500 km east of the Origin: GeoLite2's answer. */
   const GEOLITE = cityAt(500, 50);
   /** 300 km east of the Origin, with IPmap's latency radius of 10 km. */
