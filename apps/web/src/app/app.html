@@ -41,6 +41,21 @@
     }
   }
 
+  <!-- The Destination IP, even for an IP-literal Target, which has no DNS panel (security.md §4). -->
+  @if (trace.destination(); as destination) {
+    <section class="destination" aria-labelledby="destination-heading">
+      <h2 id="destination-heading">Destination</h2>
+      <p>
+        <code>{{ destination.ip }}</code>
+        @if (destination.foundBy === 'ipLiteral') {
+          — you typed an IP address, so there was no DNS lookup.
+        } @else {
+          — picked from DNS.
+        }
+      </p>
+    </section>
+  }
+
   @if (trace.dns(); as dns) {
     <app-dns-panel [dns]="dns" />
   }

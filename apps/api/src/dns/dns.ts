@@ -1,6 +1,6 @@
 import { Resolver } from 'node:dns/promises';
 import type { DnsRecord, DnsResult, FailureCode } from '@voyager/contracts';
-import { classify } from '../ip-policy/ip-policy.js';
+import { classify, type AllowedIp } from '../ip-policy/ip-policy.js';
 
 /** The subset of `node:dns/promises` `Resolver` this module uses, so tests can inject a fake. */
 export interface DnsClient {
@@ -20,7 +20,7 @@ export type DnsOutcome =
   | {
       ok: true;
       /** `dns.destinationIp` is the first A record that `ip-policy` allows: the only address a Trace may act on. */
-      dns: DnsResult;
+      dns: DnsResult & { destinationIp: AllowedIp };
       /** How many A records `ip-policy` allows (more than one raises `MULTIPLE_DESTINATIONS`). */
       allowedCount: number;
     }
@@ -157,16 +157,19 @@ export function createDns(options: DnsOptions): Dns {
       if (result.a.length === 0) {
         return { ok: false, code: result.hasAaaa ? 'NO_IPV4' : 'DNS_NO_RESULT' };
       }
-      const allowed = result.a.filter((ip) => classify(ip).allowed);
-      const [destination] = allowed;
-      if (destination === undefined) return { ok: false, code: 'BLOCKED_DESTINATION' };
+      const allowed = result.a.flatMap((ip): AllowedIp[] => {
+        const classified = classify(ip);
+        return classified.allowed ? [classified.ip] : [];
+      });
+      const [destinationIp] = allowed;
+      if (destinationIp === undefined) return { ok: false, code: 'BLOCKED_DESTINATION' };
       return {
         ok: true,
         allowedCount: allowed.length,
         dns: {
           resolver: RESOLVER_LABEL,
           records: result.records,
-          destinationIp: destination,
+          destinationIp,
           durationMs: options.now() - started,
         },
       };

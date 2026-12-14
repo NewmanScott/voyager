@@ -6,6 +6,12 @@ export type TargetRuleCode = Extract<
   'INVALID_URL' | 'UNSUPPORTED_SCHEME' | 'PORT_NOT_ALLOWED' | 'CREDENTIALS_NOT_ALLOWED'
 >;
 
+/**
+ * The problem codes a submitted Target can be refused with before its Trace starts: a URL rule
+ * (400), or an IP-literal hostname the IP policy blocks (`BLOCKED_DESTINATION`, 422).
+ */
+export type TargetProblemCode = Extract<ProblemCode, TargetRuleCode | 'BLOCKED_DESTINATION'>;
+
 export interface TargetRulesOptions {
   /** The API's own hostname, rejected as a Target along with every name under it. `null` if unknown. */
   apiHostname: string | null;
@@ -36,6 +42,7 @@ const MAX_HOSTNAME_LENGTH = 253;
 const REJECTED_SUFFIXES = ['localhost', 'local', 'internal', 'onrender.com'];
 
 const INVALID = 'The URL could not be read. Check it and try again.';
+const TOO_LONG = `The URL is longer than ${MAX_TARGET_URL_LENGTH} characters.`;
 
 function reject(code: TargetRuleCode, message: string): TargetRulesOutcome {
   return { ok: false, code, message };
@@ -75,7 +82,7 @@ export function checkTargetUrl(input: string, options: TargetRulesOptions): Targ
   const trimmed = input.trim();
   if (trimmed.length === 0) return reject('INVALID_URL', INVALID);
   if (trimmed.length > MAX_TARGET_URL_LENGTH) {
-    return reject('INVALID_URL', `The URL is longer than ${MAX_TARGET_URL_LENGTH} characters.`);
+    return reject('INVALID_URL', TOO_LONG);
   }
   let url: URL;
   try {
@@ -102,7 +109,7 @@ export function checkTargetUrl(input: string, options: TargetRulesOptions): Targ
   }
   url.hash = '';
   if (url.href.length > MAX_TARGET_URL_LENGTH) {
-    return reject('INVALID_URL', `The URL is longer than ${MAX_TARGET_URL_LENGTH} characters.`);
+    return reject('INVALID_URL', TOO_LONG);
   }
   return { ok: true, url, scheme, hostname, ipv4Literal };
 }

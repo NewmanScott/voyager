@@ -184,6 +184,43 @@ describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
     expect(screen.getByText(/only 93\.184\.215\.14 is traced/)).toBeTruthy();
   });
 
+  it('shows the Destination IP of an IP-literal Target, typed by the Viewer, with no DNS lookup', async () => {
+    const view = await renderApp();
+    const stream = await submit(view, 'http://1.1.1.1/');
+    send(view, stream, 'phase', { phase: 'resolving', at: AT });
+
+    // No dns event comes for an IP literal (security.md §4), yet the Destination is known.
+    const destination = screen.getByRole('region', { name: 'Destination' });
+    expect(within(destination).getByText('1.1.1.1')).toBeTruthy();
+    expect(destination.textContent).toMatch(/you typed an IP address, so there was no DNS lookup/i);
+    expect(screen.queryByRole('region', { name: 'DNS' })).toBeNull();
+
+    send(view, stream, 'phase', { phase: 'ready', at: AT });
+    send(view, stream, 'completed', readyTrace({
+      target: { url: 'http://1.1.1.1/', hostname: '1.1.1.1', scheme: 'http' },
+      dns: null,
+      destination: {
+        ip: '1.1.1.1',
+        network: { asn: null, organisation: null },
+        location: { city: null, country: null, point: null, accuracyRadiusKm: null },
+      },
+    }));
+    expect(phaseAnnouncement().textContent).toContain('Ready');
+    expect(within(screen.getByRole('region', { name: 'Destination' })).getByText('1.1.1.1')).toBeTruthy();
+  });
+
+  it('shows the Destination IP picked by DNS once the dns event arrives', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'resolving', at: AT });
+    expect(screen.queryByRole('region', { name: 'Destination' })).toBeNull();
+
+    send(view, stream, 'dns', DNS);
+    const destination = screen.getByRole('region', { name: 'Destination' });
+    expect(within(destination).getByText('93.184.215.14')).toBeTruthy();
+    expect(destination.textContent).toMatch(/picked from DNS/i);
+  });
+
   it('cancels a pending submission when a new one starts, so its late answer is ignored', async () => {
     const view = await renderApp();
     const store = TestBed.inject(TraceStore);

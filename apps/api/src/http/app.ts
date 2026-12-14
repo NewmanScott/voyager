@@ -60,7 +60,6 @@ export async function buildApp(config: Config, options: BuildOptions): Promise<F
       await api.register(traceRoutes, {
         traces,
         heartbeatMs: options.heartbeatMs ?? HEARTBEAT_MS,
-        apiHostname: config.apiHostname,
       });
     },
     { prefix: API_PREFIX },

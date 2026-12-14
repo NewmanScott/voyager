@@ -27,6 +27,15 @@ import {
 /** The Phase as the client sees it: `idle` before any submission, `submitting` until the 202. */
 export type ClientPhase = 'idle' | 'submitting' | Phase;
 
+/**
+ * The IP being traced and how it was found: picked from DNS, or typed by the Viewer as an IPv4
+ * literal, which is its own Destination with no DNS lookup (security.md §4).
+ */
+export interface DestinationView {
+  ip: string;
+  foundBy: 'dns' | 'ipLiteral';
+}
+
 const RUNNING: readonly ClientPhase[] = ['submitting', 'resolving', 'tracing', 'enriching'];
 
 /** The current Trace as signals. The only part of the app that talks to the Trace endpoints. */
@@ -40,6 +49,8 @@ export class TraceStore {
 
   private readonly phaseSignal = signal<ClientPhase>('idle');
   private readonly dnsSignal = signal<DnsResult | null>(null);
+  /** The IPv4-literal Target of the followed Trace: its Destination, as no `dns` event will come. */
+  private readonly literalDestinationSignal = signal<string | null>(null);
   private readonly warningsSignal = signal<readonly Warning[]>([]);
   private readonly failureSignal = signal<FailureExplanation | null>(null);
 
@@ -47,6 +58,12 @@ export class TraceStore {
   readonly dns = this.dnsSignal.asReadonly();
   readonly warnings = this.warningsSignal.asReadonly();
   readonly failure = this.failureSignal.asReadonly();
+  readonly destination = computed((): DestinationView | null => {
+    const dns = this.dnsSignal();
+    if (dns !== null) return { ip: dns.destinationIp, foundBy: 'dns' };
+    const literal = this.literalDestinationSignal();
+    return literal === null ? null : { ip: literal, foundBy: 'ipLiteral' };
+  });
   readonly running = computed(() => RUNNING.includes(this.phaseSignal()));
 
   private lastUrl: string | null = null;
@@ -69,6 +86,7 @@ export class TraceStore {
     this.lastUrl = url;
     this.phaseSignal.set('submitting');
     this.dnsSignal.set(null);
+    this.literalDestinationSignal.set(null);
     this.warningsSignal.set([]);
     this.failureSignal.set(null);
 
@@ -82,7 +100,7 @@ export class TraceStore {
       .subscribe({
         next: (body) => {
           const created = CreateTraceResponse.safeParse(body);
-          if (created.success) this.follow(created.data.links.events);
+          if (created.success) this.follow(created.data.links.events, checked.ipv4Literal ? checked.hostname : null);
           else this.fail(INVALID_RESPONSE);
         },
         error: (error: unknown) => {
@@ -96,7 +114,9 @@ export class TraceStore {
     if (this.lastUrl !== null) this.submit(this.lastUrl);
   }
 
-  private follow(eventsPath: string): void {
+  /** `literalDestination` is the Target's hostname when it is an IPv4 literal. */
+  private follow(eventsPath: string, literalDestination: string | null): void {
+    this.literalDestinationSignal.set(literalDestination);
     const source = this.openEventSource(`${this.config.apiBaseUrl}${eventsPath}`);
     this.closeStream = listenToTraceStream(source, {
       event: (event) => {
