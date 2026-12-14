@@ -591,3 +591,92 @@ describe('The Route on the globe (FR-15, FR-27)', () => {
     expect(route().textContent).not.toContain('Origin');
   });
 });
+
+describe('Inspecting a Hop (FR-14, FR-17)', () => {
+  const UNPLACED: Hop = {
+    index: 2,
+    kind: 'responding',
+    enriched: true,
+    ip: '52.93.28.155',
+    hostname: null,
+    rtt: { minMs: 1.8, avgMs: 2.1, maxMs: 2.6, samples: 3 },
+    lossPercent: 0,
+    network: { asn: 16509, organisation: 'Amazon.com, Inc.' },
+    location: { city: null, country: 'US', point: null, accuracyRadiusKm: null },
+    placement: { placed: false, reason: 'country-only' },
+  };
+
+  async function tracedRoute(webGl: boolean) {
+    const view = await renderApp({ webGl });
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'tracing', at: AT });
+    send(view, stream, 'hop', { index: 1, kind: 'silent', enriched: false, lossPercent: 100 });
+    send(view, stream, 'hop', UNPLACED);
+    return view;
+  }
+
+  const hopButton = (name: string) =>
+    within(screen.getByRole('region', { name: 'Hops' })).getByRole('button', { name });
+
+  it('opens an Unplaced Hop from its row, pinned on the globe, saying why it is not on the globe', async () => {
+    const view = await tracedRoute(true);
+
+    hopButton('Hop 2').click();
+    view.detectChanges();
+
+    const dialog = screen.getByRole('dialog', { name: 'Hop 2' });
+    expect(dialog.textContent).toContain('1.8 / 2.1 / 2.6 ms');
+    expect(dialog.textContent).toContain('Not placed: country only');
+    expect(dialog.closest('.globe-view')).not.toBeNull();
+  });
+
+  it('keeps one popup open: picking another Hop switches to it', async () => {
+    const view = await tracedRoute(true);
+
+    hopButton('Hop 2').click();
+    view.detectChanges();
+    hopButton('Hop 1').click();
+    view.detectChanges();
+
+    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Hop 1']);
+    expect(screen.getByRole('dialog').textContent).toContain('Silent: did not answer');
+  });
+
+  it('closes the popup on Escape and keeps focus on the Hop button (NFR-4)', async () => {
+    const view = await tracedRoute(true);
+    const button = hopButton('Hop 2');
+    button.focus();
+    button.click();
+    view.detectChanges();
+
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    view.detectChanges();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('closes the popup on a click outside it and outside the list', async () => {
+    const view = await tracedRoute(true);
+    hopButton('Hop 2').click();
+    view.detectChanges();
+
+    screen.getByRole('heading', { name: 'Hops' }).click();
+    view.detectChanges();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    document.body.click();
+    view.detectChanges();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('without WebGL, opens the popup under the row', async () => {
+    const view = await tracedRoute(false);
+
+    hopButton('Hop 2').click();
+    view.detectChanges();
+
+    const dialog = within(screen.getByRole('region', { name: 'Hops' })).getByRole('dialog', { name: 'Hop 2' });
+    expect(dialog.textContent).toContain('Not placed: country only');
+  });
+});

@@ -9,14 +9,16 @@ import {
 } from '@angular/core';
 import { HealthWarmup } from './core/health-warmup';
 import { GlobeFallback } from './globe/globe-fallback';
-import { type HopSelection, toGlobeRoute } from './globe/globe-route';
+import { type GlobeMarker, type HopSelection, toGlobeRoute } from './globe/globe-route';
 import { GlobeViewComponent } from './globe/globe-view';
 import { WEBGL_AVAILABLE } from './globe/webgl';
 import { DnsPanel } from './panels/dns-panel';
 import { FailureNotice } from './panels/failure-notice';
 import { HopList } from './panels/hop-list';
+import { HopPopup } from './panels/hop-popup';
 import { HttpCheckPanel } from './panels/http-check-panel';
 import { PhaseIndicator } from './panels/phase-indicator';
+import { hopDetails, originDetails } from './panels/route-text';
 import { TraceSummaryPanel } from './panels/trace-summary';
 import type { FailureAction } from './trace/failure-messages';
 import { TraceStore } from './trace/trace-store';
@@ -33,6 +35,7 @@ import { TraceStore } from './trace/trace-store';
     TraceSummaryPanel,
     HttpCheckPanel,
     HopList,
+    HopPopup,
     GlobeViewComponent,
     GlobeFallback,
   ],
@@ -58,6 +61,23 @@ export class App {
     }),
   );
 
+  /** The camera turns to the Hop whose popup is open (FR-14). */
+  protected readonly focusedHopId = computed(() => {
+    const selected = this.selectedHop();
+    return typeof selected === 'number' ? selected : null;
+  });
+
+  /** The text of the open popup on the globe; `null` when none is open. */
+  protected readonly popupDetails = computed(() => {
+    const selected = this.selectedHop();
+    if (selected === 'origin') {
+      const origin = this.trace.origin();
+      return origin === null ? null : originDetails(origin);
+    }
+    const hop = this.trace.hops().find((candidate) => candidate.index === selected);
+    return hop === undefined ? null : hopDetails(hop, this.trace.destination()?.ip ?? null);
+  });
+
   private readonly urlInput = viewChild.required<ElementRef<HTMLInputElement>>('urlInput');
 
   private readonly state = this.warmup.state;
@@ -69,6 +89,14 @@ export class App {
 
   constructor() {
     this.warmup.start();
+  }
+
+  protected onMarkerClick(marker: GlobeMarker): void {
+    this.selectedHop.set(marker.hopIndex ?? 'origin');
+  }
+
+  protected onMarkerHover(marker: GlobeMarker | null): void {
+    this.highlightedHop.set(marker === null ? null : (marker.hopIndex ?? 'origin'));
   }
 
   protected onSubmit(event: Event, url: string): void {
