@@ -3,7 +3,15 @@ import mostlySilent from '../../../../../packages/contracts/fixtures/recordings/
 import notReached from '../../../../../packages/contracts/fixtures/recordings/not-reached.json';
 import originDoubtful from '../../../../../packages/contracts/fixtures/recordings/origin-doubtful.json';
 import reachable from '../../../../../packages/contracts/fixtures/recordings/reachable.json';
-import { type WalkthroughTrace, nextReadyLesson, walkthrough } from './walkthrough';
+import {
+  type WalkthroughTrace,
+  adjacentReadyLesson,
+  firstReadyLesson,
+  lessonHop,
+  readyLesson,
+  walkthrough,
+  whatFollows,
+} from './walkthrough';
 
 const EXAMPLE: Target = { url: 'https://example.com/docs/start?lang=en', hostname: 'example.com', scheme: 'https' };
 
@@ -30,8 +38,7 @@ describe('the URL Lesson', () => {
       title: 'URL',
       status: 'ready',
       measuredBy: null,
-      focusHop: null,
-      urlParts: [
+      parts: [
         { label: 'Scheme', value: 'https' },
         { label: 'Hostname', value: 'example.com' },
         { label: 'Path', value: '/docs/start?lang=en' },
@@ -43,11 +50,16 @@ describe('the URL Lesson', () => {
   });
 
   it('says no DNS lookup was needed for an IP-literal Target', () => {
-    const [url] = walkthrough(trace({ target: { url: 'http://1.1.1.1/', hostname: '1.1.1.1', scheme: 'http' } }));
+    const [url] = walkthrough(
+      trace({
+        target: { url: 'http://1.1.1.1/', hostname: '1.1.1.1', scheme: 'http' },
+        destination: { ip: '1.1.1.1', foundBy: 'ipLiteral' },
+      }),
+    );
 
     expect(url).toMatchObject({
       status: 'ready',
-      urlParts: [
+      parts: [
         { label: 'Scheme', value: 'http' },
         { label: 'IP address', value: '1.1.1.1' },
         { label: 'Path', value: '/' },
@@ -90,6 +102,8 @@ const DNS: NonNullable<WalkthroughTrace['dns']> = {
   destinationIp: '93.184.215.14',
   durationMs: 14,
 };
+/** DNS has picked the Destination. */
+const RESOLVED = { dns: DNS, destination: { ip: DNS.destinationIp, foundBy: 'dns' as const } };
 const rtt = (avgMs: number) => ({ minMs: avgMs - 0.2, avgMs, maxMs: avgMs + 0.3, samples: 3 });
 function responding(index: number, ip: string, avgMs: number): Hop {
   return {
@@ -111,7 +125,7 @@ const textOf = (lesson: ReturnType<typeof pathOf>) => (lesson?.status === 'ready
 
 describe('the Path Lesson', () => {
   it('counts the Hops found so far while tracing, measured by the Probe, named by the Origin label', () => {
-    const path = pathOf(trace({ phase: 'tracing', dns: DNS, origin: ORIGIN, hops: ROUTE.slice(0, 2) }));
+    const path = pathOf(trace({ phase: 'tracing', ...RESOLVED, origin: ORIGIN, hops: ROUTE.slice(0, 2) }));
 
     expect(path).toMatchObject({
       status: 'ready',
@@ -122,7 +136,7 @@ describe('the Path Lesson', () => {
   });
 
   it('fills in as more Hops arrive, and focuses the Destination Hop once it answers', () => {
-    const path = pathOf(trace({ phase: 'tracing', dns: DNS, origin: ORIGIN, hops: ROUTE }));
+    const path = pathOf(trace({ phase: 'tracing', ...RESOLVED, origin: ORIGIN, hops: ROUTE }));
 
     expect(path).toMatchObject({ focusHop: 4 });
     expect(textOf(path)).toContain('So far the Probe has found 4 Hops on the way to 93.184.215.14.');
@@ -130,20 +144,27 @@ describe('the Path Lesson', () => {
   });
 
   it('gives the whole Route once tracing is over', () => {
-    const path = pathOf(trace({ phase: 'ready', dns: DNS, origin: ORIGIN, hops: ROUTE }));
+    const path = pathOf(trace({ phase: 'ready', ...RESOLVED, origin: ORIGIN, hops: ROUTE }));
 
     expect(textOf(path)).toContain('The Probe found 4 Hops on the way to 93.184.215.14.');
     expect(textOf(path)).toContain('The Destination answered at Hop 4.');
   });
 
   it('says one Hop, not one Hops', () => {
-    const path = pathOf(trace({ phase: 'tracing', dns: DNS, hops: ROUTE.slice(0, 1) }));
+    const path = pathOf(trace({ phase: 'tracing', ...RESOLVED, hops: ROUTE.slice(0, 1) }));
 
     expect(textOf(path)).toContain('So far the Probe has found 1 Hop on the way to 93.184.215.14.');
   });
 
+  it('gives its focus Hop as the Hop the Lesson opens, where the URL Lesson opens none', () => {
+    const [url, path] = walkthrough(trace({ phase: 'ready', ...RESOLVED, hops: ROUTE }));
+
+    expect(url?.status === 'ready' && lessonHop(url)).toBeNull();
+    expect(path?.status === 'ready' && lessonHop(path)).toBe(4);
+  });
+
   it('focuses nothing and says so when the Destination never answered', () => {
-    const path = pathOf(trace({ phase: 'ready', dns: DNS, origin: ORIGIN, hops: ROUTE.slice(0, 3) }));
+    const path = pathOf(trace({ phase: 'ready', ...RESOLVED, origin: ORIGIN, hops: ROUTE.slice(0, 3) }));
 
     expect(path).toMatchObject({ focusHop: null });
     expect(textOf(path)).toContain('The Destination did not answer, so the Route ends at Hop 3, short of it.');
@@ -154,6 +175,7 @@ describe('the Path Lesson', () => {
       trace({
         phase: 'tracing',
         target: { url: 'http://93.184.215.14/', hostname: '93.184.215.14', scheme: 'http' },
+        destination: { ip: '93.184.215.14', foundBy: 'ipLiteral' },
         hops: ROUTE,
       }),
     );
@@ -161,13 +183,16 @@ describe('the Path Lesson', () => {
     expect(path).toMatchObject({ focusHop: 4 });
   });
 
-  it('names the Voyager server when it traced the Route itself, and the Probe when the Origin is not known yet', () => {
+  it('names the Voyager server when it traced the Route itself', () => {
     const server = { ...ORIGIN, kind: 'server' as const, label: 'Voyager API (local)' };
 
     expect(pathOf(trace({ phase: 'tracing', origin: server, hops: ROUTE }))).toMatchObject({
       measuredBy: 'Measured by the Voyager server: Voyager API (local)',
     });
-    expect(pathOf(trace({ phase: 'tracing', hops: ROUTE }))).toMatchObject({ measuredBy: 'Measured by the Probe' });
+  });
+
+  it('claims no measurer until the Origin is known', () => {
+    expect(pathOf(trace({ phase: 'tracing', hops: ROUTE }))).toMatchObject({ status: 'ready', measuredBy: null });
   });
 
   it('explains how raising the TTL reveals each Hop', () => {
@@ -192,6 +217,7 @@ function recorded(json: unknown): WalkthroughTrace {
   return trace({
     phase: 'ready',
     dns: { ...DNS, destinationIp: recording.destinationIp, records: [{ type: 'A', value: recording.destinationIp, ttl: 300 }] },
+    destination: { ip: recording.destinationIp, foundBy: 'dns' },
     origin: recording.origin,
     hops: recording.hops.map((hop): Hop => {
       if (hop.kind === 'silent') return { ...hop, enriched: false };
@@ -217,19 +243,51 @@ describe('the four Recordings', () => {
   });
 });
 
-describe('stepping between Lessons', () => {
-  it('skips a Lesson still waiting, in both directions', () => {
-    const waiting = walkthrough(trace({ phase: 'tracing' }));
+/** A Lesson list built by hand, to try the moves on more Lessons than #60 has. */
+type Listed = { id: string; status: 'ready' } | { id: string; status: 'waiting' };
+const BUILT: Listed[] = [
+  { id: 'url', status: 'ready' },
+  { id: 'path', status: 'waiting' },
+  { id: 'later', status: 'ready' },
+  { id: 'last', status: 'waiting' },
+];
 
-    expect(nextReadyLesson(waiting, 'url', 1)).toBeNull();
-    expect(nextReadyLesson(waiting, 'url', -1)).toBeNull();
+describe('moving between Lessons', () => {
+  it('passes over a waiting Lesson to the ready one beyond it, in both directions', () => {
+    expect(adjacentReadyLesson(BUILT, 'url', 1)?.id).toBe('later');
+    expect(adjacentReadyLesson(BUILT, 'later', -1)?.id).toBe('url');
   });
 
-  it('steps to the next and the previous ready Lesson', () => {
+  it('has nothing before the first ready Lesson, nor after the last one', () => {
+    expect(adjacentReadyLesson(BUILT, 'url', -1)).toBeNull();
+    expect(adjacentReadyLesson(BUILT, 'later', 1)).toBeNull();
+  });
+
+  it('moves to the next and the previous ready Lesson of a real Walkthrough', () => {
     const ready = walkthrough(trace({ phase: 'tracing', hops: ROUTE }));
 
-    expect(nextReadyLesson(ready, 'url', 1)?.id).toBe('path');
-    expect(nextReadyLesson(ready, 'path', 1)).toBeNull();
-    expect(nextReadyLesson(ready, 'path', -1)?.id).toBe('url');
+    expect(adjacentReadyLesson(ready, 'url', 1)?.id).toBe('path');
+    expect(adjacentReadyLesson(ready, 'path', 1)).toBeNull();
+    expect(adjacentReadyLesson(ready, 'path', -1)?.id).toBe('url');
+  });
+
+  it('says what follows a Lesson: a ready one, one still waiting, or the end', () => {
+    expect(whatFollows(BUILT, 'url')).toEqual({ to: 'lesson', lesson: { id: 'later', status: 'ready' } });
+    expect(whatFollows(BUILT, 'later')).toEqual({ to: 'waiting' });
+    expect(whatFollows(BUILT.slice(0, 3), 'later')).toEqual({ to: 'end' });
+  });
+});
+
+describe('finding a ready Lesson', () => {
+  it('finds the first ready Lesson, or none while every Lesson waits', () => {
+    expect(firstReadyLesson(BUILT)?.id).toBe('url');
+    expect(firstReadyLesson(BUILT.slice(1, 2))).toBeNull();
+    expect(firstReadyLesson([])).toBeNull();
+  });
+
+  it('finds a Lesson by id only when it is ready', () => {
+    expect(readyLesson(BUILT, 'later')?.id).toBe('later');
+    expect(readyLesson(BUILT, 'path')).toBeNull();
+    expect(readyLesson(BUILT, 'missing')).toBeNull();
   });
 });

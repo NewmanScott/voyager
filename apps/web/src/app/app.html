@@ -80,13 +80,19 @@
       <app-walkthrough-panel
         [lessons]="lessons()"
         [lesson]="lesson"
+        [hopInList]="lessonHopInList()"
+        [globe]="globeWorking()"
         (lessonChange)="openWalkthrough($event)"
+        (showInHopList)="showInHopList($event)"
         (closed)="closeWalkthrough()"
       />
     } @else if (walkthroughReady()) {
-      <button #walkthroughEntry type="button" class="walkthrough-entry" (click)="openWalkthrough()">
-        Walk through this Trace
-      </button>
+      <div class="walkthrough-entry">
+        <p id="walkthrough-lead">A Walkthrough explains this Trace Lesson by Lesson, with its own measured numbers.</p>
+        <button #walkthroughEntry type="button" aria-describedby="walkthrough-lead" (click)="openWalkthrough()">
+          Walk through this Trace
+        </button>
+      </div>
     }
   </ng-template>
 
@@ -144,6 +150,7 @@
       [selectedHop]="selectedHop()"
       (selectedHopChange)="onListSelect($event)"
       [inlinePopup]="!popupOnGlobe()"
+      [revealPopup]="!pickedByLesson()"
     />
   }
 </main>

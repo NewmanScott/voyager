@@ -101,7 +101,7 @@ function readyTrace(overrides: Partial<Trace> = {}): Trace {
 }
 
 /** Renders the page. Without WebGL by default, as jsdom has none (FR-27). */
-async function renderApp({ webGl = false }: { webGl?: boolean } = {}) {
+async function renderApp({ webGl = false, reducedMotion = false }: { webGl?: boolean; reducedMotion?: boolean } = {}) {
   FakeEventSource.instances.length = 0;
   const view = await render(App, {
     providers: [
@@ -113,7 +113,7 @@ async function renderApp({ webGl = false }: { webGl?: boolean } = {}) {
       { provide: HEALTH_RETRY_DELAY_MS, useValue: 0 },
       { provide: EVENT_SOURCE_FACTORY, useValue: (url: string) => new FakeEventSource(url) },
       { provide: ANIMATION_FRAMES, useValue: { request: () => 1, cancel: () => undefined } },
-      { provide: PREFERS_REDUCED_MOTION, useValue: () => false },
+      { provide: PREFERS_REDUCED_MOTION, useValue: () => reducedMotion },
     ],
   });
   const http = TestBed.inject(HttpTestingController);
@@ -151,6 +151,11 @@ const panel = () => screen.getByRole('region', { name: 'Walkthrough' });
 const rail = () => within(panel()).getByRole('navigation', { name: 'Lessons' });
 const railButton = (name: string) => within(rail()).getByRole('button', { name: new RegExp(`^${name}`) });
 const lessonHeading = () => within(panel()).getByRole('heading', { level: 3 });
+/** Spies on the test setup's stub: jsdom has no scrollIntoView. */
+const scrolled = () => vi.spyOn(Element.prototype, 'scrollIntoView');
+/** Puts every element far below the fold: jsdom lays nothing out, so all sit at 0 otherwise. */
+const belowTheFold = () =>
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 5000, 100, 20));
 
 describe('Opening the Walkthrough (#60)', () => {
   it('offers "Walk through this Trace" once the API accepts the Target, and never opens it by itself', async () => {
@@ -166,6 +171,14 @@ describe('Opening the Walkthrough (#60)', () => {
     send('completed', readyTrace());
     expect(screen.queryByRole('region', { name: 'Walkthrough' })).toBeNull();
     expect(queryEntryPoint()).not.toBeNull();
+  });
+
+  it('says in one line what a Walkthrough is, as the entry point\'s description', async () => {
+    const { submit } = await renderApp();
+    submit();
+
+    const lead = document.getElementById(entryPoint().getAttribute('aria-describedby') ?? '');
+    expect(lead?.textContent.trim()).toBe('A Walkthrough explains this Trace Lesson by Lesson, with its own measured numbers.');
   });
 
   it('opens at the first ready Lesson, under the entry point, with focus on its heading', async () => {
@@ -195,6 +208,8 @@ describe('The rail of Lessons (#60)', () => {
     ]);
     expect(railButton('URL').getAttribute('aria-current')).toBe('step');
     expect(railButton('Path').getAttribute('aria-disabled')).toBe('true');
+    // Titled on screen, not only for assistive technology (FR-31).
+    expect(document.getElementById(rail().getAttribute('aria-labelledby') ?? '')?.textContent.trim()).toBe('Lessons');
 
     click(railButton('Path'));
     expect(lessonHeading().textContent).toBe('What the URL asks for');
@@ -217,8 +232,8 @@ describe('The rail of Lessons (#60)', () => {
   });
 });
 
-describe('Stepping through the Walkthrough (#60)', () => {
-  it('steps with Next and Back, and the Path Lesson fills in as Hops arrive', async () => {
+describe('Moving through the Walkthrough (#60)', () => {
+  it('moves with Next and Back, and the Path Lesson fills in as Hops arrive', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'tracing', at: AT });
@@ -238,6 +253,36 @@ describe('Stepping through the Walkthrough (#60)', () => {
 
     click(within(panel()).getByRole('button', { name: 'Back: URL' }));
     expect(lessonHeading().textContent).toBe('What the URL asks for');
+  });
+
+  it('turns Next into Done on the last Lesson, which closes the Walkthrough', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+    click(entryPoint());
+    click(within(panel()).getByRole('button', { name: 'Next: Path' }));
+
+    click(within(panel()).getByRole('button', { name: 'Done' }));
+
+    expect(screen.queryByRole('region', { name: 'Walkthrough' })).toBeNull();
+    expect(document.activeElement).toBe(entryPoint());
+  });
+
+  it('moves the focus to the heading of a Lesson out of view, bringing the panel into view first', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+    click(entryPoint());
+    const scrolls = scrolled();
+    belowTheFold();
+
+    click(within(panel()).getByRole('button', { name: 'Next: Path' }));
+
+    expect(scrolls).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+    expect(scrolls.mock.contexts).toContain(panel());
+    expect(document.activeElement).toBe(lessonHeading());
   });
 
   it('keeps "how it works" closed until the Viewer opens it', async () => {
@@ -281,17 +326,55 @@ describe('Stepping through the Walkthrough (#60)', () => {
 });
 
 describe('The Path Lesson focuses the Destination Hop (#60)', () => {
-  it('without WebGL, opens the Destination Hop under its row in the hop list', async () => {
+  it('without WebGL, opens the Destination Hop under its row in the hop list, marking the row, without scrolling to it', async () => {
     const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+    click(entryPoint());
+    const scrolls = scrolled();
+
+    click(railButton('Path'));
+
+    const hops = screen.getByRole('region', { name: 'Hops' });
+    const dialog = within(hops).getByRole('dialog', { name: 'Hop 4' });
+    expect(within(hops).getByRole('button', { name: 'Hop 4' }).closest('tr')?.classList).toContain('selected');
+    expect(scrolls.mock.contexts.some((element) => element instanceof Element && element.contains(dialog))).toBe(false);
+    expect(document.activeElement).toBe(lessonHeading());
+  });
+
+  it('says a Destination Hop with no marker is not on the globe, and shows it in the hop list only when asked', async () => {
+    const { submit, click } = await renderApp({ webGl: true });
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace());
     click(entryPoint());
 
     click(railButton('Path'));
+    expect(panel().textContent).toContain('Hop 4 has no marker on the globe.');
+    const scrolls = scrolled();
 
-    const hops = screen.getByRole('region', { name: 'Hops' });
-    expect(within(hops).getByRole('dialog', { name: 'Hop 4' })).toBeTruthy();
+    click(within(panel()).getByRole('button', { name: 'Show Hop 4 in the hop list' }));
+
+    const hopButton = within(screen.getByRole('region', { name: 'Hops' })).getByRole('button', { name: 'Hop 4' });
+    expect(scrolls.mock.contexts).toContain(hopButton.closest('tr'));
+    expect(scrolls).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+    expect(document.activeElement).toBe(hopButton);
+  });
+
+  it('offers the hop-list link without WebGL too, scrolling without motion when the Viewer prefers less', async () => {
+    const { submit, click } = await renderApp({ reducedMotion: true });
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+    click(entryPoint());
+    click(railButton('Path'));
+    expect(panel().textContent).not.toContain('no marker on the globe');
+    const scrolls = scrolled();
+
+    click(within(panel()).getByRole('button', { name: 'Show Hop 4 in the hop list' }));
+
+    expect(scrolls).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' });
   });
 
   it('with a globe, opens it at its marker, and leaves the Replay as it was', async () => {
@@ -313,16 +396,34 @@ describe('The Path Lesson focuses the Destination Hop (#60)', () => {
 });
 
 describe('"Explain" on the Trace summary (#60)', () => {
-  it('opens the Walkthrough at the Path Lesson', async () => {
+  it('opens the Walkthrough at the Path Lesson, bringing the panel into view before focusing its heading', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace());
+    const scrolls = scrolled();
+    belowTheFold();
+
+    const explain = within(screen.getByRole('region', { name: 'Summary' })).getByRole('button', { name: 'Explain the Path' });
+    expect(explain.textContent.trim()).toBe('Explain the Path');
+    click(explain);
+
+    expect(lessonHeading().textContent).toBe('How traceroute finds the path');
+    expect(scrolls.mock.contexts).toContain(panel());
+    expect(document.activeElement).toBe(lessonHeading());
+  });
+
+  it('brings the panel into view without motion when the Viewer prefers less', async () => {
+    const { submit, click } = await renderApp({ reducedMotion: true });
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+    const scrolls = scrolled();
+    belowTheFold();
 
     click(within(screen.getByRole('region', { name: 'Summary' })).getByRole('button', { name: 'Explain the Path' }));
 
-    expect(lessonHeading().textContent).toBe('How traceroute finds the path');
-    expect(document.activeElement).toBe(lessonHeading());
+    expect(scrolls).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' });
   });
 
   it('is not offered when the Trace has no Path Lesson', async () => {

@@ -273,7 +273,7 @@ test.describe('the Viewer Location (#26)', () => {
   });
 });
 
-test('the Walkthrough opens on a Trace and steps from the URL Lesson to the Path Lesson (#60)', async ({ page }) => {
+test('the Walkthrough opens on a Trace, moves from the URL Lesson to the Path Lesson, and ends with Done (#60)', async ({ page }) => {
   await page.goto('/');
   const submit = page.getByRole('button', { name: 'Trace route' });
   await expect(submit).toBeEnabled();
@@ -301,7 +301,13 @@ test('the Walkthrough opens on a Trace and steps from the URL Lesson to the Path
   // The Destination Hop is anycast, so its popup opens under its row.
   await expect(page.getByRole('region', { name: 'Hops' }).getByRole('dialog', { name: 'Hop 6' })).toBeVisible();
 
-  await walkthrough.getByRole('button', { name: 'Close the Walkthrough' }).click();
+  // Opening the Lesson never scrolls away from it: the hop list is reached by the Lesson's own link.
+  await expect(heading).toBeInViewport();
+  await walkthrough.getByRole('button', { name: 'Show Hop 6 in the hop list' }).click();
+  await expect(page.getByRole('region', { name: 'Hops' }).getByRole('button', { name: 'Hop 6' })).toBeFocused();
+
+  // Nothing follows the Path Lesson, so Next is Done, which closes the Walkthrough.
+  await walkthrough.getByRole('button', { name: 'Done' }).click();
   await expect(walkthrough).toHaveCount(0);
   await expect(entry).toBeFocused();
 });

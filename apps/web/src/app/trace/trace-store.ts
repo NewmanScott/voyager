@@ -12,7 +12,6 @@ import {
   type Hop,
   type HttpCheck,
   type Origin,
-  type Phase,
   type ProblemCode,
   type Target,
   type TraceEvent,
@@ -20,6 +19,7 @@ import {
   type Warning,
 } from '@voyager/contracts';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
+import { type ClientPhase, isRunning } from './client-phase';
 import { EVENT_SOURCE_FACTORY, listenToTraceStream } from '../core/trace-stream';
 import {
   CONNECTION_LOST,
@@ -30,8 +30,7 @@ import {
   type FailureExplanation,
 } from './failure-messages';
 
-/** The Phase as the client sees it: `idle` before any submission, `submitting` until the 202. */
-export type ClientPhase = 'idle' | 'submitting' | Phase;
+export type { ClientPhase } from './client-phase';
 
 /**
  * The IP being traced and how it was found: picked from DNS, or typed by the Viewer as an IPv4
@@ -46,8 +45,6 @@ export interface DestinationView {
 function withHop(hops: readonly Hop[], hop: Hop): readonly Hop[] {
   return [...hops.filter((known) => known.index !== hop.index), hop].sort((a, b) => a.index - b.index);
 }
-
-const RUNNING: readonly ClientPhase[] = ['submitting', 'resolving', 'tracing', 'enriching'];
 
 /** The current Trace as signals. The only part of the app that talks to the Trace endpoints. */
 @Injectable({ providedIn: 'root' })
@@ -96,7 +93,7 @@ export class TraceStore {
     const literal = this.literalDestinationSignal();
     return literal === null ? null : { ip: literal, foundBy: 'ipLiteral' };
   });
-  readonly running = computed(() => RUNNING.includes(this.phaseSignal()));
+  readonly running = computed(() => isRunning(this.phaseSignal()));
 
   private lastUrl: string | null = null;
   /** The pending `POST /traces`, cancelled by a new submission so a stale answer can't take over. */
