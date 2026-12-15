@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import type { DnsRecord, DnsResult } from '@voyager/contracts';
 
 /** Every resolved record with its TTL, labelled with who resolved it, the traced IP marked (FR-10). */
@@ -7,7 +7,13 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section aria-labelledby="dns-heading">
-      <h2 id="dns-heading">DNS</h2>
+      <div class="top">
+        <h2 id="dns-heading">DNS</h2>
+        <!-- #61: opens the DNS Lesson. -->
+        @if (explainable()) {
+          <button type="button" class="explain" (click)="explain.emit()">Explain DNS</button>
+        }
+      </div>
       <p class="resolver">Resolved by {{ dns().resolver }}</p>
       <table>
         <thead>
@@ -35,6 +41,21 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
     </section>
   `,
   styles: `
+    .top {
+      display: flex;
+      align-items: baseline;
+      gap: 0.75rem;
+    }
+    .explain {
+      padding: 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      color: inherit;
+      text-decoration: underline;
+      text-underline-offset: 0.15em;
+      cursor: pointer;
+    }
     table {
       border-collapse: collapse;
       width: 100%;
@@ -63,6 +84,9 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
 })
 export class DnsPanel {
   readonly dns = input.required<DnsResult>();
+  /** The DNS Lesson is ready, so "Explain DNS" can open it (#61). */
+  readonly explainable = input(false);
+  readonly explain = output();
 
   /** Whether `record` is the A record picked as the Destination: the traced IP. */
   protected isTraced(record: DnsRecord): boolean {

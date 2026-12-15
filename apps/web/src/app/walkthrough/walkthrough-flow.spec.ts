@@ -204,6 +204,7 @@ describe('The rail of Lessons (#60)', () => {
     const buttons = within(rail()).getAllByRole('button');
     expect(buttons.map((button) => button.textContent.trim().replace(/\s+/g, ' '))).toEqual([
       'URL',
+      'DNS waiting for the DNS lookup',
       'Path waiting for the Route',
     ]);
     expect(railButton('URL').getAttribute('aria-current')).toBe('step');
@@ -242,6 +243,7 @@ describe('Moving through the Walkthrough (#60)', () => {
     send('hop', HOPS[0]);
     click(entryPoint());
 
+    click(within(panel()).getByRole('button', { name: 'Next: DNS' }));
     click(within(panel()).getByRole('button', { name: 'Next: Path' }));
     expect(lessonHeading().textContent).toBe('How traceroute finds the path');
     expect(document.activeElement).toBe(lessonHeading());
@@ -251,6 +253,7 @@ describe('Moving through the Walkthrough (#60)', () => {
     send('hop', HOPS[1]);
     expect(panel().textContent).toContain('So far the Probe has found 2 Hops on the way to 93.184.215.14.');
 
+    click(within(panel()).getByRole('button', { name: 'Back: DNS' }));
     click(within(panel()).getByRole('button', { name: 'Back: URL' }));
     expect(lessonHeading().textContent).toBe('What the URL asks for');
   });
@@ -261,7 +264,7 @@ describe('Moving through the Walkthrough (#60)', () => {
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace());
     click(entryPoint());
-    click(within(panel()).getByRole('button', { name: 'Next: Path' }));
+    click(railButton('Path'));
 
     click(within(panel()).getByRole('button', { name: 'Done' }));
 
@@ -278,7 +281,7 @@ describe('Moving through the Walkthrough (#60)', () => {
     const scrolls = scrolled();
     belowTheFold();
 
-    click(within(panel()).getByRole('button', { name: 'Next: Path' }));
+    click(within(panel()).getByRole('button', { name: 'Next: DNS' }));
 
     expect(scrolls).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
     expect(scrolls.mock.contexts).toContain(panel());
@@ -464,5 +467,58 @@ describe('No Walkthrough without an accepted Target (#60)', () => {
 
     expect(screen.getByRole('alert')).toBeTruthy();
     expect(queryEntryPoint()).toBeNull();
+  });
+});
+
+describe('The DNS Lesson (#61)', () => {
+  it('waits on the rail for the DNS lookup, then shows the records, the Destination marked, looked up by the Voyager server', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    click(entryPoint());
+    expect(railButton('DNS').textContent.trim().replace(/\s+/g, ' ')).toBe('DNS waiting for the DNS lookup');
+    expect(railButton('DNS').getAttribute('aria-disabled')).toBe('true');
+
+    send('dns', DNS);
+    click(railButton('DNS'));
+
+    expect(lessonHeading().textContent).toBe('How the name became an address');
+    expect(document.activeElement).toBe(lessonHeading());
+    expect(panel().textContent).toContain('Looked up by the Voyager server: Voyager API (us-east)');
+    expect(panel().textContent).toContain('The Voyager server asked DNS for example.com and had the answer in 14\u00a0ms.');
+    const records = within(panel()).getByRole('list', { name: 'DNS answer' });
+    const [name, address, ...more] = within(records).getAllByRole('listitem');
+    expect(more).toEqual([]);
+    if (name === undefined || address === undefined) throw new Error('the DNS answer has no rows');
+    for (const text of ['Name', 'example.com', 'The hostname from the URL.']) expect(within(name).getByText(text)).toBeTruthy();
+    for (const text of ['A', '93.184.215.14', 'IPv4 address, TTL 300 s. The Destination: the address traced.']) {
+      expect(within(address).getByText(text)).toBeTruthy();
+    }
+  });
+});
+
+describe('"Explain DNS" on the DNS panel (#61)', () => {
+  it('opens the Walkthrough at the DNS Lesson, bringing the panel into view before focusing its heading', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+    const scrolls = scrolled();
+    belowTheFold();
+
+    click(within(screen.getByRole('region', { name: 'DNS' })).getByRole('button', { name: 'Explain DNS' }));
+
+    expect(lessonHeading().textContent).toBe('How the name became an address');
+    expect(scrolls.mock.contexts).toContain(panel());
+    expect(document.activeElement).toBe(lessonHeading());
+  });
+
+  it('is offered as soon as the DNS result arrives, while the Trace still runs', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('dns', DNS);
+
+    click(within(screen.getByRole('region', { name: 'DNS' })).getByRole('button', { name: 'Explain DNS' }));
+
+    expect(lessonHeading().textContent).toBe('How the name became an address');
   });
 });

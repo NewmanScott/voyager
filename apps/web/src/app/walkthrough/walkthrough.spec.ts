@@ -83,9 +83,10 @@ describe('which Lessons a Trace has', () => {
 
       expect(lessons.map(({ id, status }) => ({ id, status }))).toEqual([
         { id: 'url', status: 'ready' },
+        { id: 'dns', status: 'waiting' },
         { id: 'path', status: 'waiting' },
       ]);
-      expect(lessons[1]).toMatchObject({ title: 'Path', reason: 'waiting for the Route' });
+      expect(lessons[2]).toMatchObject({ title: 'Path', reason: 'waiting for the Route' });
     },
   );
 });
@@ -157,7 +158,9 @@ describe('the Path Lesson', () => {
   });
 
   it('gives its focus Hop as the Hop the Lesson opens, where the URL Lesson opens none', () => {
-    const [url, path] = walkthrough(trace({ phase: 'ready', ...RESOLVED, hops: ROUTE }));
+    const snapshot = trace({ phase: 'ready', ...RESOLVED, hops: ROUTE });
+    const [url] = walkthrough(snapshot);
+    const path = pathOf(snapshot);
 
     expect(url?.status === 'ready' && lessonHop(url)).toBeNull();
     expect(path?.status === 'ready' && lessonHop(path)).toBe(4);
@@ -207,6 +210,130 @@ describe('the Path Lesson', () => {
   });
 });
 
+/** A hostname behind two aliases, as a CDN-fronted site often is, with two A records and an AAAA. */
+const ALIASED: NonNullable<WalkthroughTrace['dns']> = {
+  resolver: 'Voyager API (us-east)',
+  records: [
+    { type: 'CNAME', value: 'www.example.com.cdn.example.net', ttl: null },
+    { type: 'CNAME', value: 'edge-7.cdn.example.net', ttl: null },
+    { type: 'A', value: '104.18.32.7', ttl: 300 },
+    { type: 'A', value: '104.18.33.7', ttl: 300 },
+    { type: 'AAAA', value: '2606:4700::6812:2007', ttl: 60 },
+  ],
+  destinationIp: '104.18.32.7',
+  durationMs: 23.4,
+};
+
+const dnsOf = (snapshot: WalkthroughTrace) => walkthrough(snapshot).find((lesson) => lesson.id === 'dns');
+const dnsText = (lesson: ReturnType<typeof dnsOf>) => (lesson?.status === 'ready' ? lesson.whatHappened.join(' ') : '');
+
+describe('the DNS Lesson', () => {
+  it('follows the name through its aliases to the A record that became the Destination, with TTLs and the lookup time', () => {
+    const dns = dnsOf(trace({ phase: 'tracing', dns: ALIASED, destination: { ip: '104.18.32.7', foundBy: 'dns' } }));
+
+    expect(dns).toMatchObject({
+      id: 'dns',
+      title: 'DNS',
+      status: 'ready',
+      records: [
+        { label: 'Name', value: 'example.com', destination: false },
+        { label: 'CNAME', value: 'www.example.com.cdn.example.net', note: 'example.com is an alias for this name.', destination: false },
+        { label: 'CNAME', value: 'edge-7.cdn.example.net', note: 'www.example.com.cdn.example.net is an alias for this name.', destination: false },
+        { label: 'A', value: '104.18.32.7', note: 'IPv4 address, TTL 300 s. The Destination: the address traced.', destination: true },
+        { label: 'A', value: '104.18.33.7', note: 'IPv4 address, TTL 300 s.', destination: false },
+        { label: 'AAAA', value: '2606:4700::6812:2007', note: 'IPv6 address, TTL 60 s. Not traced: Voyager traces IPv4 only.', destination: false },
+      ],
+    });
+    expect(dnsText(dns)).toBe(
+      [
+        'The Voyager server asked DNS for example.com and had the answer in 23\u00a0ms.',
+        'example.com is an alias (a CNAME record) for www.example.com.cdn.example.net, which is an alias for edge-7.cdn.example.net, so DNS followed the aliases to edge-7.cdn.example.net for the addresses.',
+        'It found 2 IPv4 addresses (A records) and 1 IPv6 address (an AAAA record). Voyager traces one IPv4 address, the first it may trace: 104.18.32.7 became the Destination.',
+        'The answer for 104.18.32.7 came with a TTL of 300 seconds: resolvers may reuse it for that long before asking DNS again.',
+        'The Voyager server asked, not the Probe that traces the Route. DNS can answer differently depending on where the question comes from, so a Probe elsewhere could have been given a different address.',
+      ].join(' '),
+    );
+  });
+
+  it('is looked up by the Voyager server, named by the resolver label, before the Origin is known', () => {
+    expect(dnsOf(trace({ ...RESOLVED }))).toMatchObject({
+      status: 'ready',
+      measuredBy: 'Looked up by the Voyager server: Voyager API (us-east)',
+    });
+  });
+
+  it('gives one A record with no aliases plainly', () => {
+    const text = dnsText(dnsOf(trace({ ...RESOLVED, origin: ORIGIN })));
+
+    expect(text).toBe(
+      [
+        'The Voyager server asked DNS for example.com and had the answer in 14\u00a0ms.',
+        'It found 1 IPv4 address (an A record): 93.184.215.14 became the Destination.',
+        'The answer for 93.184.215.14 came with a TTL of 300 seconds: resolvers may reuse it for that long before asking DNS again.',
+        'The Voyager server asked, not the Probe that traces the Route. DNS can answer differently depending on where the question comes from, so a Probe elsewhere could have been given a different address.',
+      ].join(' '),
+    );
+  });
+
+  it('claims no TTL the answer did not carry, and a lookup under a millisecond as such', () => {
+    const dns = { ...DNS, durationMs: 0.3, records: [{ type: 'A' as const, value: '93.184.215.14', ttl: null }] };
+    const lesson = dnsOf(trace({ ...RESOLVED, dns }));
+
+    expect(dnsText(lesson)).toContain('had the answer in under 1\u00a0ms.');
+    expect(dnsText(lesson)).not.toContain('TTL');
+    expect(lesson).toMatchObject({ records: [{ label: 'Name' }, { label: 'A', note: 'IPv4 address. The Destination: the address traced.' }] });
+  });
+
+  it('says one second, not one seconds', () => {
+    const dns = { ...DNS, records: [{ type: 'A' as const, value: '93.184.215.14', ttl: 1 }] };
+
+    expect(dnsText(dnsOf(trace({ ...RESOLVED, dns })))).toContain('came with a TTL of 1 second:');
+  });
+
+  it('draws no contrast with a Probe when the Voyager server traced the Route itself', () => {
+    const server = { ...ORIGIN, kind: 'server' as const, label: 'Voyager API (local)' };
+    const text = dnsText(dnsOf(trace({ ...RESOLVED, origin: server })));
+
+    expect(text).toContain('The Voyager server both asked DNS and traced the Route.');
+    expect(text).not.toContain('Probe');
+  });
+
+  it('explains records, aliases and TTLs in "how it works", without mixing up the TTL of a packet', () => {
+    const dns = dnsOf(trace({ ...RESOLVED }));
+    const how = dns?.status === 'ready' ? dns.howItWorks.join(' ') : '';
+
+    expect(how).toContain('CNAME');
+    expect(how).toContain('AAAA');
+    expect(how).toMatch(/not the TTL .* packet/);
+  });
+
+  it.each(['submitting', 'resolving', 'tracing'] as const)('waits for the DNS lookup while %s', (phase) => {
+    expect(dnsOf(trace({ phase }))).toMatchObject({ title: 'DNS', status: 'waiting', reason: 'waiting for the DNS lookup' });
+  });
+
+  it('is left out for an IP-literal Target, which needed no lookup', () => {
+    const literal = {
+      target: { url: 'http://1.1.1.1/', hostname: '1.1.1.1', scheme: 'http' as const },
+      destination: { ip: '1.1.1.1', foundBy: 'ipLiteral' as const },
+    };
+
+    expect(dnsOf(trace({ phase: 'tracing', ...literal }))).toBeUndefined();
+    expect(dnsOf(trace({ phase: 'ready', ...literal }))).toBeUndefined();
+  });
+
+  it('is left out of a finished Trace with no DNS result', () => {
+    expect(dnsOf(trace({ phase: 'failed' }))).toBeUndefined();
+  });
+
+  it('comes between the URL and the Path Lessons, and opens no Hop', () => {
+    const lessons = walkthrough(trace({ phase: 'ready', ...RESOLVED, hops: ROUTE }));
+
+    expect(lessons.map(({ id }) => id)).toEqual(['url', 'dns', 'path']);
+    const dns = lessons[1];
+    expect(dns?.status === 'ready' && lessonHop(dns)).toBeNull();
+  });
+});
+
 /**
  * A recording played back to `ready`, as the page would hold it: the Hops as the API sends them
  * (Internal ones redacted, none enriched), for a hostname Target that DNS resolved to the recorded
@@ -233,11 +360,11 @@ describe('the four Recordings', () => {
     ['mostly-silent', mostlySilent, 'Globalping probe, London, GB (AS20473)', 'The Probe found 6 Hops on the way to 198.51.100.7. The Destination answered at Hop 6.', 6],
     ['not-reached', notReached, 'Globalping probe, Frankfurt, DE (AS24940)', 'The Probe found 6 Hops on the way to 203.0.113.80. The Destination did not answer, so the Route ends at Hop 6, short of it.', null],
     ['origin-doubtful', originDoubtful, 'Globalping probe, Los Angeles, US (AS36352)', 'The Probe found 10 Hops on the way to 104.20.23.154. The Destination answered at Hop 10.', 10],
-  ])('%s gives a URL and a Path Lesson with its own Hop count and Destination', (_name, json, probe, text, focusHop) => {
+  ])('%s gives a URL, a DNS and a Path Lesson with its own Hop count and Destination', (_name, json, probe, text, focusHop) => {
     const lessons = walkthrough(recorded(json));
 
-    expect(lessons.map(({ id, status }) => `${id}:${status}`)).toEqual(['url:ready', 'path:ready']);
-    const path = lessons[1];
+    expect(lessons.map(({ id, status }) => `${id}:${status}`)).toEqual(['url:ready', 'dns:ready', 'path:ready']);
+    const path = lessons.find((lesson) => lesson.id === 'path');
     expect(path).toMatchObject({ measuredBy: `Measured by the Probe: ${probe}`, focusHop });
     expect(textOf(path)).toBe(text);
   });

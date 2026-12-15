@@ -152,6 +152,8 @@ export class App {
   });
   /** Whether the Path Lesson is ready, so "Explain the Path" on the Trace summary can open it. */
   protected readonly pathReady = computed(() => readyLesson(this.lessons(), 'path') !== null);
+  /** Whether the DNS Lesson is ready, so "Explain DNS" on the DNS panel can open it (#61). */
+  protected readonly dnsReady = computed(() => readyLesson(this.lessons(), 'dns') !== null);
   /**
    * The open Lesson's Hop when its popup is in the hop list rather than on the globe: the Lesson then
    * offers to show it there, as opening the Lesson never scrolls away from it (#60).
