@@ -110,12 +110,14 @@ The goal is a polished, technically honest experience that shows frontend archit
 
 - **FR-27:** Without WebGL, the globe is replaced by the hop list and a static 2D route summary, and Replay controls are hidden. The 2D route summary takes the globe's place in the stage (FR-41); the hop list stays on the Hops tab (FR-42).
 - **FR-28:** On narrow screens the globe stays full-screen and the panels become a bottom sheet.
-- **FR-29:** An "About & privacy" panel explains:
-  - the route is measured from a Probe, not from the Viewer's device;
-  - the animation is a Replay;
+- **FR-29:** The "About & privacy" button in the panel's header (FR-41) opens a modal dialog headed "About & privacy" (#74). It explains:
+  - the Route is measured from a Globalping Probe, not from the Viewer's device;
+  - the animation is a Replay of the measured round-trip times, not live packets;
   - locations are approximate;
   - Globalping measurement results are public;
-  - attribution for GeoLite2.
+  - and credits the location sources: RIPE IPmap, OurAirports, and MaxMind GeoLite2 in MaxMind's required wording ("This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com.").
+
+  The page behind it is inert. Escape or its "Close" button closes it, and the focus goes back to the button. The short credits line stays at the panel's foot, so the attribution never depends on opening the dialog.
 
 ### 5.9 Walkthrough
 
@@ -135,7 +137,7 @@ The Walkthrough (#59) explains a Trace the Viewer ran, Lesson by Lesson, in the 
 
 ### 5.10 Page shell
 
-- **FR-41:** The page is a dark console around the globe (#69). On a wide screen it is two regions: a docked panel on the left, of fixed width, and the stage, which fills the rest with the globe (or, without WebGL, the 2D route summary, FR-27), the Replay controls floating over the globe's lower left. The page itself never scrolls; only the panel's tab content scrolls, inside the panel. From the top the panel holds: a header with the name "Voyager", the one-line tagline and an "About & privacy" link (FR-29; until that panel exists the link leads to the credits); the URL form; the server status; the phase steps (FR-5); any error box (FR-8, FR-30); then the tabs (FR-42). The credits for the location sources stay at the panel's foot. The palette is dark only: the page is the globe's own space colour, amber marks only selection and focus, and measured data (the Waterfall, the round-trip bars, the DNS "Destination" mark) keeps colours of its own. Narrow screens: FR-28.
+- **FR-41:** The page is a dark console around the globe (#69). On a wide screen it is two regions: a docked panel on the left, of fixed width, and the stage, which fills the rest with the globe (or, without WebGL, the 2D route summary, FR-27), the Replay controls floating over the globe's lower left. The page itself never scrolls; only the panel's tab content scrolls, inside the panel. From the top the panel holds: a header with the name "Voyager", the one-line tagline and an "About & privacy" button that opens its dialog (FR-29); the URL form; the server status; the phase steps (FR-5); any error box (FR-8, FR-30); then the tabs (FR-42). The credits for the location sources stay at the panel's foot. The palette is dark only: the page is the globe's own space colour, amber marks only selection and focus, and measured data (the Waterfall, the round-trip bars, the DNS "Destination" mark) keeps colours of its own. Narrow screens: FR-28.
 - **FR-42:** The panel's content is in one tab set, after the WAI-ARIA tabs pattern (only the open tab in the tab order, the arrow keys, Home and End moving between tabs and opening each, `aria-selected`, one tab panel labelled by its tab): **Trace** (Warnings, the Trace summary, the Destination, the Viewer Location control, FR-24), **Walkthrough** (the one-line lead and "Walk through this Trace", or the open Walkthrough, FR-30, FR-31), **Hops** (the hop list; the tab's label counts the Hops arrived once there is one) and **HTTP & DNS** (the HTTP Check, then the DNS panel). A tab with nothing to show yet says what will appear there and when ("Hops appear here one by one as the Route is traced."), or, once the Trace is over, that it has none. The Trace tab is open when the page loads, and a new Trace opens it and closes any Walkthrough. Every "Explain" link (Trace summary, HTTP Check, DNS panel, hop rows) and "Walk through this Trace" open the Walkthrough tab before focusing the Lesson heading. Switching tabs keeps the selected Hop and its popup. The open tab is page state, not part of the URL.
 
 ## 6. Phase model

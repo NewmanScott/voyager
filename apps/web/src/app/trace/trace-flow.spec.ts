@@ -646,7 +646,7 @@ describe('The Route on the globe (FR-15, FR-27)', () => {
   it('shows the globe, labelled approximate, when the browser has WebGL', async () => {
     await renderApp({ webGl: true });
 
-    expect(screen.getByText('Locations are approximate.')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Route map' })).getByText('Locations are approximate.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Zoom in' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Route' })).toBeNull();
   });

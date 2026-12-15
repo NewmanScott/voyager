@@ -149,12 +149,12 @@ const selectedTab = () => within(tablist()).getAllByRole('tab').find((t) => t.ge
 const before = (first: Node, second: Node) => (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
 describe('The panel above the tabs (#69)', () => {
-  it('has the name, a tagline and an About & privacy link, then the URL form, the server status and the phase steps', async () => {
+  it('has the name, a tagline and an About & privacy button, then the URL form, the server status and the phase steps', async () => {
     const { submit } = await renderApp();
     submit();
 
     const heading = screen.getByRole('heading', { level: 1, name: 'Voyager' });
-    const about = screen.getByRole('link', { name: 'About & privacy' });
+    const about = screen.getByRole('button', { name: 'About & privacy' });
     const form = screen.getByLabelText('Website URL');
     const status = screen.getByText(/Measurement server ready/);
     const phases = screen.getByTestId('phase-announcement');
