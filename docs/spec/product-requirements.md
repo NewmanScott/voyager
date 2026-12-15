@@ -157,7 +157,7 @@ Cancelling (`DELETE`) ends a Trace without a further event and frees its concurr
 - **NFR-1 Responsiveness:** the first SSE `phase` event arrives within 2 s of a warm API. A typical Trace reaches `ready` in 10–40 s, and never takes longer than 60 s.
 - **NFR-2 Cold start:** a cold start of about 1 minute is acceptable and is always communicated (FR-4).
 - **NFR-3 Cost:** the project runs entirely on free tiers (Render, Globalping with token, GeoLite2, GitHub Actions).
-- **NFR-4 Accessibility:** WCAG 2.2 AA for everything outside the globe. The hop list provides the same information as the globe.
+- **NFR-4 Accessibility:** WCAG 2.2 AA for everything outside the globe. The hop list provides the same information as the globe. axe checks the main states of the page at 1100 px and 390 px in the end-to-end tests, and any violation fails the build (testing.md §1).
 - **NFR-5 Browsers:** the latest two versions of Chrome, Firefox, Safari and Edge.
 
 ## 8. Open questions
