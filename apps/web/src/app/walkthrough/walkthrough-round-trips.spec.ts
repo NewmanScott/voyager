@@ -59,6 +59,8 @@ function trace(overrides: Partial<WalkthroughTrace> = {}): WalkthroughTrace {
     summary: null,
     httpCheck: null,
     warnings: [],
+    failure: null,
+    anycast: false,
     ...overrides,
   };
 }
@@ -85,7 +87,7 @@ describe('when the Round trips Lesson is ready', () => {
   it('comes after the Path Lesson, ready once the Trace is ready, measured by the Probe', () => {
     const lessons = walkthrough(trace());
 
-    expect(lessons.map(({ id }) => id)).toEqual(['url', 'path', 'round-trips', 'silent-hops']);
+    expect(lessons.map(({ id }) => id)).toEqual(['url', 'path', 'round-trips', 'silent-hops', 'limits']);
     expect(readyRoundTrips(trace()).measuredBy).toBe('Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)');
   });
 

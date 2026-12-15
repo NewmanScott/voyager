@@ -210,6 +210,7 @@ describe('The rail of Lessons (#60)', () => {
       'Silent hops waiting for the Route',
       'Networks waiting for network names',
       'HTTP waiting for the HTTP Check',
+      'Limits waiting for the Trace to finish',
     ]);
     expect(railButton('URL').getAttribute('aria-current')).toBe('step');
     expect(railButton('Path').getAttribute('aria-disabled')).toBe('true');
@@ -266,11 +267,12 @@ describe('Moving through the Walkthrough (#60)', () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
-    // Every Hop answered and none has a known network, so Round trips is the last Lesson.
+    // Every Hop answered and none has a known network, so Limits follows Round trips, and is last.
     send('completed', readyTrace({ hops: [HOPS[1], HOPS[3]].filter((hop) => hop !== undefined) }));
     click(entryPoint());
     click(railButton('Path'));
     click(within(panel()).getByRole('button', { name: 'Next: Round trips' }));
+    click(within(panel()).getByRole('button', { name: 'Next: Limits' }));
 
     click(within(panel()).getByRole('button', { name: 'Done' }));
 
@@ -751,4 +753,83 @@ describe('"Explain" on the HTTP Check panel (#64)', () => {
     expect(lessonHeading().textContent).toBe('What the HTTP Check measured');
     expect(document.activeElement).toBe(lessonHeading());
   });
+});
+
+describe('The Limits Lesson (#65)', () => {
+  it('comes last once the Trace is ready, and says an anycast Destination is served from many locations', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ destination: { ip: '93.184.215.14', network: NO_NETWORK, location: NO_LOCATION, anycast: true } }));
+    click(entryPoint());
+
+    click(railButton('Limits'));
+
+    expect(lessonHeading().textContent).toBe('What this Trace cannot show');
+    expect(within(rail()).getAllByRole('button').at(-1)?.textContent.trim()).toBe('Limits');
+    expect(panel().textContent).not.toContain('Measured by');
+    expect(panel().textContent).toContain('This Trace was measured from one place: the Probe, Globalping probe, Ashburn, US (AS14618).');
+    expect(panel().textContent).toContain('The Destination, 93.184.215.14, is anycast');
+    expect(within(panel()).getByRole('button', { name: 'Done' })).toBeTruthy();
+  });
+});
+
+describe('The Walkthrough of a failed Trace (#65)', () => {
+  /** Starts a Trace and fails it with `code`, after `before` has had its say. */
+  async function failWith(code: string, before: (send: (type: string, data: unknown) => void) => void = () => undefined) {
+    const app = await renderApp();
+    const send = app.submit();
+    before(send);
+    send('phase', { phase: 'failed', at: AT });
+    send('failed', { code, message: 'server message', at: AT });
+    return app;
+  }
+
+  it('explains a name DNS found no address for, after the URL Lesson (DNS_NO_RESULT)', async () => {
+    const { click } = await failWith('DNS_NO_RESULT');
+
+    click(entryPoint());
+    expect(within(rail()).getAllByRole('button').map((button) => button.textContent.trim())).toEqual(['URL', 'DNS']);
+    click(within(panel()).getByRole('button', { name: 'Next: DNS' }));
+
+    expect(lessonHeading().textContent).toBe('Why the name has no address');
+    expect(panel().textContent).toContain('Looked up by the Voyager server');
+    expect(panel().textContent).toContain('The Voyager server asked DNS for example.com, and the answer held no address to trace');
+  });
+
+  it('explains IPv4 and IPv6 for a name with only IPv6 addresses (NO_IPV4)', async () => {
+    const { click } = await failWith('NO_IPV4');
+
+    click(entryPoint());
+    click(railButton('IPv4 and IPv6'));
+
+    expect(lessonHeading().textContent).toBe('Why there was no address to trace');
+  });
+
+  it('keeps the Lessons for what arrived when no Hop came in time (TRACE_TIMEOUT)', async () => {
+    const { click } = await failWith('TRACE_TIMEOUT', (send) => {
+      send('dns', DNS);
+    });
+
+    click(entryPoint());
+
+    expect(within(rail()).getAllByRole('button').map((button) => button.textContent.trim())).toEqual(['URL', 'DNS']);
+  });
+
+  it.each(['TRACE_SOURCE_UNAVAILABLE', 'BLOCKED_DESTINATION', 'INTERNAL'])(
+    'offers no Walkthrough, and closes an open one, when the failure is not about the Route (%s)',
+    async (code) => {
+      const { submit, click } = await renderApp();
+      const send = submit();
+      send('dns', DNS);
+      click(entryPoint());
+
+      send('phase', { phase: 'failed', at: AT });
+      send('failed', { code, message: 'server message', at: AT });
+
+      expect(screen.queryByRole('region', { name: 'Walkthrough' })).toBeNull();
+      expect(queryEntryPoint()).toBeNull();
+      expect(screen.getByRole('alert')).toBeTruthy();
+    },
+  );
 });
