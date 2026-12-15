@@ -273,8 +273,8 @@ test.describe('the Viewer Location (#26)', () => {
   });
 });
 
-test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Path and Round trips Lessons, opens Silent hops from a hop row, moves on to the HTTP Lesson, and ends with Done (#60, #62, #63, #64)', async ({ page }) => {
-  // Five Lessons, three of them turning the globe to their Hop: the globe slows every move.
+test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Path and Round trips Lessons, opens Silent hops from a hop row, moves on to the HTTP and Limits Lessons, and ends with Done (#60, #62, #63, #64, #65)', async ({ page }) => {
+  // Six Lessons, three of them turning the globe to their Hop: the globe slows every move.
   test.slow();
   await page.goto('/');
   const submit = page.getByRole('button', { name: 'Trace route' });
@@ -328,7 +328,14 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Pa
   await expect(walkthrough.getByRole('list', { name: 'Where the 41 ms went' })).toBeVisible();
   await expect(walkthrough).toContainText('The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms the traceroute measured to the Destination.');
 
-  // Nothing follows the HTTP Lesson, so Next is Done, which closes the Walkthrough.
+  // The Limits Lesson closes the cycle; this Destination is anycast, so it says why it isn't placed (#65).
+  await walkthrough.getByRole('button', { name: 'Next: Limits' }).click();
+  await expect(heading).toHaveText('What this Trace cannot show');
+  await expect(heading).toBeFocused();
+  await expect(walkthrough).toContainText('This Trace was measured from one place: the Probe, Globalping probe, Ashburn, US (AS14618).');
+  await expect(walkthrough).toContainText('The Destination, 1.1.1.1, is anycast');
+
+  // Nothing follows the Limits Lesson, so Next is Done, which closes the Walkthrough.
   await walkthrough.getByRole('button', { name: 'Done' }).click();
   await expect(walkthrough).toHaveCount(0);
   await expect(entry).toBeFocused();

@@ -28,6 +28,8 @@ function trace(overrides: Partial<WalkthroughTrace> = {}): WalkthroughTrace {
     summary: null,
     httpCheck: null,
     warnings: [],
+    failure: null,
+    anycast: false,
     ...overrides,
   };
 }

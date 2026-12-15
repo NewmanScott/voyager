@@ -1,14 +1,17 @@
-import { CountryCode, type DnsResult, type GeoLocation, type GeoPoint, type Hop, type HttpCheck, type Origin, type Target, type Trace, type Warning } from '@voyager/contracts';
+import { CountryCode, type DnsResult, type FailureCode, type GeoLocation, type GeoPoint, type Hop, type HttpCheck, type Origin, type Target, type Trace, type Warning } from '@voyager/contracts';
 import { countryName } from '../core/country-name';
 import { httpCheckText } from '../panels/http-check-text';
 import { type ClientPhase, isDiscovering, isRunning } from '../trace/client-phase';
 import type { DestinationView } from '../trace/trace-store';
+import { type DnsFailureLesson, type Ipv4Lesson, failureLesson, failureTeaches } from './failure-lessons';
+import { type LimitsLesson, limitsLesson } from './limits';
 import { type NetworksLesson, type SilentHopsLesson, networksLesson, silentHopsLesson } from './route-shape';
 
 /**
  * What the Walkthrough reads: a Trace snapshot, live or finished. The Phase is the client's, the
  * Target is `null` until the API has accepted it, and the Destination is TraceStore's: the DNS pick
- * or the IP-literal Target, `null` until known.
+ * or the IP-literal Target, `null` until known. `failure` is the code of a failed Trace (`null` for
+ * one that failed with none), and `anycast` whether Enrichment found the Destination to be anycast.
  */
 export type WalkthroughTrace = Pick<Trace, 'dns' | 'origin' | 'summary' | 'httpCheck'> & {
   phase: ClientPhase;
@@ -16,9 +19,21 @@ export type WalkthroughTrace = Pick<Trace, 'dns' | 'origin' | 'summary' | 'httpC
   destination: DestinationView | null;
   hops: readonly Hop[];
   warnings: readonly Warning[];
+  failure: FailureCode | null;
+  anycast: boolean;
 };
 
-export type LessonId = 'url' | 'dns' | 'path' | 'round-trips' | 'silent-hops' | 'networks' | 'http';
+export type LessonId =
+  | 'url'
+  | 'dns'
+  | 'path'
+  | 'round-trips'
+  | 'silent-hops'
+  | 'networks'
+  | 'http'
+  | 'limits'
+  | 'dns-failure'
+  | 'ipv4';
 
 /** One part of the Target's URL and what it is for. */
 export interface UrlPart {
@@ -107,7 +122,17 @@ export interface HttpLesson extends ReadyLessonBase {
 }
 
 /** A Lesson with its data, keyed on its id: each kind carries its own fields. */
-export type ReadyLesson = UrlLesson | DnsLesson | PathLesson | RoundTripsLesson | SilentHopsLesson | NetworksLesson | HttpLesson;
+export type ReadyLesson =
+  | UrlLesson
+  | DnsLesson
+  | PathLesson
+  | RoundTripsLesson
+  | SilentHopsLesson
+  | NetworksLesson
+  | HttpLesson
+  | LimitsLesson
+  | DnsFailureLesson
+  | Ipv4Lesson;
 
 export interface WaitingLesson extends LessonBase {
   status: 'waiting';
@@ -626,18 +651,24 @@ function protocolText(protocol: string | null): string {
   return PROTOCOL_NOTES[protocol] ?? `It came over ${protocol}.`;
 }
 
-/** The Lessons of a Trace's Walkthrough, in cycle order; empty when it has none (#59). */
+/**
+ * The Lessons of a Trace's Walkthrough, in cycle order; empty when it has none (#59). A failed Trace
+ * has one only when its failure is about the Target or the Route, with a Lesson on why (#65).
+ */
 export function walkthrough(trace: WalkthroughTrace): Lesson[] {
   if (trace.target === null) return [];
+  if (trace.phase === 'failed' && !failureTeaches(trace.failure)) return [];
   const measuredBy = measuredByOrigin(trace.origin);
   return [
     urlLesson(trace.target, trace.destination),
+    trace.phase === 'failed' ? failureLesson(trace.target, trace.failure) : null,
     dnsLesson(trace),
     pathLesson(trace),
     roundTripsLesson(trace),
     silentHopsLesson(trace, measuredBy),
     networksLesson(trace, measuredBy),
     httpLesson(trace),
+    limitsLesson(trace),
   ].filter((lesson) => lesson !== null);
 }
 

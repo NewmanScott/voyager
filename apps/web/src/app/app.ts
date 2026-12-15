@@ -143,6 +143,8 @@ export class App {
       summary: this.trace.summary(),
       httpCheck: this.trace.httpCheck(),
       warnings: this.trace.warnings(),
+      failure: this.trace.failureCode(),
+      anycast: this.trace.enrichedDestination()?.anycast ?? false,
     }),
   );
   /** The entry point shows once a Lesson is ready; it never opens the Walkthrough by itself. */
