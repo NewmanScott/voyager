@@ -206,6 +206,7 @@ describe('The rail of Lessons (#60)', () => {
       'URL',
       'DNS waiting for the DNS lookup',
       'Path waiting for the Route',
+      'Round trips waiting for locations',
     ]);
     expect(railButton('URL').getAttribute('aria-current')).toBe('step');
     expect(railButton('Path').getAttribute('aria-disabled')).toBe('true');
@@ -265,6 +266,7 @@ describe('Moving through the Walkthrough (#60)', () => {
     send('completed', readyTrace());
     click(entryPoint());
     click(railButton('Path'));
+    click(within(panel()).getByRole('button', { name: 'Next: Round trips' }));
 
     click(within(panel()).getByRole('button', { name: 'Done' }));
 
@@ -520,5 +522,70 @@ describe('"Explain DNS" on the DNS panel (#61)', () => {
     click(within(screen.getByRole('region', { name: 'DNS' })).getByRole('button', { name: 'Explain DNS' }));
 
     expect(lessonHeading().textContent).toBe('How the name became an address');
+  });
+});
+
+describe('The Round trips Lesson focuses the farthest Placed Hop (#62)', () => {
+  const placedRoute = () => readyTrace({ hops: [...HOPS.slice(0, 3), PLACED_DESTINATION] });
+
+  it('waits for locations while the Trace runs, then lays out the sum for that Hop', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'tracing', at: AT });
+    click(entryPoint());
+    expect(railButton('Round trips').getAttribute('aria-disabled')).toBe('true');
+
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', placedRoute());
+    click(railButton('Round trips'));
+
+    expect(lessonHeading().textContent).toBe('How far a round trip can go');
+    expect(document.activeElement).toBe(lessonHeading());
+    const sum = within(panel()).getByRole('group', { name: 'Hop 4 in Washington, United States' });
+    expect(sum.textContent.replace(/\s+/g, ' ')).toContain('About 40 km from the Origin');
+    expect(sum.textContent.replace(/\s+/g, ' ')).toContain('At least 0.4 ms there and back at the speed of light in fibre');
+    expect(sum.textContent.replace(/\s+/g, ' ')).toContain('3.4 ms measured by the Probe, at its fastest');
+  });
+
+  it('without WebGL, opens that Hop under its row in the hop list, marking the row', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', placedRoute());
+    click(entryPoint());
+
+    click(railButton('Round trips'));
+
+    const hops = screen.getByRole('region', { name: 'Hops' });
+    expect(within(hops).getByRole('dialog', { name: 'Hop 4' })).toBeTruthy();
+    expect(within(hops).getByRole('button', { name: 'Hop 4' }).closest('tr')?.classList).toContain('selected');
+    expect(document.activeElement).toBe(lessonHeading());
+  });
+
+  it('with a globe, opens it at its marker', async () => {
+    const { submit, click } = await renderApp({ webGl: true });
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', placedRoute());
+    click(entryPoint());
+
+    click(railButton('Round trips'));
+
+    // globe.gl never loads here, so the popup waits, hidden, for the anchor at its marker.
+    expect(screen.getByRole('dialog', { name: 'Hop 4', hidden: true }).closest('.globe-view')).not.toBeNull();
+  });
+
+  it('focuses no Hop and shows no sum when no Hop is placed', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+    click(entryPoint());
+
+    click(railButton('Round trips'));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(panel()).queryByRole('group', { name: /^Hop/ })).toBeNull();
+    expect(panel().textContent).toContain('Hop 4, the Destination, answered the Probe 3 times');
   });
 });

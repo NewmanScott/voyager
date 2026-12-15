@@ -273,7 +273,9 @@ test.describe('the Viewer Location (#26)', () => {
   });
 });
 
-test('the Walkthrough opens on a Trace, moves from the URL Lesson to the Path Lesson, and ends with Done (#60)', async ({ page }) => {
+test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Path and Round trips Lessons, and ends with Done (#60, #62)', async ({ page }) => {
+  // Three Lessons, two of them turning the globe to their Hop: the globe slows every move.
+  test.slow();
   await page.goto('/');
   const submit = page.getByRole('button', { name: 'Trace route' });
   await expect(submit).toBeEnabled();
@@ -306,8 +308,32 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson to the Path Le
   await walkthrough.getByRole('button', { name: 'Show Hop 6 in the hop list' }).click();
   await expect(page.getByRole('region', { name: 'Hops' }).getByRole('button', { name: 'Hop 6' })).toBeFocused();
 
-  // Nothing follows the Path Lesson, so Next is Done, which closes the Walkthrough.
+  await walkthrough.getByRole('button', { name: 'Next: Round trips' }).click();
+  await expect(heading).toHaveText('How far a round trip can go');
+
+  // Nothing follows the Round trips Lesson, so Next is Done, which closes the Walkthrough.
   await walkthrough.getByRole('button', { name: 'Done' }).click();
   await expect(walkthrough).toHaveCount(0);
   await expect(entry).toBeFocused();
+});
+
+test('the Round trips Lesson shows a Hop placed implausibly far for its round-trip time as the counter-example (#62)', async ({ page }) => {
+  // The Lesson turns the globe to its Hop, and the globe slows every move.
+  test.slow();
+  await page.goto('/');
+  const submit = page.getByRole('button', { name: 'Trace route' });
+  await expect(submit).toBeEnabled();
+  // London in the GeoLite2 test database: 3.1 ms from the recording's Probe in Ashburn is too fast.
+  await page.getByLabel('Website URL').fill('http://81.2.69.142/');
+  await submit.click();
+  await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
+
+  await page.getByRole('button', { name: 'Walk through this Trace' }).click();
+  const walkthrough = page.getByRole('region', { name: 'Walkthrough' });
+  await walkthrough.getByRole('navigation', { name: 'Lessons' }).getByRole('button', { name: 'Round trips' }).click();
+
+  await expect(walkthrough.getByRole('heading', { level: 3 })).toHaveText('How far a round trip can go');
+  const counterExample = walkthrough.getByRole('group', { name: 'Hop 6, placed in London, United Kingdom by a database' });
+  await expect(counterExample).toContainText('faster than light allows');
+  await expect(walkthrough).toContainText('That is physically impossible, so the location is wrong and Hop 6 is not drawn on the globe.');
 });
