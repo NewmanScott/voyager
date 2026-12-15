@@ -151,6 +151,8 @@
       (selectedHopChange)="onListSelect($event)"
       [inlinePopup]="!popupOnGlobe()"
       [revealPopup]="!pickedByLesson()"
+      [explanations]="hopExplanations()"
+      (explain)="openWalkthrough($event)"
     />
   }
 </main>

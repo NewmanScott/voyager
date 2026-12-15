@@ -38,6 +38,7 @@ import { viewerLocationView } from './viewer/viewer-location';
 import { ViewerLocationService } from './viewer/viewer-location-service';
 import { type LessonId, firstReadyLesson, lessonHop, readyLesson, walkthrough } from './walkthrough/walkthrough';
 import { WalkthroughPanel } from './walkthrough/walkthrough-panel';
+import { hopExplanations } from './walkthrough/route-shape';
 
 @Component({
   selector: 'app-root',
@@ -150,6 +151,8 @@ export class App {
     const id = this.openLessonId();
     return id === null ? null : readyLesson(this.lessons(), id);
   });
+  /** The hop rows with an "Explain" link: Silent and Internal Hops, and where the ASN changes (#63). */
+  protected readonly hopExplanations = computed(() => hopExplanations(this.lessons(), this.trace.hops()));
   /** Whether the Path Lesson is ready, so "Explain the Path" on the Trace summary can open it. */
   protected readonly pathReady = computed(() => readyLesson(this.lessons(), 'path') !== null);
   /** Whether the DNS Lesson is ready, so "Explain DNS" on the DNS panel can open it (#61). */

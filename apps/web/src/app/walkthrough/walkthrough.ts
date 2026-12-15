@@ -1,7 +1,8 @@
 import { CountryCode, type DnsResult, type GeoLocation, type GeoPoint, type Hop, type Origin, type Target, type Trace } from '@voyager/contracts';
 import { countryName } from '../core/country-name';
-import { type ClientPhase, isRunning } from '../trace/client-phase';
+import { type ClientPhase, isDiscovering, isRunning } from '../trace/client-phase';
 import type { DestinationView } from '../trace/trace-store';
+import { type NetworksLesson, type SilentHopsLesson, networksLesson, silentHopsLesson } from './route-shape';
 
 /**
  * What the Walkthrough reads: a Trace snapshot, live or finished. The Phase is the client's, the
@@ -15,7 +16,7 @@ export type WalkthroughTrace = Pick<Trace, 'dns' | 'origin' | 'summary'> & {
   hops: readonly Hop[];
 };
 
-export type LessonId = 'url' | 'dns' | 'path' | 'round-trips';
+export type LessonId = 'url' | 'dns' | 'path' | 'round-trips' | 'silent-hops' | 'networks';
 
 /** One part of the Target's URL and what it is for. */
 export interface UrlPart {
@@ -33,7 +34,7 @@ interface LessonBase {
 }
 
 /** What every ready Lesson has, whatever it is about. */
-interface ReadyLessonBase extends LessonBase {
+export interface ReadyLessonBase extends LessonBase {
   status: 'ready';
   /** Who measured its numbers; `null` when it has none, or before the Origin is known. */
   measuredBy: string | null;
@@ -81,7 +82,7 @@ export interface RoundTripsLesson extends ReadyLessonBase {
 }
 
 /** A Lesson with its data, keyed on its id: each kind carries its own fields. */
-export type ReadyLesson = UrlLesson | DnsLesson | PathLesson | RoundTripsLesson;
+export type ReadyLesson = UrlLesson | DnsLesson | PathLesson | RoundTripsLesson | SilentHopsLesson | NetworksLesson;
 
 export interface WaitingLesson extends LessonBase {
   status: 'waiting';
@@ -222,9 +223,6 @@ function dnsLesson(trace: WalkthroughTrace): Lesson | null {
   };
 }
 
-/** Hops may still arrive: the Route is not complete yet. */
-const DISCOVERING: readonly ClientPhase[] = ['submitting', 'resolving', 'tracing'];
-
 function hopsText(count: number): string {
   return count === 1 ? '1 Hop' : `${count} Hops`;
 }
@@ -255,7 +253,7 @@ function pathLesson(trace: WalkthroughTrace): Lesson | null {
   }
   const ip = trace.destination?.ip ?? null;
   const to = ip === null ? 'the Destination' : ip;
-  const discovering = DISCOVERING.includes(phase);
+  const discovering = isDiscovering(phase);
   const destinationHop = ip === null ? undefined : hops.find((hop) => hop.kind === 'responding' && hop.ip === ip);
   const found = discovering
     ? `So far the Probe has found ${hopsText(hops.length)} on the way to ${to}.`
@@ -472,7 +470,15 @@ export function roundTripsView(lesson: RoundTripsLesson): { measurer: string; su
 /** The Lessons of a Trace's Walkthrough, in cycle order; empty when it has none (#59). */
 export function walkthrough(trace: WalkthroughTrace): Lesson[] {
   if (trace.target === null) return [];
-  return [urlLesson(trace.target, trace.destination), dnsLesson(trace), pathLesson(trace), roundTripsLesson(trace)].filter((lesson) => lesson !== null);
+  const measuredBy = measuredByOrigin(trace.origin);
+  return [
+    urlLesson(trace.target, trace.destination),
+    dnsLesson(trace),
+    pathLesson(trace),
+    roundTripsLesson(trace),
+    silentHopsLesson(trace, measuredBy),
+    networksLesson(trace, measuredBy),
+  ].filter((lesson) => lesson !== null);
 }
 
 /** The Hop a Lesson opens, the way a click on it would; `null` for a Lesson about no one Hop. */

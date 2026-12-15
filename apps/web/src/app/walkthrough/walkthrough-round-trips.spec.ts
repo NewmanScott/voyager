@@ -83,7 +83,7 @@ describe('when the Round trips Lesson is ready', () => {
   it('comes after the Path Lesson, ready once the Trace is ready, measured by the Probe', () => {
     const lessons = walkthrough(trace());
 
-    expect(lessons.map(({ id }) => id)).toEqual(['url', 'path', 'round-trips']);
+    expect(lessons.map(({ id }) => id)).toEqual(['url', 'path', 'round-trips', 'silent-hops']);
     expect(readyRoundTrips(trace()).measuredBy).toBe('Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)');
   });
 

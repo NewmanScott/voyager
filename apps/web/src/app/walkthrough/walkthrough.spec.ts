@@ -86,6 +86,8 @@ describe('which Lessons a Trace has', () => {
         { id: 'dns', status: 'waiting' },
         { id: 'path', status: 'waiting' },
         { id: 'round-trips', status: 'waiting' },
+        { id: 'silent-hops', status: 'waiting' },
+        { id: 'networks', status: 'waiting' },
       ]);
       expect(lessons[2]).toMatchObject({ title: 'Path', reason: 'waiting for the Route' });
     },
@@ -329,7 +331,7 @@ describe('the DNS Lesson', () => {
   it('comes between the URL and the Path Lessons, and opens no Hop', () => {
     const lessons = walkthrough(trace({ phase: 'ready', ...RESOLVED, hops: ROUTE }));
 
-    expect(lessons.map(({ id }) => id)).toEqual(['url', 'dns', 'path', 'round-trips']);
+    expect(lessons.map(({ id }) => id)).toEqual(['url', 'dns', 'path', 'round-trips', 'silent-hops']);
     const dns = lessons[1];
     expect(dns?.status === 'ready' && lessonHop(dns)).toBeNull();
   });
@@ -361,10 +363,11 @@ describe('the four Recordings', () => {
     ['mostly-silent', mostlySilent, 'Globalping probe, London, GB (AS20473)', 'The Probe found 6 Hops on the way to 198.51.100.7. The Destination answered at Hop 6.', 6],
     ['not-reached', notReached, 'Globalping probe, Frankfurt, DE (AS24940)', 'The Probe found 6 Hops on the way to 203.0.113.80. The Destination did not answer, so the Route ends at Hop 6, short of it.', null],
     ['origin-doubtful', originDoubtful, 'Globalping probe, Los Angeles, US (AS36352)', 'The Probe found 10 Hops on the way to 104.20.23.154. The Destination answered at Hop 10.', 10],
-  ])('%s gives a URL, a DNS, a Path and a Round trips Lesson, the Path with its own Hop count and Destination', (_name, json, probe, text, focusHop) => {
+  ])('%s gives a URL, a DNS, a Path, a Round trips and a Silent hops Lesson, the Path with its own Hop count and Destination', (_name, json, probe, text, focusHop) => {
     const lessons = walkthrough(recorded(json));
 
-    expect(lessons.map(({ id, status }) => `${id}:${status}`)).toEqual(['url:ready', 'dns:ready', 'path:ready', 'round-trips:ready']);
+    // The Recordings carry no ASNs, as Enrichment adds them: no Networks Lesson here (#63).
+    expect(lessons.map(({ id, status }) => `${id}:${status}`)).toEqual(['url:ready', 'dns:ready', 'path:ready', 'round-trips:ready', 'silent-hops:ready']);
     const path = lessons.find((lesson) => lesson.id === 'path');
     expect(path).toMatchObject({ measuredBy: `Measured by the Probe: ${probe}`, focusHop });
     expect(textOf(path)).toBe(text);
@@ -395,7 +398,8 @@ describe('moving between Lessons', () => {
     const ready = walkthrough(trace({ phase: 'tracing', hops: ROUTE }));
 
     expect(adjacentReadyLesson(ready, 'url', 1)?.id).toBe('path');
-    expect(adjacentReadyLesson(ready, 'path', 1)).toBeNull();
+    expect(adjacentReadyLesson(ready, 'path', 1)?.id).toBe('silent-hops');
+    expect(adjacentReadyLesson(ready, 'silent-hops', 1)).toBeNull();
     expect(adjacentReadyLesson(ready, 'path', -1)?.id).toBe('url');
   });
 
