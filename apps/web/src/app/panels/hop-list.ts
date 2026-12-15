@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output } from '@angular/core';
 import type { Hop } from '@voyager/contracts';
+import { PREFERS_REDUCED_MOTION } from '../globe/replay-player';
 import { type HopSelection, KEEPS_POPUP } from '../trace/selection';
 import { HopPopup } from './hop-popup';
 import { selectionDetails, toHopRow } from './route-text';
@@ -45,6 +46,7 @@ import { selectionDetails, toHopRow } from './route-text';
                 <button
                   type="button"
                   class="hop-button"
+                  [attr.data-hop]="row.index"
                   [attr.aria-expanded]="selectedHop() === row.index"
                   (focusin)="focus(row.index)"
                   (focusout)="focus(null)"
@@ -76,7 +78,7 @@ import { selectionDetails, toHopRow } from './route-text';
             @if (selectedHop() === row.index && inlineDetails(); as details) {
               <tr class="popup-row">
                 <td colspan="7">
-                  <app-hop-popup [details]="details" [reveal]="true" (closed)="selectedHopChange.emit(null)" />
+                  <app-hop-popup [details]="details" [reveal]="revealPopup()" (closed)="selectedHopChange.emit(null)" />
                 </td>
               </tr>
             }
@@ -128,6 +130,9 @@ import { selectionDetails, toHopRow } from './route-text';
       cursor: pointer;
       white-space: nowrap;
     }
+    tr {
+      scroll-margin-top: 1rem;
+    }
     tr.popup-row {
       cursor: auto;
     }
@@ -151,6 +156,25 @@ export class HopList {
    * or for any Hop without WebGL (FR-27).
    */
   readonly inlinePopup = input(false);
+  /**
+   * Whether an inline popup scrolls itself into view as it opens: yes for a Hop the Viewer picks, no for
+   * one a Lesson opens, which never scrolls away from the Lesson (#60).
+   */
+  readonly revealPopup = input(true);
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly prefersReducedMotion = inject(PREFERS_REDUCED_MOTION);
+
+  /**
+   * Scrolls Hop `index`'s row to the top of the view, so its popup under it shows too, and gives its
+   * button the focus. Smooth, unless the Viewer prefers reduced motion.
+   */
+  reveal(index: number): void {
+    const button = this.host.nativeElement.querySelector<HTMLElement>(`[data-hop="${String(index)}"]`);
+    if (button === null) return;
+    button.closest('tr')?.scrollIntoView({ block: 'start', behavior: this.prefersReducedMotion() ? 'auto' : 'smooth' });
+    button.focus({ preventScroll: true });
+  }
 
   protected readonly rows = computed(() => this.hops().map(toHopRow));
 

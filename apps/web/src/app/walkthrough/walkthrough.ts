@@ -1,13 +1,16 @@
-import { type Hop, type Origin, type Target, type Trace, checkTargetUrl } from '@voyager/contracts';
-import type { ClientPhase } from '../trace/trace-store';
+import type { Hop, Origin, Target, Trace } from '@voyager/contracts';
+import { type ClientPhase, isRunning } from '../trace/client-phase';
+import type { DestinationView } from '../trace/trace-store';
 
 /**
- * What the Walkthrough reads: a Trace snapshot, live or finished. The Phase is the client's, and the
- * Target is `null` until the API has accepted it.
+ * What the Walkthrough reads: a Trace snapshot, live or finished. The Phase is the client's, the
+ * Target is `null` until the API has accepted it, and the Destination is TraceStore's: the DNS pick
+ * or the IP-literal Target, `null` until known.
  */
-export type WalkthroughTrace = Pick<Trace, 'dns' | 'destination' | 'origin' | 'summary'> & {
+export type WalkthroughTrace = Pick<Trace, 'dns' | 'origin' | 'summary'> & {
   phase: ClientPhase;
   target: Target | null;
+  destination: DestinationView | null;
   hops: readonly Hop[];
 };
 
@@ -28,14 +31,29 @@ interface LessonBase {
   heading: string;
 }
 
-export interface ReadyLesson extends LessonBase {
+/** What every ready Lesson has, whatever it is about. */
+interface ReadyLessonBase extends LessonBase {
   status: 'ready';
+  /** Who measured its numbers; `null` when it has none, or before the Origin is known. */
   measuredBy: string | null;
   whatHappened: string[];
   howItWorks: string[];
-  focusHop: number | null;
-  urlParts: UrlPart[] | null;
 }
+
+export interface UrlLesson extends ReadyLessonBase {
+  id: 'url';
+  /** The Target's URL, part by part. */
+  parts: UrlPart[];
+}
+
+export interface PathLesson extends ReadyLessonBase {
+  id: 'path';
+  /** The Hop opening the Lesson focuses: the Destination Hop once it answered, else none. */
+  focusHop: number | null;
+}
+
+/** A Lesson with its data, keyed on its id: each kind carries its own fields. */
+export type ReadyLesson = UrlLesson | PathLesson;
 
 export interface WaitingLesson extends LessonBase {
   status: 'waiting';
@@ -53,8 +71,8 @@ const URL_HOW_IT_WORKS = [
   'A URL is used in three moments. First the hostname: packets on the internet are addressed by IP address, not by name, so the name is turned into an address before anything is sent. Then the scheme decides how to connect: https opens a TCP connection to port 443 and a TLS handshake that encrypts everything after it; http opens port 80 with no encryption. Only then is the HTTP request sent, and the path travels inside it.',
 ];
 
-function urlLesson(target: Target): ReadyLesson {
-  const ipLiteral = isIpLiteral(target);
+function urlLesson(target: Target, destination: DestinationView | null): UrlLesson {
+  const ipLiteral = destination?.foundBy === 'ipLiteral';
   const url = new URL(target.url);
   const path = `${url.pathname}${url.search}`;
   const lookup = ipLiteral
@@ -68,8 +86,7 @@ function urlLesson(target: Target): ReadyLesson {
     measuredBy: null,
     whatHappened: [lookup, `The path, ${path}, is sent only once a connection is open, inside the HTTP request. DNS never sees it.`],
     howItWorks: URL_HOW_IT_WORKS,
-    focusHop: null,
-    urlParts: [
+    parts: [
       { label: 'Scheme', value: target.scheme, note: SCHEME_NOTES[target.scheme] },
       ipLiteral
         ? { label: 'IP address', value: target.hostname, note: 'Already an address: nothing to look up.' }
@@ -79,30 +96,19 @@ function urlLesson(target: Target): ReadyLesson {
   };
 }
 
-const RUNNING: readonly ClientPhase[] = ['submitting', 'resolving', 'tracing', 'enriching'];
 /** Hops may still arrive: the Route is not complete yet. */
 const DISCOVERING: readonly ClientPhase[] = ['submitting', 'resolving', 'tracing'];
-
-function isIpLiteral(target: Target): boolean {
-  // The Target passed these rules to get here; they say whether its hostname is an IPv4 literal.
-  const checked = checkTargetUrl(target.url, { apiHostname: null });
-  return checked.ok && checked.ipv4Literal;
-}
-
-/** The IP being traced: picked by DNS, or the IP-literal Target itself; `null` until known. */
-function destinationIp({ dns, destination, target }: WalkthroughTrace): string | null {
-  if (dns !== null) return dns.destinationIp;
-  if (destination !== null) return destination.ip;
-  return target !== null && isIpLiteral(target) ? target.hostname : null;
-}
 
 function hopsText(count: number): string {
   return count === 1 ? '1 Hop' : `${count} Hops`;
 }
 
-/** Who measured a Lesson's numbers on the Route: the Origin, a Probe or the Voyager server tracing itself. */
-function measuredByOrigin(origin: Origin | null): string {
-  if (origin === null) return 'Measured by the Probe';
+/**
+ * Who measured a Lesson's numbers on the Route: a Probe, or the Voyager server tracing itself. Until
+ * the Origin is known, nobody is named: the claim waits for the measurement.
+ */
+function measuredByOrigin(origin: Origin | null): string | null {
+  if (origin === null) return null;
   return origin.kind === 'server' ? `Measured by the Voyager server: ${origin.label}` : `Measured by the Probe: ${origin.label}`;
 }
 
@@ -117,11 +123,11 @@ function pathLesson(trace: WalkthroughTrace): Lesson | null {
   const { hops, phase } = trace;
   const last = hops.at(-1);
   if (last === undefined) {
-    return RUNNING.includes(phase)
+    return isRunning(phase)
       ? { id: 'path', title: 'Path', heading: PATH_HEADING, status: 'waiting', reason: 'waiting for the Route' }
       : null;
   }
-  const ip = destinationIp(trace);
+  const ip = trace.destination?.ip ?? null;
   const to = ip === null ? 'the Destination' : ip;
   const discovering = DISCOVERING.includes(phase);
   const destinationHop = ip === null ? undefined : hops.find((hop) => hop.kind === 'responding' && hop.ip === ip);
@@ -143,22 +149,57 @@ function pathLesson(trace: WalkthroughTrace): Lesson | null {
     whatHappened: [ending === null ? found : `${found} ${ending}`],
     howItWorks: PATH_HOW_IT_WORKS,
     focusHop: destinationHop?.index ?? null,
-    urlParts: null,
   };
 }
 
 /** The Lessons of a Trace's Walkthrough, in cycle order; empty when it has none (#59). */
 export function walkthrough(trace: WalkthroughTrace): Lesson[] {
   if (trace.target === null) return [];
-  return [urlLesson(trace.target), pathLesson(trace)].filter((lesson) => lesson !== null);
+  return [urlLesson(trace.target, trace.destination), pathLesson(trace)].filter((lesson) => lesson !== null);
+}
+
+/** The Hop a Lesson opens, the way a click on it would; `null` for a Lesson about no one Hop. */
+export function lessonHop(lesson: ReadyLesson): number | null {
+  return lesson.id === 'path' ? lesson.focusHop : null;
+}
+
+/** What the Lesson helpers need of a Lesson: its id and whether it is ready. */
+type Listed = { id: string; status: 'ready' } | { id: string; status: 'waiting' };
+type Ready<L extends Listed> = Extract<L, { status: 'ready' }>;
+
+function isReady<L extends Listed>(lesson: L): lesson is Ready<L> {
+  return lesson.status === 'ready';
+}
+
+/** The first ready Lesson, where the Walkthrough opens; `null` while none is. */
+export function firstReadyLesson<L extends Listed>(lessons: readonly L[]): Ready<L> | null {
+  return lessons.find(isReady) ?? null;
+}
+
+/** The Lesson with `id`, if it is listed and ready; otherwise `null`. */
+export function readyLesson<L extends Listed>(lessons: readonly L[], id: L['id']): Ready<L> | null {
+  return lessons.filter(isReady).find((lesson) => lesson.id === id) ?? null;
 }
 
 /**
- * The ready Lesson after (`1`) or before (`-1`) the one with `id`, skipping any still waiting; `null`
- * at either end.
+ * The ready Lesson after (`1`) or before (`-1`) the one with `id`, passing over any still waiting;
+ * `null` at either end.
  */
-export function nextReadyLesson(lessons: readonly Lesson[], id: LessonId, direction: 1 | -1): ReadyLesson | null {
+export function adjacentReadyLesson<L extends Listed>(
+  lessons: readonly L[],
+  id: L['id'],
+  direction: 1 | -1,
+): Ready<L> | null {
   const ordered = direction === 1 ? lessons : [...lessons].reverse();
-  const after = ordered.slice(ordered.findIndex((lesson) => lesson.id === id) + 1);
-  return after.find((lesson) => lesson.status === 'ready') ?? null;
+  return firstReadyLesson(ordered.slice(ordered.findIndex((lesson) => lesson.id === id) + 1));
+}
+
+/** What Next leads to from the Lesson with `id`: a ready Lesson, only Lessons still waiting, or the end. */
+export type Following<L extends Listed> = { to: 'lesson'; lesson: Ready<L> } | { to: 'waiting' } | { to: 'end' };
+
+export function whatFollows<L extends Listed>(lessons: readonly L[], id: L['id']): Following<L> {
+  const lesson = adjacentReadyLesson(lessons, id, 1);
+  if (lesson !== null) return { to: 'lesson', lesson };
+  const index = lessons.findIndex((each) => each.id === id);
+  return index < lessons.length - 1 ? { to: 'waiting' } : { to: 'end' };
 }

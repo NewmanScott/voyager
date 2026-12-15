@@ -32,9 +32,7 @@ import { destinationLocationText, destinationNetworkText, hopCountText, totalRtt
         <h2 id="summary-heading">Summary</h2>
         <!-- #59: opens the Path Lesson, which opens the Destination Hop's popup: KEEPS_POPUP, so this click does not close it. -->
         @if (explainable()) {
-          <button type="button" class="explain" aria-label="Explain the Path" data-keeps-popup (click)="explain.emit()">
-            Explain
-          </button>
+          <button type="button" class="explain" data-keeps-popup (click)="explain.emit()">Explain the Path</button>
         }
       </div>
       <ul>
@@ -57,7 +55,7 @@ export class TraceSummaryPanel {
   readonly summary = input.required<TraceSummary>();
   /** The enriched Destination; `null` when the Trace has none. */
   readonly destination = input<Destination | null>(null);
-  /** The Path Lesson is ready, so "Explain" can open it (#59). */
+  /** The Path Lesson is ready, so "Explain the Path" can open it (#59). */
   readonly explainable = input(false);
   readonly explain = output();
 

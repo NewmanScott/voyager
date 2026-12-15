@@ -47,9 +47,18 @@
   color: #555;
 }
 
-/* #59: the way into the Walkthrough, under the globe and the Replay. */
+/* #59: the way into the Walkthrough, under the globe and the Replay: a line on what it is, then the button. */
 .walkthrough-entry {
-  display: block;
   margin-block: 1rem;
+}
+
+.walkthrough-entry p {
+  margin: 0 0 0.5rem;
+  color: #555;
+  font-size: 0.9em;
+}
+
+.walkthrough-entry button {
   padding: 0.5rem 1rem;
+  font-weight: 600;
 }

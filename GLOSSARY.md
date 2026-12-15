@@ -119,7 +119,7 @@ _Avoid_: Packet capture, live view, simulation
 ## Learning
 
 **Walkthrough**:
-The ordered explanation of one real Trace, following what happens when the Target is opened: the URL, DNS, the path the packets travel, then the HTTP request and response. It is made of Lessons, and each one names who measured it: the Voyager server or the Probe. It exists only for a Trace the Viewer ran, never for a Recording.
+The ordered explanation of one real Trace, following what happens when the Target is opened: the URL, DNS, the path the packets travel, then the HTTP request and response. It is made of Lessons, and each one names who measured it: the Voyager server or the Probe. It explains the Trace the Viewer ran, whatever Trace Source measured it: there is no prepared example Walkthrough.
 _Avoid_: Tutorial, tour, guide, steps
 
 **Lesson**:
