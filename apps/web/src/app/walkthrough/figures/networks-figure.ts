@@ -30,7 +30,7 @@ import type { RouteNetwork } from '../route-shape';
       display: contents;
     }
     .network-hop {
-      color: #555;
+      color: var(--muted);
       font-variant-numeric: tabular-nums;
     }
   `,

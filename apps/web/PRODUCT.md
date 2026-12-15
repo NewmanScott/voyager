@@ -25,7 +25,7 @@ A live, real measurement, not an illustration. Every Hop, location and timing co
 
 ## Operating Context
 
-- A single page: URL entry, live progress over SSE (`resolving` → `tracing` → `enriching` → `ready`), the globe with Replay, a Trace summary panel and a hop list.
+- A single page, a dark console: the globe with Replay fills the screen beside one docked panel, which holds the URL entry, live progress over SSE (`resolving` → `tracing` → `enriching` → `ready`), and tabs for the Trace summary, the Walkthrough, the hop list, and the HTTP Check with DNS. On a wide screen the page never scrolls; the panel does.
 - The Walkthrough is reached from a "Walk through this Trace" entry point, shown as soon as its first Lesson has data (during `tracing`), and from "Explain" links on the DNS panel, the HTTP Check panel, the Trace summary, the first row of each run of Silent or Internal hop rows and hop rows where the ASN changes. It never opens itself. Lessons fill in progressively while the Trace runs; the wait is when most teaching happens.
 - The API runs on Render's free tier, so the first visit may wait about a minute for a cold start, and this is always shown ("Waking measurement server…").
 - A typical Trace takes 10–40 s and never more than 60 s.

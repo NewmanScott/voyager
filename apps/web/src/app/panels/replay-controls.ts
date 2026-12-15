@@ -35,18 +35,20 @@ import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/repl
     </section>
   `,
   styles: `
+    /* Floats on the globe: a compact heading and hint over one row of controls. */
+    h2 {
+      margin: 0;
+    }
     .hint {
-      color: #555;
-      font-size: 0.9em;
+      margin: 0.1rem 0 0.5rem;
+      color: var(--muted);
+      font-size: 0.75rem;
     }
     .controls {
       display: flex;
       flex-wrap: wrap;
       gap: 0.5rem;
       align-items: center;
-    }
-    button {
-      padding: 0.25rem 0.75rem;
     }
     fieldset {
       display: flex;
@@ -59,7 +61,15 @@ import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/repl
     legend {
       float: left;
       margin-right: 0.25rem;
+      color: var(--muted);
       font-weight: 600;
+    }
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.2rem;
+      min-height: 1.5rem;
+      cursor: pointer;
     }
   `,
 })

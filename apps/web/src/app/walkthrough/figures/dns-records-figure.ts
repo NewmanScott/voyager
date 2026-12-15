@@ -40,7 +40,7 @@ import type { DnsRow } from '../dns-lesson';
     }
     /* The A record that became the Destination: the DNS panel's tint and badge, not the selection amber. */
     .destination {
-      background: #eef6ff;
+      background: color-mix(in srgb, var(--data) 12%, transparent);
     }
     .record-type {
       font-weight: 600;
@@ -51,7 +51,7 @@ import type { DnsRow } from '../dns-lesson';
     }
     .note {
       display: block;
-      color: #555;
+      color: var(--muted);
       font-size: 0.9em;
     }
   `,

@@ -11,7 +11,6 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
 import type { CountryCode } from '@voyager/contracts';
 import { HealthWarmup } from './core/health-warmup';
 import { isPopupOnGlobe } from './globe/country-shading';
@@ -31,6 +30,7 @@ import { ReplayControls } from './panels/replay-controls';
 import { selectionDetails } from './panels/route-text';
 import { TraceSummaryPanel } from './panels/trace-summary';
 import { ViewerLocationControl } from './panels/viewer-location-control';
+import { type ViewerTab, ViewerTabs, viewerTabId } from './panels/viewer-tabs';
 import type { FailureAction } from './trace/failure-messages';
 import type { HopSelection } from './trace/selection';
 import { TraceStore } from './trace/trace-store';
@@ -59,7 +59,7 @@ import { hopExplanations } from './walkthrough/hop-explanations';
     ReplayControls,
     ViewerLocationControl,
     WalkthroughPanel,
-    NgTemplateOutlet,
+    ViewerTabs,
   ],
 })
 export class App {
@@ -158,6 +158,15 @@ export class App {
   });
   /** The hop rows with an "Explain" link: Silent and Internal Hops, and where the ASN changes (#63). */
   protected readonly hopExplanations = computed(() => hopExplanations(this.lessons(), this.trace.hops()));
+  /** The panel's open tab (#69): page state, not a route. A new Trace opens the Trace tab. */
+  protected readonly tab = signal<ViewerTab>('trace');
+  protected readonly tabId = computed(() => viewerTabId(this.tab()));
+  /**
+   * The Viewer asked for a Lesson (the entry button, an "Explain" link), so its heading takes the
+   * focus as the Walkthrough tab opens; coming back to the tab leaves the focus on the tab (#69).
+   */
+  protected readonly lessonAsked = signal(false);
+  private readonly tabpanel = viewChild.required<ElementRef<HTMLElement>>('tabpanel');
   /** The ready Lessons, so a panel's "Explain" link shows only when its Lesson can open (#60, #61, #64). */
   protected readonly readyLessons = computed(
     () => new Set(this.lessons().flatMap((lesson) => (lesson.status === 'ready' ? [lesson.id] : []))),
@@ -250,6 +259,8 @@ export class App {
   protected openWalkthrough(id: LessonId | null = null, atHop: number | null = null): void {
     const lesson = id === null ? firstReadyLesson(this.lessons()) : readyLesson(this.lessons(), id);
     if (lesson === null) return;
+    this.lessonAsked.set(true);
+    this.showTab('walkthrough');
     this.openLessonId.set(lesson.id);
     const hop = atHop ?? lessonHop(lesson);
     this.lessonOpenedHop.set(hop);
@@ -258,9 +269,26 @@ export class App {
     this.pickedByLesson.set(true);
   }
 
-  /** The Lesson's "Show Hop N in the hop list": scrolls to the Hop's row and gives its button the focus. */
+  /**
+   * The Lesson's "Show Hop N in the hop list": opens the Hops tab, scrolls to the Hop's row and gives
+   * its button the focus.
+   */
   protected showInHopList(hop: number): void {
-    this.hopList()?.reveal(hop);
+    this.showTab('hops');
+    afterNextRender(() => this.hopList()?.reveal(hop), { injector: this.injector });
+  }
+
+  /** A tab the Viewer picked: a Walkthrough already open there keeps the focus off its heading (#69). */
+  protected onTabChange(tab: ViewerTab): void {
+    this.lessonAsked.set(false);
+    this.showTab(tab);
+  }
+
+  /** Opens `tab`, from the top: what was scrolled to in the last tab means nothing in this one. */
+  private showTab(tab: ViewerTab): void {
+    if (tab === this.tab()) return;
+    this.tab.set(tab);
+    this.tabpanel().nativeElement.scrollTop = 0;
   }
 
   /** Closes the Walkthrough; its entry point, back in its place, takes the focus. */
@@ -277,5 +305,6 @@ export class App {
     this.select(null);
     this.highlightedHop.set(null);
     this.openLessonId.set(null);
+    this.showTab('trace');
   }
 }

@@ -35,8 +35,12 @@ import { httpCheckText } from './http-check-text';
       grid-template-columns: max-content max-content;
       gap: 0.25rem 1rem;
     }
+    dt {
+      color: var(--muted);
+    }
     dd {
       margin: 0;
+      text-align: end;
     }
   `,
 })

@@ -39,14 +39,20 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]:not([contenteditable="fal
     </div>
   `,
   styles: `
+    /* A box of its own, so scrolling it into view in the hop list brings all of it (#69). */
+    :host {
+      display: block;
+      scroll-margin-block: 0.5rem;
+    }
     .hop-popup {
       min-width: 14rem;
       max-width: 20rem;
       padding: 0.5rem 0.75rem;
+      border: 1px solid var(--line);
       border-radius: 0.375rem;
-      background: #fff;
-      color: #111;
-      box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+      background: var(--raised);
+      color: var(--text);
+      box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
       font-size: 0.85rem;
       text-align: left;
     }
@@ -61,7 +67,7 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]:not([contenteditable="fal
       margin: 0;
     }
     dt {
-      color: #555;
+      color: var(--muted);
     }
     dd {
       margin: 0;
@@ -69,11 +75,11 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]:not([contenteditable="fal
     }
     .source {
       margin: 0.375rem 0 0;
-      color: #555;
+      color: var(--muted);
     }
     .reason {
       margin: 0.375rem 0 0;
-      color: #8a4b00;
+      color: var(--warn);
     }
   `,
 })

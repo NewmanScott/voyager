@@ -23,13 +23,19 @@ const ACTION_LABELS: Record<FailureAction, string> = {
   `,
   styles: `
     .failure {
-      border-left: 4px solid #b91c1c;
-      background: #fef2f2;
-      padding: 0.5rem 1rem;
+      margin-top: 0.75rem;
+      padding: 0.6rem 0.85rem 0.75rem;
+      border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent);
+      border-radius: 0.375rem;
+      background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+      font-size: 0.875rem;
+    }
+    p {
+      margin: 0 0 0.5rem;
     }
     .detail {
-      color: #555;
-      font-size: 0.9em;
+      color: var(--muted);
+      font-size: 0.8125rem;
     }
   `,
 })
