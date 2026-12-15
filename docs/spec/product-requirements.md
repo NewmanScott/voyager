@@ -17,8 +17,8 @@ The goal is a polished, technically honest experience that shows frontend archit
 
 ## 3. Users
 
-- **Primary:** recruiters and engineers looking at the portfolio. They spend a few minutes, usually on desktop, and are often curious how the internet works.
-- **Secondary:** the author, demonstrating the project in interviews.
+- **Primary:** the curious visitor: anyone who wonders how their request travels across the internet. They type a site they know, watch the Route appear, and want to understand what they see. Usually on desktop, for a few minutes.
+- **Secondary:** recruiters and engineers reviewing the project as a portfolio piece, and the author demonstrating it in interviews. They come to the same screen as the curious visitor.
 
 ## 4. Scope
 
