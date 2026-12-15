@@ -112,7 +112,8 @@ app-globe-view {
   border: 3px solid #5ad1e6;
   border-radius: 50%;
   background: rgb(90 209 230 / 0.25);
-  box-shadow: 0 0 0 2px var(--globe-background);
+  /* Set off from the land like the Route's markers, whose border is the globe's background. */
+  outline: 2px solid var(--globe-background);
   transform: translate(-50%, -50%);
 }
 
