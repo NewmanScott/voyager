@@ -1,0 +1,88 @@
+import type { Hop, Origin } from '@voyager/contracts';
+import { toGlobeRoute } from './globe-route';
+import { packetAt, replaySegments } from './replay';
+
+const ASHBURN: Origin = {
+  kind: 'probe',
+  label: 'Globalping probe, Ashburn, US (AS14618)',
+  network: { asn: 14618, organisation: 'Amazon.com, Inc.' },
+  location: { city: 'Ashburn', country: 'US', point: { lat: 39.04, lng: -77.49 }, accuracyRadiusKm: 20 },
+};
+
+type RespondingHop = Extract<Hop, { kind: 'responding' }>;
+
+/** A Responding Hop Placed at `point`, whose fastest round trip took `minMs`. */
+function placed(index: number, minMs: number, point = { lat: 38.9, lng: -77.04 }): RespondingHop {
+  return {
+    index,
+    kind: 'responding',
+    enriched: true,
+    ip: `192.0.2.${index}`,
+    hostname: null,
+    rtt: { minMs, avgMs: minMs + 1, maxMs: minMs + 2, samples: 3 },
+    lossPercent: 0,
+    network: { asn: null, organisation: null },
+    location: { city: null, country: 'US', point, accuracyRadiusKm: 20 },
+    placement: { placed: true, source: 'geolite2' },
+  };
+}
+
+const unplaced = (index: number, minMs: number): Hop => ({
+  ...placed(index, minMs),
+  placement: { placed: false, reason: 'no-location' },
+});
+
+/** The Replay's segments for these Hops, as the globe draws them from the Ashburn Origin. */
+function segmentsOf(hops: Hop[], destinationIp = '203.0.113.9') {
+  const route = toGlobeRoute({ phase: 'ready', origin: ASHBURN, destinationIp, hops, highlightedHop: null, selectedHop: null });
+  return replaySegments(route.markers, hops);
+}
+
+describe('replaySegments: the drawn arcs, in Route order (FR-19)', () => {
+  it('runs from the Origin through each Placed Hop to the Destination', () => {
+    const hops = [placed(1, 2), unplaced(2, 5), placed(3, 12, { lat: 51.5, lng: -0.1 })];
+    const segments = segmentsOf(hops, '192.0.2.3');
+
+    expect(segments.map(({ id }) => id)).toEqual(['origin-hop-1', 'hop-1-destination']);
+    expect(segments[1]).toMatchObject({ start: { lat: 38.9, lng: -77.04 }, end: { lat: 51.5, lng: -0.1 } });
+  });
+
+  it('takes ΔRTT from the minimum RTT at each end, counting the Origin as 0 ms', () => {
+    const segments = segmentsOf([placed(1, 2), unplaced(2, 5), placed(3, 12)]);
+
+    expect(segments.map(({ deltaRttMs }) => deltaRttMs)).toEqual([2, 10]);
+  });
+
+  it('has no segments with fewer than two drawn markers', () => {
+    expect(segmentsOf([unplaced(1, 3)])).toEqual([]);
+  });
+});
+
+describe('packetAt: segment durations (FR-20)', () => {
+  it('spends 40 ms on screen per ms of ΔRTT', () => {
+    // 10 ms of ΔRTT is 400 ms at 1×.
+    const segments = segmentsOf([placed(1, 10), placed(2, 30)]);
+
+    expect(packetAt(segments, 200)).toEqual({ kind: 'travelling', segment: 0, fraction: 0.5 });
+    expect(packetAt(segments, 400 + 200)).toEqual({ kind: 'travelling', segment: 1, fraction: 0.25 });
+  });
+
+  it('gives a segment with negative ΔRTT the 200 ms floor', () => {
+    // Hop 2 answered faster than Hop 1: ΔRTT is −6 ms.
+    const segments = segmentsOf([placed(1, 10), placed(2, 4), placed(3, 9)]);
+
+    expect(segments[1]?.deltaRttMs).toBe(-6);
+    expect(packetAt(segments, 400 + 100)).toEqual({ kind: 'travelling', segment: 1, fraction: 0.5 });
+    expect(packetAt(segments, 400 + 200 + 100)).toEqual({ kind: 'travelling', segment: 2, fraction: 0.5 });
+  });
+
+  it('gives a segment shorter than 5 ms of ΔRTT the 200 ms floor', () => {
+    const segments = segmentsOf([placed(1, 1)]);
+
+    expect(packetAt(segments, 100)).toEqual({ kind: 'travelling', segment: 0, fraction: 0.5 });
+  });
+
+  it('has no packet without segments', () => {
+    expect(packetAt([], 0)).toBeNull();
+  });
+});
