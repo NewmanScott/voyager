@@ -3,8 +3,8 @@
   <header class="panel-head">
     <div class="brand">
       <h1>Voyager</h1>
-      <!-- A placeholder until the About & privacy dialog (#74): for now it leads to the credits at the panel's foot. -->
-      <a class="about-link" href="#credits">About &amp; privacy</a>
+      <!-- FR-29: opens the About & privacy dialog, which gives the focus back here when it closes. -->
+      <button #aboutButton type="button" class="about-link" aria-haspopup="dialog" (click)="about.open(aboutButton)">About &amp; privacy</button>
     </div>
     <p class="tagline">See the network route to a website, replayed on a globe.</p>
   </header>
@@ -186,7 +186,7 @@
   </main>
 
   <!-- Hop locations come from these sources (#41, #44); MaxMind's attribution wording. OurAirports is public domain: credited, not required. -->
-  <footer id="credits" class="credits">
+  <footer class="credits">
     <p>
       Hop locations from <a href="https://ipmap.ripe.net/">RIPE IPmap</a>, airport codes from
       <a href="https://ourairports.com/">OurAirports</a>, and GeoLite2 data created by MaxMind,
@@ -194,6 +194,8 @@
     </p>
   </footer>
 </div>
+
+<app-about-dialog #about />
 
 <!-- FR-15: the main view, filling the rest of the screen. Without WebGL the 2D route summary takes its place (FR-27). -->
 <section class="stage" aria-label="Route map">

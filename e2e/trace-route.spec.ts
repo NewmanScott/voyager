@@ -418,3 +418,27 @@ test.describe('the docked panel at 1100 px (#69)', () => {
     await expect(page.getByRole('tabpanel')).toHaveCSS('overflow-y', 'auto');
   });
 });
+
+test('About & privacy opens as a modal dialog over the page, and Escape gives the focus back to its button (#74)', async ({ page }) => {
+  await page.goto('/');
+  const about = page.getByRole('button', { name: 'About & privacy' });
+  await about.click();
+
+  const dialog = page.getByRole('dialog', { name: 'About & privacy' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('The Route is measured from a Globalping Probe, not from your device.');
+  // Modal: the page behind it is inert, so the URL field can't be reached.
+  await expect(page.getByLabel('Website URL')).not.toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Website URL')).not.toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(about).toBeFocused();
+
+  await about.press('Enter');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(about).toBeFocused();
+  await expect(page.getByRole('contentinfo')).toContainText('OurAirports');
+});
