@@ -155,3 +155,15 @@ export function packetPoint({ start, end }: ReplaySegment, fraction: number): Pa
   const u = 1 - t;
   return toPacketPoint(sum(scaled(a, u ** 3), scaled(p1, 3 * u ** 2 * t), scaled(p2, 3 * u * t ** 2), scaled(b, t ** 3)));
 }
+
+/** Where the globe draws the packet after `elapsedMs` of Replay time; `null` when there is no Replay. */
+export function replayPacket(segments: readonly ReplaySegment[], elapsedMs: number): PacketPoint | null {
+  const position = packetAt(segments, elapsedMs);
+  if (position === null) return null;
+  if (position.kind === 'travelling') {
+    const segment = segments[position.segment];
+    return segment === undefined ? null : packetPoint(segment, position.fraction);
+  }
+  const last = segments.at(-1);
+  return last === undefined ? null : { ...last.end, altitude: 0 };
+}

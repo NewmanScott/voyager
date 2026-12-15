@@ -1,6 +1,6 @@
 import type { Hop, Origin } from '@voyager/contracts';
 import { toGlobeRoute } from './globe-route';
-import { advance, packetAt, packetPoint, replaySegments, startClock, type ReplaySegment } from './replay';
+import { advance, packetAt, packetPoint, replayPacket, replaySegments, startClock, type ReplaySegment } from './replay';
 
 const ASHBURN: Origin = {
   kind: 'probe',
@@ -175,5 +175,27 @@ describe('packetPoint: the packet sits on the drawn arc', () => {
   it('stays put on a segment that starts where it ends', () => {
     const point = packetPoint({ ...QUARTER, end: QUARTER.start }, 0.5);
     expect(point).toEqual({ lat: 0, lng: 0, altitude: 0 });
+  });
+});
+
+describe('replayPacket: where the globe draws the packet', () => {
+  const segments = () => segmentsOf([placed(1, 10, { lat: 0, lng: 0 }), placed(2, 30, { lat: 0, lng: 90 })]);
+
+  it('is on the arc it is travelling', () => {
+    // The second segment, from (0, 0) to (0, 90), takes 800 ms: halfway is 400 + 400 ms in.
+    const point = replayPacket(segments(), 800);
+    expect(point?.lat).toBeCloseTo(0, 6);
+    expect(point?.lng).toBeCloseTo(45, 6);
+    expect(point?.altitude).toBeCloseTo(0.2779, 3);
+  });
+
+  it('waits on the ground at the Destination', () => {
+    const point = replayPacket(segments(), 1200 + 700);
+    expect(point?.lng).toBeCloseTo(90, 6);
+    expect(point?.altitude).toBeCloseTo(0, 6);
+  });
+
+  it('is not drawn without a Replay', () => {
+    expect(replayPacket([], 0)).toBeNull();
   });
 });
