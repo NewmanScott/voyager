@@ -77,7 +77,7 @@ _Avoid_: Geolocation step, lookup
 A Hop with a city-level location, drawn as a marker on the globe.
 
 **Unplaced Hop**:
-A Hop with no credible city-level location. It appears in the hop list but never at a guessed position on the globe.
+A Hop with no credible city-level location. It appears in the hop list but never at a guessed position on the globe. One located only to a country has that whole country shaded instead.
 _Avoid_: Unknown hop, interpolated hop
 
 **Placement Source**:
@@ -93,7 +93,7 @@ An address announced from many places at once, so each Probe reaches the nearest
 _Avoid_: CDN address, multi-location
 
 **Implausible Location**:
-An Enrichment location farther from the Reference than the Hop's round-trip time physically allows. The Hop is treated as an Unplaced Hop.
+An Enrichment location farther from the Reference than the Hop's round-trip time physically allows: a city's point, or, for a location known only to a country, that country's nearest edge. The Hop is treated as an Unplaced Hop.
 _Avoid_: Wrong location, bad geo
 
 **Reference**:
