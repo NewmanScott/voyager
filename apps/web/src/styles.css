@@ -3,3 +3,23 @@ html {
   color: #1a1a1a;
   background: #fafafa;
 }
+
+/* #59: a panel's heading with its "Explain" link beside it, shared by every panel that has one. */
+.panel-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.75rem;
+}
+
+/* An "Explain" link: a button that reads as a link, as it opens a Lesson rather than acting. */
+.explain-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}

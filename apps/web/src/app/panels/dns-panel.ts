@@ -7,11 +7,11 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section aria-labelledby="dns-heading">
-      <div class="top">
+      <div class="panel-top">
         <h2 id="dns-heading">DNS</h2>
         <!-- #61: opens the DNS Lesson. -->
         @if (explainable()) {
-          <button type="button" class="explain" (click)="explain.emit()">Explain DNS</button>
+          <button type="button" class="explain-link" (click)="explain.emit()">Explain DNS</button>
         }
       </div>
       <p class="resolver">Resolved by {{ dns().resolver }}</p>
@@ -41,21 +41,6 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
     </section>
   `,
   styles: `
-    .top {
-      display: flex;
-      align-items: baseline;
-      gap: 0.75rem;
-    }
-    .explain {
-      padding: 0;
-      border: 0;
-      background: none;
-      font: inherit;
-      color: inherit;
-      text-decoration: underline;
-      text-underline-offset: 0.15em;
-      cursor: pointer;
-    }
     table {
       border-collapse: collapse;
       width: 100%;

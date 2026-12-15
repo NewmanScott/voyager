@@ -63,7 +63,7 @@ import { selectionDetails, toHopRow } from './route-text';
                 } @else {
                   {{ row.address }}
                   @if (explanation) {
-                    <button type="button" class="explain" (click)="onExplain($event, explanation)">{{ explanation.label }}</button>
+                    <button type="button" class="explain-link explain" (click)="onExplain($event, explanation)">{{ explanation.label }}</button>
                   }
                 }
               </td>
@@ -71,7 +71,7 @@ import { selectionDetails, toHopRow } from './route-text';
               <td>
                 {{ row.network }}
                 @if (row.kind === 'responding' && explanation) {
-                  <button type="button" class="explain" (click)="onExplain($event, explanation)">{{ explanation.label }}</button>
+                  <button type="button" class="explain-link explain" (click)="onExplain($event, explanation)">{{ explanation.label }}</button>
                 }
               </td>
               <td>
@@ -150,16 +150,9 @@ import { selectionDetails, toHopRow } from './route-text';
     /* Small and quiet under the cell's own text, like the location source: the row stays the subject. */
     .explain {
       display: block;
-      padding: 0;
-      border: 0;
-      background: none;
-      font: inherit;
       font-size: 0.85em;
       font-style: normal;
       color: #1a1a1a;
-      text-decoration: underline;
-      text-underline-offset: 0.15em;
-      cursor: pointer;
       white-space: nowrap;
     }
   `,
