@@ -39,6 +39,11 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]:not([contenteditable="fal
     </div>
   `,
   styles: `
+    /* A box of its own, so scrolling it into view in the hop list brings all of it (#69). */
+    :host {
+      display: block;
+      scroll-margin-block: 0.5rem;
+    }
     .hop-popup {
       min-width: 14rem;
       max-width: 20rem;
