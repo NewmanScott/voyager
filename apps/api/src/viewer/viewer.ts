@@ -24,13 +24,15 @@ export function geoLiteViewerLocation(geo: GeoDatabase): ViewerLocationLookup {
   return (ip) => geo.locate(ip).location;
 }
 
-/**
- * The Viewer's country for `ip`, parsed: an answer that is not an ISO 3166-1 alpha-2 code counts
- * as unknown (`null`), like no answer at all.
- */
-export function findViewerCountry(lookup: ViewerCountryLookup, ip: string): CountryCode | null {
-  const parsed = CountryCode.safeParse(lookup(ip));
+/** A country as GeoLite2 answered it, parsed: one that is not ISO 3166-1 alpha-2 counts as unknown (`null`), like no answer at all. */
+function parseCountry(country: string | null): CountryCode | null {
+  const parsed = CountryCode.safeParse(country);
   return parsed.success ? parsed.data : null;
+}
+
+/** The Viewer's country for `ip`, or `null` when it is not known. */
+export function findViewerCountry(lookup: ViewerCountryLookup, ip: string): CountryCode | null {
+  return parseCountry(lookup(ip));
 }
 
 /**
@@ -39,11 +41,10 @@ export function findViewerCountry(lookup: ViewerCountryLookup, ip: string): Coun
  */
 export function findViewerLocation(lookup: ViewerLocationLookup, ip: string): ViewerLocation {
   const { city, country, point, accuracyRadiusKm } = lookup(ip);
-  const parsedCountry = CountryCode.safeParse(country);
   return {
     source: 'ip',
     city,
-    country: parsedCountry.success ? parsedCountry.data : null,
+    country: parseCountry(country),
     point: point === null ? null : roundViewerPoint(point),
     accuracyRadiusKm,
   };

@@ -52,13 +52,18 @@ export class ViewerLocationService {
     }
     this.geolocation.getCurrentPosition(
       ({ coords }) => {
-        if (attempt === this.attempt) this.stateSignal.set({ status: 'located', location: fromBrowserPosition(coords) });
+        if (this.isCurrent(attempt)) this.stateSignal.set({ status: 'located', location: fromBrowserPosition(coords) });
       },
       () => {
-        if (attempt === this.attempt) this.askTheApi(attempt);
+        if (this.isCurrent(attempt)) this.askTheApi(attempt);
       },
       GEOLOCATION_OPTIONS,
     );
+  }
+
+  /** Whether `attempt` is the latest request: the answer to one the Viewer has since repeated is ignored. */
+  private isCurrent(attempt: number): boolean {
+    return attempt === this.attempt;
   }
 
   /** The fallback: the Viewer Location from their IP, checked against the contracts. */
@@ -68,7 +73,7 @@ export class ViewerLocationService {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (body) => {
-          if (attempt !== this.attempt) return;
+          if (!this.isCurrent(attempt)) return;
           const parsed = ViewerLocation.safeParse(body);
           this.stateSignal.set(
             parsed.success && !knowsNothing(parsed.data) ? { status: 'located', location: parsed.data } : { status: 'unavailable' },
@@ -76,7 +81,7 @@ export class ViewerLocationService {
         },
         // A failed fallback is not a failure of the page: it only says "Location unavailable" (FR-25).
         error: () => {
-          if (attempt === this.attempt) this.stateSignal.set({ status: 'unavailable' });
+          if (this.isCurrent(attempt)) this.stateSignal.set({ status: 'unavailable' });
         },
       });
   }

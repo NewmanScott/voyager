@@ -238,7 +238,7 @@ test.describe('the Viewer Location (#26)', () => {
     await page.getByRole('button', { name: 'Show my location' }).click();
 
     await expect(page.getByTestId('viewer-location-status')).toHaveText(
-      'You (not the trace origin): shown on the globe, from your browser, to about 10 km.',
+      'Shown as the blue ring, from your browser, to about 10 km.',
     );
     const marker = page.locator('.globe-viewer');
     await expect(marker).toHaveCount(1);
@@ -256,7 +256,7 @@ test.describe('the Viewer Location (#26)', () => {
 
     await page.getByRole('button', { name: 'Show my location' }).click();
 
-    await expect(page.getByTestId('viewer-location-status')).toHaveText('You: somewhere in Bhutan');
+    await expect(page.getByTestId('viewer-location-status')).toHaveText('You (not the trace origin): somewhere in Bhutan');
     await expect(page.locator('.globe-viewer')).toHaveCount(0);
     expect(fallbackCalls).toHaveLength(1);
   });

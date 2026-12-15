@@ -103,17 +103,19 @@ app-globe-view {
   transform: translate(-50%, -50%);
 }
 
-/* The Viewer Location (#26): a ring in a colour no Hop has, so it never reads as part of the Route. */
+/*
+ * The Viewer Location (#26): a small open ring in a blue no Hop has, quieter than the Route's
+ * markers, so it never reads as part of the Route. The status line names it "the blue ring".
+ */
 .globe-viewer {
   pointer-events: auto;
   cursor: help;
-  width: 16px;
-  height: 16px;
-  border: 3px solid #5ad1e6;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #7cb8ff;
   border-radius: 50%;
-  background: rgb(90 209 230 / 0.25);
-  /* Set off from the land like the Route's markers, whose border is the globe's background. */
-  outline: 2px solid var(--globe-background);
+  background: none;
   transform: translate(-50%, -50%);
 }
 

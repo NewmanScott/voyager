@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { KEEPS_POPUP } from '../trace/selection';
 import { hopPoint, popupPoint, shadeCountries, type PopupPoint } from './country-shading';
 import type { GlobeArc, GlobeCountry, GlobeLabel, GlobeMarker } from './globe-route';
+import { MAX_ALTITUDE, framePoints } from './framing';
 import { ARC_ALTITUDE_AUTO_SCALE, type PacketPoint } from './replay';
 import type { ViewerMarker } from '../viewer/viewer-location';
 
@@ -117,7 +118,6 @@ const ofElement =
 
 const ZOOM_STEP = 0.7;
 const MIN_ALTITUDE = 0.3;
-const MAX_ALTITUDE = 5;
 const CAMERA_MS = 600;
 const ARC_RGB = '255, 170, 80';
 const ARC_COLOUR = `rgba(${ARC_RGB}, 0.9)`;
@@ -346,13 +346,20 @@ export class GlobeViewComponent {
       showingRoute = first !== undefined;
     });
 
-    // The Viewer asked to see where they are: turn there once it is found.
+    // The Viewer asked to see where they are: once it is found, turn there, or, with a Route drawn,
+    // frame the Route and it together, so the Route is never pushed out of view (#26).
     let showingViewer = false;
     effect(() => {
       const globe = this.globe();
       const viewer = this.viewer();
       if (globe === null) return;
-      if (viewer !== null && !showingViewer) globe.pointOfView({ lat: viewer.lat, lng: viewer.lng }, CAMERA_MS);
+      if (viewer !== null && !showingViewer) {
+        const route = untracked(() => this.markers()).map(({ lat, lng }) => ({ lat, lng }));
+        globe.pointOfView(
+          route.length === 0 ? viewer.point : framePoints([...route, viewer.point], globe.pointOfView().altitude),
+          CAMERA_MS,
+        );
+      }
       showingViewer = viewer !== null;
     });
 
@@ -481,8 +488,8 @@ export class GlobeViewComponent {
    * The Viewer Location: not a Hop marker, so it can't be clicked, selected or replayed. Its label
    * says it is not where the Trace starts (FR-15, ADR-0003).
    */
-  private viewerElement({ lat, lng, label }: ViewerMarker): GlobeElement {
-    const placed = this.place('viewer', { lat, lng }, () => {
+  private viewerElement({ point, label }: ViewerMarker): GlobeElement {
+    const placed = this.place('viewer', point, () => {
       const element = document.createElement('span');
       element.className = 'globe-viewer';
       element.setAttribute('role', 'img');
