@@ -24,6 +24,7 @@
 - **Limits:** windows, concurrency release on every terminal path (including errors and aborts), and `Retry-After` values.
 - **Replay engine (web):** segment durations with negative ΔRTT, speed changes partway through, pause and resume, looping.
 - **Globe mappers (web):** Trace → markers and arcs, with dashed segments over Unplaced Hops, and no line to Viewer Location.
+- **Viewer Location (web, #26):** rounding to 0.1°, the browser first and `/viewer-location` only when geolocation is denied, unavailable or times out, the status texts (naming the marker, and the country-only and "Location unavailable" texts), an earlier press's answer ignored, the camera framing the Route and the Viewer Location together, and no request carrying the browser's coordinates. The end-to-end test stubs the browser's geolocation (or denies it) and never depends on a real IP.
 
 ## 3. Fixtures
 

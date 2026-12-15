@@ -39,6 +39,7 @@
       [countries]="globeRoute().countries"
       [focusedHopId]="focusedHopId()"
       [packet]="packet()"
+      [viewer]="viewerLocationView().marker"
       (markerClick)="onMarkerClick($event)"
       (countryHopPick)="select($event)"
       (countryShapesLoad)="countriesWithShapes.set($event)"
@@ -57,6 +58,14 @@
         (togglePlaying)="replay.togglePlaying()"
         (restart)="replay.restart()"
         (speedChange)="replay.setSpeed($event)"
+      />
+    }
+    <!-- FR-24: asked for only from this control; hidden where there is no globe to draw it on (FR-27). After the Replay, so the Route's controls stay together. -->
+    @if (globeWorking()) {
+      <app-viewer-location-control
+        [text]="viewerLocationView().text"
+        [locating]="viewerLocationView().locating"
+        (locate)="viewerLocation.locate()"
       />
     }
   } @else {

@@ -101,8 +101,8 @@ The goal is a polished, technically honest experience that shows frontend archit
 
 ### 5.7 Viewer Location
 
-- **FR-24:** No location prompt appears when the page loads. A "Show my location" control asks for browser geolocation.
-- **FR-25:** If the browser denies or can't provide a location, Voyager uses `GET /viewer-location` (country or city from the Viewer's IP). If that also fails, it shows "Location unavailable" and everything else carries on.
+- **FR-24:** No location prompt appears when the page loads. A "Show my location" control asks for browser geolocation. It sits in a "Your location" panel after the Replay controls, with the hint "For reference only. The Route is measured from a Probe, not from your device." A line under the control says what was found, and names the marker, which a touch screen can't hover for its tooltip: "Finding your location…" while it looks, then "Shown as the blue ring, from your browser, to about 10 km." (never less than 10 km, the rounding's own accuracy). Once found, the camera turns to the Viewer Location; with a Route drawn, it frames the Route and the Viewer Location together instead, so the Route stays in view.
+- **FR-25:** If the browser denies or can't provide a location, Voyager uses `GET /viewer-location` (country or city from the Viewer's IP). A city is marked and named: "Shown as the blue ring, near London, GB, from your IP address (approximate)." A country alone has no marker, so the line itself says it is not the Origin: "You (not the trace origin): somewhere in Bhutan". If that also fails, it shows "Location unavailable" and everything else carries on.
 - **FR-26:** Coordinates are rounded to about 0.1° (roughly 10 km) before they are drawn. They are never sent to the API and never stored.
 
 ### 5.8 Fallbacks and information
