@@ -26,7 +26,7 @@ A live, real measurement, not an illustration. Every Hop, location and timing co
 ## Operating Context
 
 - A single page: URL entry, live progress over SSE (`resolving` → `tracing` → `enriching` → `ready`), the globe with Replay, a Trace summary panel and a hop list.
-- The Walkthrough is reached from a "Walk through this Trace" entry point, shown as soon as its first Lesson has data (during `tracing`), and from "Explain" links on the DNS panel, the HTTP Check panel, the Trace summary, Silent and Internal hop rows and hop rows where the ASN changes. It never opens itself. Lessons fill in progressively while the Trace runs; the wait is when most teaching happens.
+- The Walkthrough is reached from a "Walk through this Trace" entry point, shown as soon as its first Lesson has data (during `tracing`), and from "Explain" links on the DNS panel, the HTTP Check panel, the Trace summary, the first row of each run of Silent or Internal hop rows and hop rows where the ASN changes. It never opens itself. Lessons fill in progressively while the Trace runs; the wait is when most teaching happens.
 - The API runs on Render's free tier, so the first visit may wait about a minute for a cold start, and this is always shown ("Waking measurement server…").
 - A typical Trace takes 10–40 s and never more than 60 s.
 
@@ -38,7 +38,7 @@ A live, real measurement, not an illustration. Every Hop, location and timing co
 - **Dark theme only.** A light theme is out of scope.
 - **Desktop first.** On narrow screens the globe stays full screen and the panels become a bottom sheet. A fully designed mobile layout is out of scope.
 - Without WebGL, the globe is replaced by the hop list and a static 2D route summary.
-- The Walkthrough explains the Trace the Viewer ran, whatever Trace Source measured it (a failed Trace gets the Lessons for what did happen); there is no prepared example Walkthrough. Lesson text is hand-written and filled with the Trace's numbers; nothing is generated, and nothing is explained that the Trace did not measure (for example, no TLS version, which is not kept). Each Lesson names who measured it: DNS is resolved by the Voyager server, the Route and the HTTP Check by the Probe.
+- The Walkthrough explains the Trace the Viewer ran, whatever Trace Source measured it (a Trace that failed over its Target or Route shows its error box first, then gets the Lessons for what did happen and one on why, ending on "Try another URL"; an outage or a server error gets no Walkthrough); there is no prepared example Walkthrough. Lesson text is hand-written and filled with the Trace's numbers; nothing is generated, and nothing is explained that the Trace did not measure (for example, no TLS version, which is not kept). Each Lesson names who measured it: DNS is resolved by the Voyager server, the Route and the HTTP Check by the Probe (or the Voyager server when it traced the Route itself); Limits says it is about the Trace as a whole. Amber marks selection and focus only; measured data is drawn in its own colours.
 - Domain terms come from `GLOSSARY.md` at the repo root (Hop, Route, Origin, Probe, Destination, Placed and Unplaced, Replay, Viewer, Walkthrough, Lesson, and so on). Copy uses them. "Router" is avoided.
 
 ## Brand Commitments

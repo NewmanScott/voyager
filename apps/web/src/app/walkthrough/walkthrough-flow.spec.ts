@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { render, screen, within } from '@testing-library/angular';
-import type { DnsResult, Hop, Origin, Trace } from '@voyager/contracts';
+import type { DnsResult, Hop, HttpCheck, Origin, Trace } from '@voyager/contracts';
 import { App } from '../app';
 import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
@@ -204,7 +204,13 @@ describe('The rail of Lessons (#60)', () => {
     const buttons = within(rail()).getAllByRole('button');
     expect(buttons.map((button) => button.textContent.trim().replace(/\s+/g, ' '))).toEqual([
       'URL',
+      'DNS waiting for the DNS lookup',
       'Path waiting for the Route',
+      'Round trips waiting for locations',
+      'Silent hops waiting for the Route',
+      'Networks waiting for network names',
+      'HTTP waiting for the HTTP Check',
+      'Limits waiting for the Trace to finish',
     ]);
     expect(railButton('URL').getAttribute('aria-current')).toBe('step');
     expect(railButton('Path').getAttribute('aria-disabled')).toBe('true');
@@ -242,6 +248,7 @@ describe('Moving through the Walkthrough (#60)', () => {
     send('hop', HOPS[0]);
     click(entryPoint());
 
+    click(within(panel()).getByRole('button', { name: 'Next: DNS' }));
     click(within(panel()).getByRole('button', { name: 'Next: Path' }));
     expect(lessonHeading().textContent).toBe('How traceroute finds the path');
     expect(document.activeElement).toBe(lessonHeading());
@@ -251,6 +258,7 @@ describe('Moving through the Walkthrough (#60)', () => {
     send('hop', HOPS[1]);
     expect(panel().textContent).toContain('So far the Probe has found 2 Hops on the way to 93.184.215.14.');
 
+    click(within(panel()).getByRole('button', { name: 'Back: DNS' }));
     click(within(panel()).getByRole('button', { name: 'Back: URL' }));
     expect(lessonHeading().textContent).toBe('What the URL asks for');
   });
@@ -259,9 +267,12 @@ describe('Moving through the Walkthrough (#60)', () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
-    send('completed', readyTrace());
+    // Every Hop answered and none has a known network, so Limits follows Round trips, and is last.
+    send('completed', readyTrace({ hops: [HOPS[1], HOPS[3]].filter((hop) => hop !== undefined) }));
     click(entryPoint());
-    click(within(panel()).getByRole('button', { name: 'Next: Path' }));
+    click(railButton('Path'));
+    click(within(panel()).getByRole('button', { name: 'Next: Round trips' }));
+    click(within(panel()).getByRole('button', { name: 'Next: Limits' }));
 
     click(within(panel()).getByRole('button', { name: 'Done' }));
 
@@ -278,7 +289,7 @@ describe('Moving through the Walkthrough (#60)', () => {
     const scrolls = scrolled();
     belowTheFold();
 
-    click(within(panel()).getByRole('button', { name: 'Next: Path' }));
+    click(within(panel()).getByRole('button', { name: 'Next: DNS' }));
 
     expect(scrolls).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
     expect(scrolls.mock.contexts).toContain(panel());
@@ -465,4 +476,377 @@ describe('No Walkthrough without an accepted Target (#60)', () => {
     expect(screen.getByRole('alert')).toBeTruthy();
     expect(queryEntryPoint()).toBeNull();
   });
+});
+
+describe('The DNS Lesson (#61)', () => {
+  it('waits on the rail for the DNS lookup, then shows the records, the Destination marked, looked up by the Voyager server', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    click(entryPoint());
+    expect(railButton('DNS').textContent.trim().replace(/\s+/g, ' ')).toBe('DNS waiting for the DNS lookup');
+    expect(railButton('DNS').getAttribute('aria-disabled')).toBe('true');
+
+    send('dns', DNS);
+    click(railButton('DNS'));
+
+    expect(lessonHeading().textContent).toBe('How the name became an address');
+    expect(document.activeElement).toBe(lessonHeading());
+    expect(panel().textContent).toContain('Looked up by the Voyager server: Voyager API (us-east)');
+    expect(panel().textContent).toContain('The Voyager server asked DNS for example.com and had the answer in 14\u00a0ms.');
+    const records = within(panel()).getByRole('list', { name: 'DNS answer' });
+    const [name, address, ...more] = within(records).getAllByRole('listitem');
+    expect(more).toEqual([]);
+    if (name === undefined || address === undefined) throw new Error('the DNS answer has no rows');
+    for (const text of ['Name', 'example.com', 'The hostname from the URL.']) expect(within(name).getByText(text)).toBeTruthy();
+    // The same mark and word as the DNS panel's (#59).
+    for (const text of ['A', '93.184.215.14', 'IPv4 address, TTL 300 s.', 'Destination']) {
+      expect(within(address).getByText(text)).toBeTruthy();
+    }
+  });
+});
+
+describe('"Explain DNS" on the DNS panel (#61)', () => {
+  it('opens the Walkthrough at the DNS Lesson, bringing the panel into view before focusing its heading', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+    const scrolls = scrolled();
+    belowTheFold();
+
+    click(within(screen.getByRole('region', { name: 'DNS' })).getByRole('button', { name: 'Explain DNS' }));
+
+    expect(lessonHeading().textContent).toBe('How the name became an address');
+    expect(scrolls.mock.contexts).toContain(panel());
+    expect(document.activeElement).toBe(lessonHeading());
+  });
+
+  it('is offered as soon as the DNS result arrives, while the Trace still runs', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('dns', DNS);
+
+    click(within(screen.getByRole('region', { name: 'DNS' })).getByRole('button', { name: 'Explain DNS' }));
+
+    expect(lessonHeading().textContent).toBe('How the name became an address');
+  });
+});
+
+describe('The Round trips Lesson focuses the farthest Placed Hop (#62)', () => {
+  const placedRoute = () => readyTrace({ hops: [...HOPS.slice(0, 3), PLACED_DESTINATION] });
+
+  it('waits for locations while the Trace runs, then lays out the sum for that Hop', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'tracing', at: AT });
+    click(entryPoint());
+    expect(railButton('Round trips').getAttribute('aria-disabled')).toBe('true');
+
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', placedRoute());
+    click(railButton('Round trips'));
+
+    expect(lessonHeading().textContent).toBe('How far a round trip can go');
+    expect(document.activeElement).toBe(lessonHeading());
+    const sum = within(panel()).getByRole('group', { name: 'Hop 4 in Washington, United States' });
+    expect(sum.textContent.replace(/\s+/g, ' ')).toContain('About 40 km from the Origin');
+    expect(sum.textContent.replace(/\s+/g, ' ')).toContain('At least 0.4 ms there and back at the speed of light in fibre');
+    expect(sum.textContent.replace(/\s+/g, ' ')).toContain('3.4 ms measured by the Probe, at its fastest');
+  });
+
+  it('without WebGL, opens that Hop under its row in the hop list, marking the row', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', placedRoute());
+    click(entryPoint());
+
+    click(railButton('Round trips'));
+
+    const hops = screen.getByRole('region', { name: 'Hops' });
+    expect(within(hops).getByRole('dialog', { name: 'Hop 4' })).toBeTruthy();
+    expect(within(hops).getByRole('button', { name: 'Hop 4' }).closest('tr')?.classList).toContain('selected');
+    expect(document.activeElement).toBe(lessonHeading());
+  });
+
+  it('with a globe, opens it at its marker', async () => {
+    const { submit, click } = await renderApp({ webGl: true });
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', placedRoute());
+    click(entryPoint());
+
+    click(railButton('Round trips'));
+
+    // globe.gl never loads here, so the popup waits, hidden, for the anchor at its marker.
+    expect(screen.getByRole('dialog', { name: 'Hop 4', hidden: true }).closest('.globe-view')).not.toBeNull();
+  });
+
+  it('focuses no Hop and shows no sum when no Hop is placed', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+    click(entryPoint());
+
+    click(railButton('Round trips'));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(panel()).queryByRole('group', { name: /^Hop/ })).toBeNull();
+    expect(panel().textContent).toContain('Hop 4, the Destination, answered the Probe 3 times');
+  });
+});
+
+/** A Route over two networks: Hop 2 in Amazon's, Hop 4 (the Destination) in Edgecast's. */
+const NETWORK_HOPS: Hop[] = HOPS.map((hop) => {
+  if (hop.kind !== 'responding') return hop;
+  const network = hop.index === 2 ? { asn: 16509, organisation: 'Amazon.com, Inc.' } : { asn: 15133, organisation: 'Edgecast Inc.' };
+  return { ...hop, enriched: true, network, placement: { placed: false, reason: 'no-location' } };
+});
+
+describe('"Explain" on hop rows (#63)', () => {
+  const hopRow = (hop: number) => {
+    const row = within(screen.getByRole('region', { name: 'Hops' })).getByRole('button', { name: `Hop ${hop}` }).closest('tr');
+    if (row === null) throw new Error(`no row for Hop ${hop}`);
+    return row;
+  };
+  const explainIn = (row: HTMLElement) => within(row).queryAllByRole('button', { name: /^Explain/ });
+
+  it('appears only on Silent and Internal rows and where the ASN changes', async () => {
+    const { submit } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ hops: NETWORK_HOPS }));
+
+    expect(explainIn(hopRow(1)).map((button) => button.textContent.trim())).toEqual(['Explain Internal Hops']);
+    expect(explainIn(hopRow(2))).toEqual([]);
+    expect(explainIn(hopRow(3)).map((button) => button.textContent.trim())).toEqual(['Explain Silent Hops']);
+    expect(explainIn(hopRow(4)).map((button) => button.textContent.trim())).toEqual(['Explain the network change']);
+  });
+
+  it('opens the Silent hops Lesson at the row clicked, opening that Hop', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ hops: NETWORK_HOPS }));
+
+    const [explain] = explainIn(hopRow(3));
+    if (explain === undefined) throw new Error('no Explain link on Hop 3');
+    click(explain);
+
+    expect(lessonHeading().textContent).toBe('Why some Hops stay quiet');
+    expect(document.activeElement).toBe(lessonHeading());
+    expect(railButton('Silent hops').getAttribute('aria-current')).toBe('step');
+    expect(panel().textContent).toContain('Of the 4 Hops the Probe found, 1 was Silent and 1 was Internal.');
+    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Hop 3']);
+  });
+
+  it('opens the Networks Lesson, listing the networks the Route crossed', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ hops: NETWORK_HOPS }));
+
+    const [explain] = explainIn(hopRow(4));
+    if (explain === undefined) throw new Error('no Explain link on Hop 4');
+    click(explain);
+
+    expect(lessonHeading().textContent).toBe('A network of networks');
+    const networks = within(panel()).getByRole('list', { name: 'Networks on the Route' });
+    expect(within(networks).getAllByRole('listitem').map((item) => item.textContent.trim().replace(/\s+/g, ' '))).toEqual([
+      'Hop 2 Amazon.com, Inc. (AS16509)',
+      'Hop 4 Edgecast Inc. (AS15133)',
+    ]);
+    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Hop 4']);
+  });
+
+  it('offers no link to Networks while the Trace is still running', async () => {
+    const { submit } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'tracing', at: AT });
+    for (const hop of NETWORK_HOPS) send('hop', hop);
+
+    expect(explainIn(hopRow(3)).map((button) => button.textContent.trim())).toEqual(['Explain Silent Hops']);
+    expect(explainIn(hopRow(4))).toEqual([]);
+  });
+});
+
+/** The `reachable` Recording's HTTP Check. */
+const CHECK: HttpCheck = {
+  outcome: 'ok',
+  statusCode: 200,
+  redirectLocation: null,
+  timings: { totalMs: 41, dnsMs: null, tcpMs: 4, tlsMs: 12, firstByteMs: 21, downloadMs: 4 },
+  protocol: 'HTTP/2',
+};
+
+describe('The HTTP Lesson (#64)', () => {
+  it('waits on the rail until the HTTP Check arrives, then explains it with its waterfall', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'tracing', at: AT });
+    send('dns', DNS);
+    send('origin', ORIGIN);
+    for (const hop of HOPS) send('hop', hop);
+    click(entryPoint());
+    expect(railButton('HTTP').getAttribute('aria-disabled')).toBe('true');
+
+    send('httpCheck', CHECK);
+    click(railButton('HTTP'));
+
+    expect(lessonHeading().textContent).toBe('What the HTTP Check measured');
+    expect(document.activeElement).toBe(lessonHeading());
+    expect(panel().textContent).toContain('Measured by the Probe: Globalping probe, Ashburn, US (AS14618)');
+    expect(panel().textContent).toContain(
+      'The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms average round trip the traceroute measured to the Destination.',
+    );
+  });
+
+  it('gives the waterfall a text equivalent: each part of the time in ms, and the average round trip', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ httpCheck: CHECK }));
+    click(entryPoint());
+    click(railButton('HTTP'));
+
+    const times = within(panel()).getByRole('list', { name: 'Where the 41 ms went' });
+    expect(within(times).getAllByRole('listitem').map((item) => item.textContent.trim().replace(/\s+/g, ' '))).toEqual([
+      'TCP connect 4 ms',
+      'TLS handshake 12 ms',
+      'Waiting for first byte 21 ms',
+      'Download 4 ms',
+      'Average round trip 3.6 ms',
+    ]);
+    // The bar itself is drawn for sight only: the list says the same.
+    expect(panel().querySelector('.waterfall')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('has no waterfall for an HTTP Check that timed out', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    const timeout: HttpCheck = {
+      ...CHECK,
+      outcome: 'timeout',
+      statusCode: null,
+      protocol: null,
+      timings: { totalMs: null, dnsMs: null, tcpMs: null, tlsMs: null, firstByteMs: null, downloadMs: null },
+    };
+    send('completed', readyTrace({ httpCheck: timeout }));
+    click(entryPoint());
+    click(railButton('HTTP'));
+
+    expect(panel().textContent).toContain('No response in time: the HTTP Check timed out.');
+    expect(within(panel()).queryByRole('list', { name: /^Where the/ })).toBeNull();
+  });
+});
+
+describe('"Explain" on the HTTP Check panel (#64)', () => {
+  it('opens the Walkthrough at the HTTP Lesson, with focus on its heading', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ httpCheck: CHECK }));
+
+    click(within(screen.getByRole('region', { name: 'HTTP Check' })).getByRole('button', { name: 'Explain the HTTP Check' }));
+
+    expect(lessonHeading().textContent).toBe('What the HTTP Check measured');
+    expect(document.activeElement).toBe(lessonHeading());
+  });
+});
+
+describe('The Limits Lesson (#65)', () => {
+  it('comes last once the Trace is ready, about the Trace as a whole, and says IPmap found an anycast Destination', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ destination: { ip: '93.184.215.14', network: NO_NETWORK, location: NO_LOCATION, anycast: true } }));
+    click(entryPoint());
+
+    click(railButton('Limits'));
+
+    expect(lessonHeading().textContent).toBe('What this Trace cannot show');
+    expect(within(rail()).getAllByRole('button').at(-1)?.textContent.trim()).toBe('Limits');
+    expect(panel().textContent).not.toContain('Measured by');
+    expect(panel().textContent).toContain('About this Trace as a whole');
+    expect(panel().textContent).toContain('This Trace was measured from one place: the Globalping Probe in Ashburn, US (AS14618).');
+    expect(panel().textContent).toContain("RIPE IPmap's lookup found the Destination, 93.184.215.14, to be anycast");
+    expect(within(panel()).getByRole('button', { name: 'Done' })).toBeTruthy();
+  });
+});
+
+describe('The Walkthrough of a failed Trace (#65)', () => {
+  /** Starts a Trace and fails it with `code`, after `before` has had its say. */
+  async function failWith(code: string, before: (send: (type: string, data: unknown) => void) => void = () => undefined) {
+    const app = await renderApp();
+    const send = app.submit();
+    before(send);
+    send('phase', { phase: 'failed', at: AT });
+    send('failed', { code, message: 'server message', at: AT });
+    return app;
+  }
+
+  it('explains a name DNS found no address for, after the URL Lesson (DNS_NO_RESULT)', async () => {
+    const { click } = await failWith('DNS_NO_RESULT');
+
+    click(entryPoint());
+    expect(within(rail()).getAllByRole('button').map((button) => button.textContent.trim())).toEqual(['URL', 'DNS']);
+    click(within(panel()).getByRole('button', { name: 'Next: DNS' }));
+
+    expect(lessonHeading().textContent).toBe('Why the name has no address');
+    expect(panel().textContent).toContain('Looked up by the Voyager server');
+    expect(panel().textContent).toContain('The Voyager server asked DNS for example.com, and the answer held no address to trace');
+  });
+
+  it('puts the error box first, before the Walkthrough, which ends with "Try another URL", focusing the URL field', async () => {
+    const { click } = await failWith('DNS_NO_RESULT');
+
+    expect(screen.getByRole('alert').compareDocumentPosition(entryPoint()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    click(entryPoint());
+    click(within(panel()).getByRole('button', { name: 'Next: DNS' }));
+    expect(within(panel()).queryByRole('button', { name: 'Done' })).toBeNull();
+
+    click(within(panel()).getByRole('button', { name: 'Try another URL' }));
+
+    expect(document.activeElement).toBe(screen.getByLabelText('Website URL'));
+  });
+
+  it('explains IPv4 and IPv6 for a name with only IPv6 addresses (NO_IPV4)', async () => {
+    const { click } = await failWith('NO_IPV4');
+
+    click(entryPoint());
+    click(railButton('IPv4 and IPv6'));
+
+    expect(lessonHeading().textContent).toBe('Why there was no address to trace');
+  });
+
+  it('keeps the Lessons for what arrived when no Hop came in time, then says in Limits there is no Route (TRACE_TIMEOUT)', async () => {
+    const { click } = await failWith('TRACE_TIMEOUT', (send) => {
+      send('dns', DNS);
+    });
+
+    click(entryPoint());
+
+    expect(within(rail()).getAllByRole('button').map((button) => button.textContent.trim())).toEqual(['URL', 'DNS', 'Limits']);
+    click(railButton('Limits'));
+    expect(panel().textContent).toContain('The Trace timed out before any Hop answered, so there is no Route to show.');
+  });
+
+  it.each(['TRACE_SOURCE_UNAVAILABLE', 'BLOCKED_DESTINATION', 'INTERNAL'])(
+    'offers no Walkthrough, and closes an open one, when the failure is not about the Route (%s)',
+    async (code) => {
+      const { submit, click } = await renderApp();
+      const send = submit();
+      send('dns', DNS);
+      click(entryPoint());
+
+      send('phase', { phase: 'failed', at: AT });
+      send('failed', { code, message: 'server message', at: AT });
+
+      expect(screen.queryByRole('region', { name: 'Walkthrough' })).toBeNull();
+      expect(queryEntryPoint()).toBeNull();
+      expect(screen.getByRole('alert')).toBeTruthy();
+    },
+  );
 });

@@ -1,10 +1,11 @@
-import { type Hop, type Target, TraceRecording } from '@voyager/contracts';
+import { type Hop, type HttpCheck, type Target, TraceRecording } from '@voyager/contracts';
 import mostlySilent from '../../../../../packages/contracts/fixtures/recordings/mostly-silent.json';
 import notReached from '../../../../../packages/contracts/fixtures/recordings/not-reached.json';
 import originDoubtful from '../../../../../packages/contracts/fixtures/recordings/origin-doubtful.json';
 import reachable from '../../../../../packages/contracts/fixtures/recordings/reachable.json';
+import type { HttpLesson } from './http-lesson';
+import type { WalkthroughTrace } from './lesson';
 import {
-  type WalkthroughTrace,
   adjacentReadyLesson,
   firstReadyLesson,
   lessonHop,
@@ -25,6 +26,10 @@ function trace(overrides: Partial<WalkthroughTrace> = {}): WalkthroughTrace {
     origin: null,
     hops: [],
     summary: null,
+    httpCheck: null,
+    warnings: [],
+    failure: null,
+    anycast: false,
     ...overrides,
   };
 }
@@ -37,7 +42,7 @@ describe('the URL Lesson', () => {
       id: 'url',
       title: 'URL',
       status: 'ready',
-      measuredBy: null,
+      byline: null,
       parts: [
         { label: 'Scheme', value: 'https' },
         { label: 'Hostname', value: 'example.com' },
@@ -83,9 +88,15 @@ describe('which Lessons a Trace has', () => {
 
       expect(lessons.map(({ id, status }) => ({ id, status }))).toEqual([
         { id: 'url', status: 'ready' },
+        { id: 'dns', status: 'waiting' },
         { id: 'path', status: 'waiting' },
+        { id: 'round-trips', status: 'waiting' },
+        { id: 'silent-hops', status: 'waiting' },
+        { id: 'networks', status: 'waiting' },
+        { id: 'http', status: 'waiting' },
+        { id: 'limits', status: 'waiting' },
       ]);
-      expect(lessons[1]).toMatchObject({ title: 'Path', reason: 'waiting for the Route' });
+      expect(lessons[2]).toMatchObject({ title: 'Path', reason: 'waiting for the Route' });
     },
   );
 });
@@ -129,7 +140,7 @@ describe('the Path Lesson', () => {
 
     expect(path).toMatchObject({
       status: 'ready',
-      measuredBy: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
+      byline: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
       focusHop: null,
     });
     expect(textOf(path)).toContain('So far the Probe has found 2 Hops on the way to 93.184.215.14.');
@@ -157,7 +168,9 @@ describe('the Path Lesson', () => {
   });
 
   it('gives its focus Hop as the Hop the Lesson opens, where the URL Lesson opens none', () => {
-    const [url, path] = walkthrough(trace({ phase: 'ready', ...RESOLVED, hops: ROUTE }));
+    const snapshot = trace({ phase: 'ready', ...RESOLVED, hops: ROUTE });
+    const [url] = walkthrough(snapshot);
+    const path = pathOf(snapshot);
 
     expect(url?.status === 'ready' && lessonHop(url)).toBeNull();
     expect(path?.status === 'ready' && lessonHop(path)).toBe(4);
@@ -186,13 +199,14 @@ describe('the Path Lesson', () => {
   it('names the Voyager server when it traced the Route itself', () => {
     const server = { ...ORIGIN, kind: 'server' as const, label: 'Voyager API (local)' };
 
-    expect(pathOf(trace({ phase: 'tracing', origin: server, hops: ROUTE }))).toMatchObject({
-      measuredBy: 'Measured by the Voyager server: Voyager API (local)',
-    });
+    const path = pathOf(trace({ phase: 'tracing', origin: server, hops: ROUTE }));
+
+    expect(path).toMatchObject({ byline: 'Measured by the Voyager server: Voyager API (local)' });
+    expect(path?.status === 'ready' && path.whatHappened.join(' ')).toContain('So far the Voyager server has found 4 Hops');
   });
 
   it('claims no measurer until the Origin is known', () => {
-    expect(pathOf(trace({ phase: 'tracing', hops: ROUTE }))).toMatchObject({ status: 'ready', measuredBy: null });
+    expect(pathOf(trace({ phase: 'tracing', hops: ROUTE }))).toMatchObject({ status: 'ready', byline: null });
   });
 
   it('explains how raising the TTL reveals each Hop', () => {
@@ -204,6 +218,130 @@ describe('the Path Lesson', () => {
   it('is left out of a finished Trace with no Hops', () => {
     expect(pathOf(trace({ phase: 'failed' }))).toBeUndefined();
     expect(pathOf(trace({ phase: 'ready' }))).toBeUndefined();
+  });
+});
+
+/** A hostname behind two aliases, as a CDN-fronted site often is, with two A records and an AAAA. */
+const ALIASED: NonNullable<WalkthroughTrace['dns']> = {
+  resolver: 'Voyager API (us-east)',
+  records: [
+    { type: 'CNAME', value: 'www.example.com.cdn.example.net', ttl: null },
+    { type: 'CNAME', value: 'edge-7.cdn.example.net', ttl: null },
+    { type: 'A', value: '104.18.32.7', ttl: 300 },
+    { type: 'A', value: '104.18.33.7', ttl: 300 },
+    { type: 'AAAA', value: '2606:4700::6812:2007', ttl: 60 },
+  ],
+  destinationIp: '104.18.32.7',
+  durationMs: 23.4,
+};
+
+const dnsOf = (snapshot: WalkthroughTrace) => walkthrough(snapshot).find((lesson) => lesson.id === 'dns');
+const dnsText = (lesson: ReturnType<typeof dnsOf>) => (lesson?.status === 'ready' ? lesson.whatHappened.join(' ') : '');
+
+describe('the DNS Lesson', () => {
+  it('follows the name through its aliases to the A record that became the Destination, with TTLs and the lookup time', () => {
+    const dns = dnsOf(trace({ phase: 'tracing', dns: ALIASED, destination: { ip: '104.18.32.7', foundBy: 'dns' } }));
+
+    expect(dns).toMatchObject({
+      id: 'dns',
+      title: 'DNS',
+      status: 'ready',
+      records: [
+        { label: 'Name', value: 'example.com', destination: false },
+        { label: 'CNAME', value: 'www.example.com.cdn.example.net', note: 'example.com is an alias for this name.', destination: false },
+        { label: 'CNAME', value: 'edge-7.cdn.example.net', note: 'www.example.com.cdn.example.net is an alias for this name.', destination: false },
+        { label: 'A', value: '104.18.32.7', note: 'IPv4 address, TTL 300 s.', destination: true },
+        { label: 'A', value: '104.18.33.7', note: 'IPv4 address, TTL 300 s.', destination: false },
+        { label: 'AAAA', value: '2606:4700::6812:2007', note: 'IPv6 address, TTL 60 s. Not traced: Voyager traces IPv4 only.', destination: false },
+      ],
+    });
+    expect(dnsText(dns)).toBe(
+      [
+        'The Voyager server asked DNS for example.com and had the answer in 23\u00a0ms.',
+        'example.com is an alias (a CNAME record) for www.example.com.cdn.example.net, which is an alias for edge-7.cdn.example.net, so DNS followed the aliases to edge-7.cdn.example.net for the addresses.',
+        'It found 2 IPv4 addresses (A records) and 1 IPv6 address (an AAAA record). Voyager traces one IPv4 address, the first it may trace: 104.18.32.7 became the Destination.',
+        'The answer for 104.18.32.7 came with a TTL of 300 seconds: resolvers may reuse it for that long before asking DNS again.',
+        'The Voyager server asked, not the Probe that traces the Route. DNS can answer differently depending on where the question comes from, so a Probe elsewhere could have been given a different address.',
+      ].join(' '),
+    );
+  });
+
+  it('is looked up by the Voyager server, named by the resolver label, before the Origin is known', () => {
+    expect(dnsOf(trace({ ...RESOLVED }))).toMatchObject({
+      status: 'ready',
+      byline: 'Looked up by the Voyager server: Voyager API (us-east)',
+    });
+  });
+
+  it('gives one A record with no aliases plainly', () => {
+    const text = dnsText(dnsOf(trace({ ...RESOLVED, origin: ORIGIN })));
+
+    expect(text).toBe(
+      [
+        'The Voyager server asked DNS for example.com and had the answer in 14\u00a0ms.',
+        'It found 1 IPv4 address (an A record): 93.184.215.14 became the Destination.',
+        'The answer for 93.184.215.14 came with a TTL of 300 seconds: resolvers may reuse it for that long before asking DNS again.',
+        'The Voyager server asked, not the Probe that traces the Route. DNS can answer differently depending on where the question comes from, so a Probe elsewhere could have been given a different address.',
+      ].join(' '),
+    );
+  });
+
+  it('claims no TTL the answer did not carry, and a lookup under a millisecond as such', () => {
+    const dns = { ...DNS, durationMs: 0.3, records: [{ type: 'A' as const, value: '93.184.215.14', ttl: null }] };
+    const lesson = dnsOf(trace({ ...RESOLVED, dns }));
+
+    expect(dnsText(lesson)).toContain('had the answer in under 1\u00a0ms.');
+    expect(dnsText(lesson)).not.toContain('TTL');
+    expect(lesson).toMatchObject({ records: [{ label: 'Name' }, { label: 'A', note: 'IPv4 address.', destination: true }] });
+  });
+
+  it('says one second, not one seconds', () => {
+    const dns = { ...DNS, records: [{ type: 'A' as const, value: '93.184.215.14', ttl: 1 }] };
+
+    expect(dnsText(dnsOf(trace({ ...RESOLVED, dns })))).toContain('came with a TTL of 1 second:');
+  });
+
+  it('draws no contrast with a Probe when the Voyager server traced the Route itself', () => {
+    const server = { ...ORIGIN, kind: 'server' as const, label: 'Voyager API (local)' };
+    const text = dnsText(dnsOf(trace({ ...RESOLVED, origin: server })));
+
+    expect(text).toContain('The Voyager server both asked DNS and traced the Route.');
+    expect(text).not.toContain('Probe');
+  });
+
+  it('explains records, aliases and TTLs in "how it works", without mixing up the TTL of a packet', () => {
+    const dns = dnsOf(trace({ ...RESOLVED }));
+    const how = dns?.status === 'ready' ? dns.howItWorks.join(' ') : '';
+
+    expect(how).toContain('CNAME');
+    expect(how).toContain('AAAA');
+    expect(how).toMatch(/not the TTL .* packet/);
+  });
+
+  it.each(['submitting', 'resolving', 'tracing'] as const)('waits for the DNS lookup while %s', (phase) => {
+    expect(dnsOf(trace({ phase }))).toMatchObject({ title: 'DNS', status: 'waiting', reason: 'waiting for the DNS lookup' });
+  });
+
+  it('is left out for an IP-literal Target, which needed no lookup', () => {
+    const literal = {
+      target: { url: 'http://1.1.1.1/', hostname: '1.1.1.1', scheme: 'http' as const },
+      destination: { ip: '1.1.1.1', foundBy: 'ipLiteral' as const },
+    };
+
+    expect(dnsOf(trace({ phase: 'tracing', ...literal }))).toBeUndefined();
+    expect(dnsOf(trace({ phase: 'ready', ...literal }))).toBeUndefined();
+  });
+
+  it('is left out of a finished Trace with no DNS result', () => {
+    expect(dnsOf(trace({ phase: 'failed' }))).toBeUndefined();
+  });
+
+  it('comes between the URL and the Path Lessons, and opens no Hop', () => {
+    const lessons = walkthrough(trace({ phase: 'ready', ...RESOLVED, hops: ROUTE }));
+
+    expect(lessons.map(({ id }) => id)).toEqual(['url', 'dns', 'path', 'round-trips', 'silent-hops', 'limits']);
+    const dns = lessons[1];
+    expect(dns?.status === 'ready' && lessonHop(dns)).toBeNull();
   });
 });
 
@@ -233,12 +371,13 @@ describe('the four Recordings', () => {
     ['mostly-silent', mostlySilent, 'Globalping probe, London, GB (AS20473)', 'The Probe found 6 Hops on the way to 198.51.100.7. The Destination answered at Hop 6.', 6],
     ['not-reached', notReached, 'Globalping probe, Frankfurt, DE (AS24940)', 'The Probe found 6 Hops on the way to 203.0.113.80. The Destination did not answer, so the Route ends at Hop 6, short of it.', null],
     ['origin-doubtful', originDoubtful, 'Globalping probe, Los Angeles, US (AS36352)', 'The Probe found 10 Hops on the way to 104.20.23.154. The Destination answered at Hop 10.', 10],
-  ])('%s gives a URL and a Path Lesson with its own Hop count and Destination', (_name, json, probe, text, focusHop) => {
+  ])('%s gives a URL, a DNS, a Path, a Round trips, a Silent hops and a Limits Lesson, the Path with its own Hop count and Destination', (_name, json, probe, text, focusHop) => {
     const lessons = walkthrough(recorded(json));
 
-    expect(lessons.map(({ id, status }) => `${id}:${status}`)).toEqual(['url:ready', 'path:ready']);
-    const path = lessons[1];
-    expect(path).toMatchObject({ measuredBy: `Measured by the Probe: ${probe}`, focusHop });
+    // The Recordings carry no ASNs, as Enrichment adds them: no Networks Lesson here (#63).
+    expect(lessons.map(({ id, status }) => `${id}:${status}`)).toEqual(['url:ready', 'dns:ready', 'path:ready', 'round-trips:ready', 'silent-hops:ready', 'limits:ready']);
+    const path = lessons.find((lesson) => lesson.id === 'path');
+    expect(path).toMatchObject({ byline: `Measured by the Probe: ${probe}`, focusHop });
     expect(textOf(path)).toBe(text);
   });
 });
@@ -267,7 +406,8 @@ describe('moving between Lessons', () => {
     const ready = walkthrough(trace({ phase: 'tracing', hops: ROUTE }));
 
     expect(adjacentReadyLesson(ready, 'url', 1)?.id).toBe('path');
-    expect(adjacentReadyLesson(ready, 'path', 1)).toBeNull();
+    expect(adjacentReadyLesson(ready, 'path', 1)?.id).toBe('silent-hops');
+    expect(adjacentReadyLesson(ready, 'silent-hops', 1)).toBeNull();
     expect(adjacentReadyLesson(ready, 'path', -1)?.id).toBe('url');
   });
 
@@ -289,5 +429,286 @@ describe('finding a ready Lesson', () => {
     expect(readyLesson(BUILT, 'later')?.id).toBe('later');
     expect(readyLesson(BUILT, 'path')).toBeNull();
     expect(readyLesson(BUILT, 'missing')).toBeNull();
+  });
+});
+
+/** The `reachable` Recording's HTTP Check: TCP, TLS, first byte and download add up to the total. */
+const CHECK: HttpCheck = {
+  outcome: 'ok',
+  statusCode: 200,
+  redirectLocation: null,
+  timings: { totalMs: 41, dnsMs: null, tcpMs: 4, tlsMs: 12, firstByteMs: 21, downloadMs: 4 },
+  protocol: 'HTTP/2',
+};
+const httpOf = (snapshot: WalkthroughTrace) => walkthrough(snapshot).find((lesson) => lesson.id === 'http');
+
+describe('the HTTP Lesson', () => {
+  it('waits for the HTTP Check while the Trace runs', () => {
+    expect(httpOf(trace({ phase: 'tracing', ...RESOLVED, hops: ROUTE }))).toMatchObject({
+      title: 'HTTP',
+      status: 'waiting',
+      reason: 'waiting for the HTTP Check',
+    });
+  });
+
+  it('is left out of a finished Trace with no HTTP Check', () => {
+    expect(httpOf(trace({ phase: 'ready', ...RESOLVED, hops: ROUTE }))).toBeUndefined();
+    expect(httpOf(trace({ phase: 'failed' }))).toBeUndefined();
+  });
+
+  it('is ready once the HTTP Check arrives, measured by the Probe, and focuses no Hop', () => {
+    const http = httpOf(trace({ phase: 'tracing', ...RESOLVED, origin: ORIGIN, hops: ROUTE, httpCheck: CHECK }));
+
+    expect(http).toMatchObject({
+      status: 'ready',
+      byline: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
+    });
+    expect(http?.status === 'ready' && lessonHop(http)).toBeNull();
+  });
+});
+
+/** The HTTP Lesson of a `ready` Trace whose Destination answered at Hop 4 with a 3.6 ms average RTT. */
+function readyHttp(overrides: Partial<WalkthroughTrace> = {}): HttpLesson {
+  const http = httpOf(trace({ phase: 'ready', ...RESOLVED, origin: ORIGIN, hops: ROUTE, httpCheck: CHECK, ...overrides }));
+  if (http?.status !== 'ready') throw new Error('the HTTP Lesson is not ready');
+  return http as HttpLesson;
+}
+const said = (lesson: HttpLesson) => lesson.whatHappened.join(' ');
+const withCheck = (check: Partial<HttpCheck>, timings: Partial<HttpCheck['timings']> = {}) => ({
+  httpCheck: { ...CHECK, ...check, timings: { ...CHECK.timings, ...timings } },
+});
+
+describe('the HTTP Lesson waterfall', () => {
+  it('draws TCP, TLS, waiting for first byte and download to scale, in that order, adding up to the whole bar', () => {
+    const { waterfall } = readyHttp();
+
+    expect(waterfall?.totalMs).toBe(41);
+    expect(waterfall?.segments.map(({ label, ms }) => `${label} ${ms}`)).toEqual([
+      'TCP connect 4',
+      'TLS handshake 12',
+      'Waiting for first byte 21',
+      'Download 4',
+    ]);
+    const [tcp, tls, firstByte, download] = waterfall?.segments ?? [];
+    expect(tcp?.start).toBe(0);
+    expect(tcp?.width).toBeCloseTo(4 / 41);
+    expect(tls?.start).toBeCloseTo(4 / 41);
+    expect(firstByte?.start).toBeCloseTo(16 / 41);
+    expect(download?.start).toBeCloseTo(37 / 41);
+    expect((download?.start ?? 0) + (download?.width ?? 0)).toBeCloseTo(1);
+  });
+
+  it('draws no DNS time, and leaves out a timing the Probe did not measure', () => {
+    const { waterfall } = readyHttp(withCheck({}, { dnsMs: 7, tlsMs: null, totalMs: 29 }));
+
+    expect(waterfall?.segments.map(({ label }) => label)).toEqual(['TCP connect', 'Waiting for first byte', 'Download']);
+    expect(waterfall?.totalMs).toBe(29);
+  });
+
+  it('marks one round trip, the Destination Hop\'s average RTT, on the same scale', () => {
+    expect(readyHttp().waterfall?.roundTrip).toEqual({ ms: 3.6, at: 3.6 / 41 });
+  });
+
+  it('compares the TCP handshake with the average round trip the traceroute measured', () => {
+    expect(said(readyHttp())).toContain(
+      'The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms average round trip the traceroute measured to the Destination.',
+    );
+  });
+
+  it('drops the comparison with the tick when the round trip is longer than the whole bar', () => {
+    const lesson = readyHttp(withCheck({}, { totalMs: 3, tcpMs: 1, tlsMs: 1, firstByteMs: 1, downloadMs: 0 }));
+
+    expect(lesson.waterfall?.roundTrip).toBeNull();
+    expect(said(lesson)).not.toContain('round trip');
+  });
+
+  it('says the longest part was waiting for the first byte, from the request to the start of the response', () => {
+    expect(said(readyHttp())).toContain(
+      'The longest part was waiting for the first byte: from sending the HTTP request until the response began to arrive.',
+    );
+  });
+
+  it('describes waiting for the first byte without calling it the longest when it was not', () => {
+    const text = said(readyHttp(withCheck({}, { firstByteMs: 2, totalMs: 22 })));
+
+    expect(text).toContain('Waiting for the first byte ran from sending the HTTP request until the response began to arrive.');
+    expect(text).not.toContain('longest');
+  });
+
+  it('says so plainly when the parts do not add up to the total the Probe reported', () => {
+    expect(said(readyHttp(withCheck({}, { totalMs: 30 })))).toContain('The parts add up to 41 ms; the Probe reported 30 ms in all.');
+    expect(said(readyHttp())).not.toContain('in all');
+  });
+
+  it('says how many round trips a TCP handshake far from one took, without saying it matches', () => {
+    const text = said(readyHttp(withCheck({}, { tcpMs: 30 })));
+
+    expect(text).toContain('The TCP handshake took 30 ms, about 8 times the 3.6 ms average round trip the traceroute measured to the Destination.');
+    expect(text).not.toContain('matching');
+  });
+
+  it('gives the TLS handshake as about N round trips, rounded, and never a TLS version', () => {
+    const lesson = readyHttp();
+
+    expect(said(lesson)).toContain('The TLS handshake took 12 ms, about 3 round trips.');
+    expect([...lesson.whatHappened, ...lesson.howItWorks].join(' ')).not.toMatch(/TLS ?(1\.[0-3]|v\d)/i);
+  });
+
+  it('counts a TLS handshake shorter than a round trip as one', () => {
+    expect(said(readyHttp(withCheck({}, { tlsMs: 1 })))).toContain('The TLS handshake took 1 ms, about one round trip.');
+  });
+
+  it('says an http Target had no TLS handshake, as nothing is encrypted', () => {
+    const lesson = readyHttp({
+      target: { url: 'http://example.com/', hostname: 'example.com', scheme: 'http' },
+      ...withCheck({}, { tlsMs: null }),
+    });
+
+    expect(said(lesson)).toContain('There was no TLS handshake: http is not encrypted.');
+  });
+});
+
+describe('the HTTP Lesson leaves out the round trip where it could mislead', () => {
+  it.each([
+    ['the Destination was not reached', { hops: ROUTE.slice(0, 3) }],
+    [
+      'the Probe may have reached a different IP (HOST_OVERRIDE_UNSUPPORTED)',
+      { warnings: [{ code: 'HOST_OVERRIDE_UNSUPPORTED' as const, message: 'The Probe may have reached another IP.', at: '2026-12-13T10:00:00.000Z' }] },
+    ],
+  ])('has no tick and no comparison when %s', (_case, overrides) => {
+    const lesson = readyHttp(overrides);
+
+    expect(lesson.waterfall?.roundTrip).toBeNull();
+    expect(lesson.waterfall?.segments).toHaveLength(4);
+    expect(said(lesson)).not.toContain('round trip');
+    // Their times are in the waterfall's list: the text does not repeat them.
+    expect(said(lesson)).not.toContain('handshake took');
+  });
+
+  it('says a Probe handed the hostname, not the IP, looked the name up itself (HOST_OVERRIDE_UNSUPPORTED)', () => {
+    const lesson = readyHttp({
+      warnings: [{ code: 'HOST_OVERRIDE_UNSUPPORTED' as const, message: 'The Probe may have reached another IP.', at: '2026-12-13T10:00:00.000Z' }],
+    });
+    const how = lesson.howItWorks.join(' ');
+
+    expect(how).toContain('The Probe could not be handed the Destination IP, so it was given the hostname and looked it up itself: it may have reached a different address.');
+    expect(how).not.toContain('was given the Destination IP');
+  });
+
+  it('says the Probe was given the Destination IP otherwise', () => {
+    expect(readyHttp().howItWorks.join(' ')).toContain('The Probe was given the Destination IP, so the HTTP Check did no DNS lookup of its own.');
+  });
+});
+
+describe('the HTTP Lesson names who measured it', () => {
+  const server = { ...ORIGIN, kind: 'server' as const, label: 'Voyager API (local)' };
+  const noResponse = withCheck({ outcome: 'failed', statusCode: null, protocol: null }, { totalMs: null, tcpMs: null, tlsMs: null, firstByteMs: null, downloadMs: null });
+
+  it('names the Voyager server, never the Probe, when it traced the Route itself', () => {
+    const lessons = [readyHttp({ origin: server, ...withCheck({ protocol: null }) }), readyHttp({ origin: server, ...noResponse })];
+
+    for (const lesson of lessons) {
+      expect([...lesson.whatHappened, ...lesson.howItWorks].join(' ')).not.toContain('Probe');
+    }
+    expect(said(lessons[0] as HttpLesson)).toContain('The Voyager server did not report which version of HTTP it used.');
+    expect(said(lessons[1] as HttpLesson)).toContain('The Voyager server could not open the connection');
+  });
+});
+
+describe('the HTTP Lesson explains the response', () => {
+  it('explains a success and the protocol', () => {
+    const text = said(readyHttp());
+
+    expect(text).toContain('The response was status 200: success, the page was sent back.');
+    expect(text).toContain('It came over HTTP/2, which carries many requests at once over one connection.');
+  });
+
+  it('shows a redirect without following it', () => {
+    const text = said(readyHttp(withCheck({ statusCode: 301, redirectLocation: 'https://www.example.net/', protocol: 'HTTP/1.1' })));
+
+    expect(text).toContain(
+      'The response was status 301: a redirect to https://www.example.net/. Voyager shows it but does not follow it, so these timings are for this first response only.',
+    );
+    expect(text).toContain('It came over HTTP/1.1, which carries one request at a time on a connection.');
+  });
+
+  it.each([
+    [404, 'The response was status 404: the website answered, but refused what was asked for or could not find it.'],
+    [503, 'The response was status 503: the website answered with an error of its own.'],
+  ])('explains status %i', (statusCode, sentence) => {
+    expect(said(readyHttp(withCheck({ statusCode })))).toContain(sentence);
+  });
+
+  it('says when the Probe did not report the protocol', () => {
+    expect(said(readyHttp(withCheck({ protocol: null })))).toContain('The Probe did not report which version of HTTP it used.');
+  });
+});
+
+describe('the HTTP Lesson for an HTTP Check that got no response', () => {
+  it.each([
+    [
+      'timeout' as const,
+      'No response in time: the HTTP Check timed out.',
+      'The Probe sent the HTTP request, but no complete response came back in time, so there is no breakdown of the time to show.',
+    ],
+    [
+      'failed' as const,
+      'No response: the connection or TLS handshake failed.',
+      'The Probe could not open the connection, or could not finish the TLS handshake, so no HTTP request was answered and there is no breakdown of the time to show.',
+    ],
+  ])('a %s check gets a short version with no waterfall', (outcome, status, meaning) => {
+    const lesson = readyHttp(withCheck({ outcome, statusCode: null, protocol: null }, { totalMs: null, tcpMs: null, tlsMs: null, firstByteMs: null, downloadMs: null }));
+
+    expect(lesson.waterfall).toBeNull();
+    expect(lesson.whatHappened).toEqual([status, meaning]);
+    expect(lesson.howItWorks.join(' ')).toContain('times out');
+  });
+});
+
+describe('the HTTP Lesson on the four Recordings', () => {
+  /** A Recording played to `ready` with its HTTP Check. */
+  const withItsCheck = (json: unknown) => ({ ...recorded(json), httpCheck: TraceRecording.parse(json).httpCheck });
+  const httpLessonOf = (json: unknown) => {
+    const http = httpOf(withItsCheck(json));
+    if (http?.status !== 'ready') throw new Error('the HTTP Lesson is not ready');
+    return http as HttpLesson;
+  };
+
+  it('reachable: TCP matches the 3.6 ms round trip, and TLS is about 3 round trips', () => {
+    const lesson = httpLessonOf(reachable);
+
+    expect(lesson.whatHappened).toEqual([
+      'The response was status 200: success, the page was sent back.',
+      'It came over HTTP/2, which carries many requests at once over one connection.',
+      'The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms average round trip the traceroute measured to the Destination.',
+      'The TLS handshake took 12 ms, about 3 round trips.',
+      'The longest part was waiting for the first byte: from sending the HTTP request until the response began to arrive.',
+    ]);
+    expect(lesson.waterfall).toMatchObject({ totalMs: 41, roundTrip: { ms: 3.6 } });
+  });
+
+  it('mostly-silent: TCP matches the 75 ms round trip, and the bar is drawn to the sum of its parts, which the text says is not the total', () => {
+    const lesson = httpLessonOf(mostlySilent);
+
+    expect(said(lesson)).toContain('The TCP handshake took 75 ms, about one round trip, matching the 75 ms average round trip the traceroute measured to the Destination.');
+    expect(said(lesson)).toContain('The TLS handshake took 151 ms, about 2 round trips.');
+    expect(said(lesson)).toContain('The parts add up to 461 ms; the Probe reported 310 ms in all.');
+    expect(lesson.waterfall?.totalMs).toBe(461);
+  });
+
+  it('not-reached: a redirect, with no round-trip comparison', () => {
+    const lesson = httpLessonOf(notReached);
+
+    expect(said(lesson)).toContain('a redirect to https://www.example.net/');
+    expect(lesson.waterfall?.roundTrip).toBeNull();
+    expect(said(lesson)).not.toContain('round trip');
+  });
+
+  it('origin-doubtful: the round trip is given to a tenth of a ms', () => {
+    const lesson = httpLessonOf(originDoubtful);
+
+    expect(said(lesson)).toContain('The TCP handshake took 13 ms, about one round trip, matching the 13.2 ms average round trip the traceroute measured to the Destination.');
+    expect(said(lesson)).toContain('The TLS handshake took 23 ms, about 2 round trips.');
+    expect(said(lesson)).toContain('The Probe did not report which version of HTTP it used.');
   });
 });

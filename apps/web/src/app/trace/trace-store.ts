@@ -86,6 +86,7 @@ export class TraceStore {
   readonly enrichedDestination = this.enrichedDestinationSignal.asReadonly();
   /** Set once the HTTP Check settles. */
   readonly httpCheck = this.httpCheckSignal.asReadonly();
+  /** Why the Trace failed; its `code` is set only for a `failed` event's code. */
   readonly failure = this.failureSignal.asReadonly();
   readonly destination = computed((): DestinationView | null => {
     const dns = this.dnsSignal();
@@ -203,7 +204,7 @@ export class TraceStore {
         this.httpCheckSignal.set(event.data.httpCheck);
         return;
       case 'failed':
-        this.fail({ ...FAILURE_EXPLANATIONS[event.data.code], detail: event.data.message });
+        this.fail({ ...FAILURE_EXPLANATIONS[event.data.code], detail: event.data.message, code: event.data.code });
         return;
     }
   }

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import type { HttpCheck } from '@voyager/contracts';
 import { httpCheckText } from './http-check-text';
 
@@ -8,7 +8,13 @@ import { httpCheckText } from './http-check-text';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section aria-labelledby="http-check-heading">
-      <h2 id="http-check-heading">HTTP Check</h2>
+      <div class="panel-top">
+        <h2 id="http-check-heading">HTTP Check</h2>
+        <!-- #64: opens the HTTP Lesson of the Walkthrough. -->
+        @if (explainable()) {
+          <button type="button" class="explain-link" (click)="explain.emit()">Explain the HTTP Check</button>
+        }
+      </div>
       <p>{{ view().outcome }}</p>
       @if (view().redirect; as redirect) {
         <p>{{ redirect }}</p>
@@ -36,6 +42,9 @@ import { httpCheckText } from './http-check-text';
 })
 export class HttpCheckPanel {
   readonly check = input.required<HttpCheck>();
+  /** The HTTP Lesson is ready, so "Explain the HTTP Check" can open it (#64). */
+  readonly explainable = input(false);
+  readonly explain = output();
 
   protected readonly view = computed(() => httpCheckText(this.check()));
 }

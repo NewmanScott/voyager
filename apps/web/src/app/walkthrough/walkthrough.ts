@@ -1,43 +1,26 @@
-import type { Hop, Origin, Target, Trace } from '@voyager/contracts';
-import { type ClientPhase, isRunning } from '../trace/client-phase';
+import type { Origin, Target } from '@voyager/contracts';
+import { isDiscovering, isRunning } from '../trace/client-phase';
 import type { DestinationView } from '../trace/trace-store';
+import { type DnsLesson, dnsLesson } from './dns-lesson';
+import { type DnsFailureLesson, type Ipv4Lesson, failedTraceHasWalkthrough, failureLesson } from './failure-lessons';
+import { type HttpLesson, httpLesson } from './http-lesson';
+import type { ReadyLessonBase, WaitingLesson, WalkthroughTrace } from './lesson';
+import { type LimitsLesson, limitsLesson } from './limits';
+import { routeMeasurer } from './measurer';
+import { type RoundTripsLesson, roundTripsLesson } from './round-trips';
+import { type NetworksLesson, type SilentHopsLesson, networksLesson, silentHopsLesson } from './route-shape';
+import { capitalised, counted } from './wording';
 
 /**
- * What the Walkthrough reads: a Trace snapshot, live or finished. The Phase is the client's, the
- * Target is `null` until the API has accepted it, and the Destination is TraceStore's: the DNS pick
- * or the IP-literal Target, `null` until known.
+ * The Walkthrough (#59): a Trace snapshot's Lessons in cycle order. The URL and Path Lessons are
+ * built here, every other Lesson in its own module, which imports only `lesson.ts` and the helpers.
  */
-export type WalkthroughTrace = Pick<Trace, 'dns' | 'origin' | 'summary'> & {
-  phase: ClientPhase;
-  target: Target | null;
-  destination: DestinationView | null;
-  hops: readonly Hop[];
-};
-
-export type LessonId = 'url' | 'path';
 
 /** One part of the Target's URL and what it is for. */
 export interface UrlPart {
   label: string;
   value: string;
   note: string;
-}
-
-interface LessonBase {
-  id: LessonId;
-  /** The Lesson's name on the rail. */
-  title: string;
-  /** The Lesson's heading in the panel. */
-  heading: string;
-}
-
-/** What every ready Lesson has, whatever it is about. */
-interface ReadyLessonBase extends LessonBase {
-  status: 'ready';
-  /** Who measured its numbers; `null` when it has none, or before the Origin is known. */
-  measuredBy: string | null;
-  whatHappened: string[];
-  howItWorks: string[];
 }
 
 export interface UrlLesson extends ReadyLessonBase {
@@ -53,12 +36,17 @@ export interface PathLesson extends ReadyLessonBase {
 }
 
 /** A Lesson with its data, keyed on its id: each kind carries its own fields. */
-export type ReadyLesson = UrlLesson | PathLesson;
-
-export interface WaitingLesson extends LessonBase {
-  status: 'waiting';
-  reason: string;
-}
+export type ReadyLesson =
+  | UrlLesson
+  | DnsLesson
+  | PathLesson
+  | RoundTripsLesson
+  | SilentHopsLesson
+  | NetworksLesson
+  | HttpLesson
+  | LimitsLesson
+  | DnsFailureLesson
+  | Ipv4Lesson;
 
 export type Lesson = ReadyLesson | WaitingLesson;
 
@@ -71,19 +59,19 @@ const URL_HOW_IT_WORKS = [
   'A URL is used in three moments. First the hostname: packets on the internet are addressed by IP address, not by name, so the name is turned into an address before anything is sent. Then the scheme decides how to connect: https opens a TCP connection to port 443 and a TLS handshake that encrypts everything after it; http opens port 80 with no encryption. Only then is the HTTP request sent, and the path travels inside it.',
 ];
 
-function urlLesson(target: Target, destination: DestinationView | null): UrlLesson {
+function urlLesson(target: Target, destination: DestinationView | null, origin: Origin | null): UrlLesson {
   const ipLiteral = destination?.foundBy === 'ipLiteral';
   const url = new URL(target.url);
   const path = `${url.pathname}${url.search}`;
   const lookup = ipLiteral
-    ? `${target.hostname} is already an IP address, so no DNS lookup was needed: the Probe traced it directly.`
+    ? `${target.hostname} is already an IP address, so no DNS lookup was needed: ${routeMeasurer(origin).name} traced it directly.`
     : `DNS looks up ${target.hostname} to find the IP address to send packets to.`;
   return {
     id: 'url',
     title: 'URL',
     heading: 'What the URL asks for',
     status: 'ready',
-    measuredBy: null,
+    byline: null,
     whatHappened: [lookup, `The path, ${path}, is sent only once a connection is open, inside the HTTP request. DNS never sees it.`],
     howItWorks: URL_HOW_IT_WORKS,
     parts: [
@@ -96,22 +84,6 @@ function urlLesson(target: Target, destination: DestinationView | null): UrlLess
   };
 }
 
-/** Hops may still arrive: the Route is not complete yet. */
-const DISCOVERING: readonly ClientPhase[] = ['submitting', 'resolving', 'tracing'];
-
-function hopsText(count: number): string {
-  return count === 1 ? '1 Hop' : `${count} Hops`;
-}
-
-/**
- * Who measured a Lesson's numbers on the Route: a Probe, or the Voyager server tracing itself. Until
- * the Origin is known, nobody is named: the claim waits for the measurement.
- */
-function measuredByOrigin(origin: Origin | null): string | null {
-  if (origin === null) return null;
-  return origin.kind === 'server' ? `Measured by the Voyager server: ${origin.label}` : `Measured by the Probe: ${origin.label}`;
-}
-
 const PATH_HEADING = 'How traceroute finds the path';
 
 const PATH_HOW_IT_WORKS = [
@@ -119,7 +91,7 @@ const PATH_HOW_IT_WORKS = [
   'Traceroute uses this on purpose. It sends packets with a TTL of 1, then 2, then 3, and so on, so each round of answers comes from one Hop further along, with how long the round trip took. It stops when the Destination itself answers, or when it gives up. A Hop that never sends the message is listed as Silent: it still forwarded the packets, it just did not reply.',
 ];
 
-function pathLesson(trace: WalkthroughTrace): Lesson | null {
+function pathLesson(trace: WalkthroughTrace): PathLesson | WaitingLesson | null {
   const { hops, phase } = trace;
   const last = hops.at(-1);
   if (last === undefined) {
@@ -129,11 +101,12 @@ function pathLesson(trace: WalkthroughTrace): Lesson | null {
   }
   const ip = trace.destination?.ip ?? null;
   const to = ip === null ? 'the Destination' : ip;
-  const discovering = DISCOVERING.includes(phase);
+  const discovering = isDiscovering(phase);
+  const measurer = routeMeasurer(trace.origin);
   const destinationHop = ip === null ? undefined : hops.find((hop) => hop.kind === 'responding' && hop.ip === ip);
   const found = discovering
-    ? `So far the Probe has found ${hopsText(hops.length)} on the way to ${to}.`
-    : `The Probe found ${hopsText(hops.length)} on the way to ${to}.`;
+    ? `So far ${measurer.name} has found ${counted(hops.length, 'Hop', 'Hops')} on the way to ${to}.`
+    : `${capitalised(measurer.name)} found ${counted(hops.length, 'Hop', 'Hops')} on the way to ${to}.`;
   const ending =
     destinationHop !== undefined
       ? `The Destination answered at Hop ${destinationHop.index}.`
@@ -145,22 +118,36 @@ function pathLesson(trace: WalkthroughTrace): Lesson | null {
     title: 'Path',
     heading: PATH_HEADING,
     status: 'ready',
-    measuredBy: measuredByOrigin(trace.origin),
+    byline: measurer.line,
     whatHappened: [ending === null ? found : `${found} ${ending}`],
     howItWorks: PATH_HOW_IT_WORKS,
     focusHop: destinationHop?.index ?? null,
   };
 }
 
-/** The Lessons of a Trace's Walkthrough, in cycle order; empty when it has none (#59). */
+/**
+ * The Lessons of a Trace's Walkthrough, in cycle order; empty when it has none (#59). A failed Trace
+ * has one only when its failure is about the Target or the Route, with a Lesson on why (#65).
+ */
 export function walkthrough(trace: WalkthroughTrace): Lesson[] {
   if (trace.target === null) return [];
-  return [urlLesson(trace.target, trace.destination), pathLesson(trace)].filter((lesson) => lesson !== null);
+  if (trace.phase === 'failed' && !failedTraceHasWalkthrough(trace.failure)) return [];
+  return [
+    urlLesson(trace.target, trace.destination, trace.origin),
+    trace.phase === 'failed' ? failureLesson(trace.target, trace.failure) : null,
+    dnsLesson(trace),
+    pathLesson(trace),
+    roundTripsLesson(trace),
+    silentHopsLesson(trace),
+    networksLesson(trace),
+    httpLesson(trace),
+    limitsLesson(trace),
+  ].filter((lesson) => lesson !== null);
 }
 
 /** The Hop a Lesson opens, the way a click on it would; `null` for a Lesson about no one Hop. */
 export function lessonHop(lesson: ReadyLesson): number | null {
-  return lesson.id === 'path' ? lesson.focusHop : null;
+  return 'focusHop' in lesson ? lesson.focusHop : null;
 }
 
 /** What the Lesson helpers need of a Lesson: its id and whether it is ready. */

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input
 import type { Hop } from '@voyager/contracts';
 import { PREFERS_REDUCED_MOTION } from '../globe/replay-player';
 import { type HopSelection, KEEPS_POPUP } from '../trace/selection';
+import type { HopExplain, HopExplanation } from '../walkthrough/hop-explanations';
 import { HopPopup } from './hop-popup';
 import { selectionDetails, toHopRow } from './route-text';
 
@@ -34,6 +35,8 @@ import { selectionDetails, toHopRow } from './route-text';
         </thead>
         <tbody>
           @for (row of rows(); track row.index) {
+            <!-- #63: only Silent and Internal rows and rows where the ASN changes have one. -->
+            @let explanation = explanations().get(row.index);
             <tr
               [class]="row.kind"
               [class.highlighted]="highlightedHop() === row.index"
@@ -59,10 +62,18 @@ import { selectionDetails, toHopRow } from './route-text';
                   <code>{{ row.address }}</code>
                 } @else {
                   {{ row.address }}
+                  @if (explanation) {
+                    <button type="button" class="explain-link explain" (click)="onExplain($event, row.index, explanation)">{{ explanation.label }}</button>
+                  }
                 }
               </td>
               <td>{{ row.hostname }}</td>
-              <td>{{ row.network }}</td>
+              <td>
+                {{ row.network }}
+                @if (row.kind === 'responding' && explanation) {
+                  <button type="button" class="explain-link explain" (click)="onExplain($event, row.index, explanation)">{{ explanation.label }}</button>
+                }
+              </td>
               <td>
                 {{ row.location }}
                 @if (row.locationSource; as source) {
@@ -136,6 +147,14 @@ import { selectionDetails, toHopRow } from './route-text';
     tr.popup-row {
       cursor: auto;
     }
+    /* Small and quiet under the cell's own text, like the location source: the row stays the subject. */
+    .explain {
+      display: block;
+      font-size: 0.85em;
+      font-style: normal;
+      color: #1a1a1a;
+      text-align: start;
+    }
   `,
 })
 export class HopList {
@@ -161,6 +180,9 @@ export class HopList {
    * one a Lesson opens, which never scrolls away from the Lesson (#60).
    */
   readonly revealPopup = input(true);
+  /** The rows with an "Explain" link, by Hop index, and the Lesson each opens (#63). */
+  readonly explanations = input<ReadonlyMap<number, HopExplanation>>(new Map());
+  readonly explain = output<HopExplain>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly prefersReducedMotion = inject(PREFERS_REDUCED_MOTION);
@@ -174,6 +196,12 @@ export class HopList {
     if (button === null) return;
     button.closest('tr')?.scrollIntoView({ block: 'start', behavior: this.prefersReducedMotion() ? 'auto' : 'smooth' });
     button.focus({ preventScroll: true });
+  }
+
+  /** An "Explain" link opens its Lesson at this row's Hop; the click is the link's, not the row's. */
+  protected onExplain(event: Event, hop: number, { lesson }: HopExplanation): void {
+    event.stopPropagation();
+    this.explain.emit({ lesson, hop });
   }
 
   protected readonly rows = computed(() => this.hops().map(toHopRow));

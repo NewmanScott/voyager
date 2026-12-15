@@ -30,6 +30,11 @@
 
   <app-phase-indicator [phase]="trace.phase()" />
 
+  <!-- #59: a failed Trace says so first, with what to do next, before the globe and any Walkthrough. -->
+  @if (trace.failure(); as failure) {
+    <app-failure-notice [failure]="failure" (action)="onFailureAction($event)" />
+  }
+
   <!-- FR-15: the main view. Placed markers appear as Enrichment places them, faint until ready. -->
   @if (webGl) {
     <app-globe-view
@@ -83,7 +88,9 @@
         [hopInList]="lessonHopInList()"
         [globe]="globeWorking()"
         (lessonChange)="openWalkthrough($event)"
+        [failed]="trace.phase() === 'failed'"
         (showInHopList)="showInHopList($event)"
+        (tryAnother)="onFailureAction('edit')"
         (closed)="closeWalkthrough()"
       />
     } @else if (walkthroughReady()) {
@@ -95,10 +102,6 @@
       </div>
     }
   </ng-template>
-
-  @if (trace.failure(); as failure) {
-    <app-failure-notice [failure]="failure" (action)="onFailureAction($event)" />
-  }
 
   <!-- FR-9: a ready Trace shows its Warnings. -->
   @if (trace.phase() === 'ready') {
@@ -126,18 +129,18 @@
     <app-trace-summary
       [summary]="summary"
       [destination]="trace.enrichedDestination()"
-      [explainable]="pathReady()"
+      [explainable]="readyLessons().has('path')"
       (explain)="openWalkthrough('path')"
     />
   }
 
   <!-- FR-10: from the same Probe as the Route (ADR-0003). -->
   @if (trace.httpCheck(); as httpCheck) {
-    <app-http-check-panel [check]="httpCheck" />
+    <app-http-check-panel [check]="httpCheck" [explainable]="readyLessons().has('http')" (explain)="openWalkthrough('http')" />
   }
 
   @if (trace.dns(); as dns) {
-    <app-dns-panel [dns]="dns" />
+    <app-dns-panel [dns]="dns" [explainable]="readyLessons().has('dns')" (explain)="openWalkthrough('dns')" />
   }
 
   <!-- FR-6: Hops appear as they are discovered, during tracing. -->
@@ -151,6 +154,8 @@
       (selectedHopChange)="onListSelect($event)"
       [inlinePopup]="!popupOnGlobe()"
       [revealPopup]="!pickedByLesson()"
+      [explanations]="hopExplanations()"
+      (explain)="openWalkthrough($event.lesson, $event.hop)"
     />
   }
 </main>

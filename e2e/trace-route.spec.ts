@@ -44,7 +44,7 @@ test('submitting a Target streams its Route into the hop list until the Trace is
   // From the same Probe as the Route (#20).
   const httpCheck = page.getByRole('region', { name: 'HTTP Check' });
   await expect(httpCheck).toContainText('HTTP 200 over HTTP/2');
-  await expect(httpCheck).toContainText('First byte');
+  await expect(httpCheck).toContainText('Waiting for first byte');
   await expect(httpCheck).toContainText('21 ms');
 });
 
@@ -273,7 +273,9 @@ test.describe('the Viewer Location (#26)', () => {
   });
 });
 
-test('the Walkthrough opens on a Trace, moves from the URL Lesson to the Path Lesson, and ends with Done (#60)', async ({ page }) => {
+test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Path and Round trips Lessons, opens Silent hops from a hop row, moves on to the HTTP and Limits Lessons, and ends with Done (#60, #62, #63, #64, #65)', async ({ page }) => {
+  // Six Lessons, three of them turning the globe to their Hop: the globe slows every move.
+  test.slow();
   await page.goto('/');
   const submit = page.getByRole('button', { name: 'Trace route' });
   await expect(submit).toBeEnabled();
@@ -306,8 +308,56 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson to the Path Le
   await walkthrough.getByRole('button', { name: 'Show Hop 6 in the hop list' }).click();
   await expect(page.getByRole('region', { name: 'Hops' }).getByRole('button', { name: 'Hop 6' })).toBeFocused();
 
-  // Nothing follows the Path Lesson, so Next is Done, which closes the Walkthrough.
+  await walkthrough.getByRole('button', { name: 'Next: Round trips' }).click();
+  await expect(heading).toHaveText('How far a round trip can go');
+
+  // A Silent row's own link opens the Silent hops Lesson, back up at the panel (#63).
+  const hops = page.getByRole('region', { name: 'Hops' });
+  await hops.getByRole('row').filter({ has: page.getByRole('button', { name: 'Hop 4', exact: true }) })
+    .getByRole('button', { name: 'Explain Silent Hops' }).click();
+  await expect(heading).toHaveText('Why some Hops stay quiet');
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  await expect(walkthrough).toContainText('Of the 6 Hops the Probe found, 1 was Silent and 2 were Internal.');
+  await expect(walkthrough).toContainText('Hop 4 never answered, yet Hop 5 beyond it did');
+
+  // The HTTP Lesson draws the HTTP Check's time to scale, against the average round trip to the Destination (#64).
+  await walkthrough.getByRole('button', { name: 'Next: HTTP' }).click();
+  await expect(heading).toHaveText('What the HTTP Check measured');
+  await expect(heading).toBeFocused();
+  await expect(walkthrough.getByRole('list', { name: 'Where the 41 ms went' })).toBeVisible();
+  await expect(walkthrough).toContainText('The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms average round trip the traceroute measured to the Destination.');
+
+  // The Limits Lesson closes the cycle; this Destination is anycast, so it says why it isn't placed (#65).
+  await walkthrough.getByRole('button', { name: 'Next: Limits' }).click();
+  await expect(heading).toHaveText('What this Trace cannot show');
+  await expect(heading).toBeFocused();
+  await expect(walkthrough).toContainText('This Trace was measured from one place: the Globalping Probe in Ashburn, US (AS14618).');
+  await expect(walkthrough).toContainText("RIPE IPmap's lookup found the Destination, 1.1.1.1, to be anycast");
+
+  // Nothing follows the Limits Lesson, so Next is Done, which closes the Walkthrough.
   await walkthrough.getByRole('button', { name: 'Done' }).click();
   await expect(walkthrough).toHaveCount(0);
   await expect(entry).toBeFocused();
+});
+
+test('the Round trips Lesson shows a Hop placed implausibly far for its round-trip time as the counter-example (#62)', async ({ page }) => {
+  // The Lesson turns the globe to its Hop, and the globe slows every move.
+  test.slow();
+  await page.goto('/');
+  const submit = page.getByRole('button', { name: 'Trace route' });
+  await expect(submit).toBeEnabled();
+  // London in the GeoLite2 test database: 3.1 ms from the recording's Probe in Ashburn is too fast.
+  await page.getByLabel('Website URL').fill('http://81.2.69.142/');
+  await submit.click();
+  await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
+
+  await page.getByRole('button', { name: 'Walk through this Trace' }).click();
+  const walkthrough = page.getByRole('region', { name: 'Walkthrough' });
+  await walkthrough.getByRole('navigation', { name: 'Lessons' }).getByRole('button', { name: 'Round trips' }).click();
+
+  await expect(walkthrough.getByRole('heading', { level: 3 })).toHaveText('How far a round trip can go');
+  const counterExample = walkthrough.getByRole('group', { name: 'Hop 6, placed in London, United Kingdom by a database' });
+  await expect(counterExample).toContainText('faster than light allows');
+  await expect(walkthrough).toContainText('That is physically impossible, so the location is wrong and Hop 6 is not drawn on the globe.');
 });

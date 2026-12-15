@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import type { DnsRecord, DnsResult } from '@voyager/contracts';
 
 /** Every resolved record with its TTL, labelled with who resolved it, the traced IP marked (FR-10). */
@@ -7,7 +7,13 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section aria-labelledby="dns-heading">
-      <h2 id="dns-heading">DNS</h2>
+      <div class="panel-top">
+        <h2 id="dns-heading">DNS</h2>
+        <!-- #61: opens the DNS Lesson. -->
+        @if (explainable()) {
+          <button type="button" class="explain-link" (click)="explain.emit()">Explain DNS</button>
+        }
+      </div>
       <p class="resolver">Resolved by {{ dns().resolver }}</p>
       <table>
         <thead>
@@ -24,7 +30,7 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
               <td>
                 <code>{{ record.value }}</code>
                 @if (isTraced(record)) {
-                  <span class="badge">Traced</span>
+                  <span class="destination-badge">Destination</span>
                 }
               </td>
               <td>{{ record.ttl === null ? '—' : record.ttl + ' s' }}</td>
@@ -48,14 +54,6 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
     .traced {
       background: #eef6ff;
     }
-    .badge {
-      margin-left: 0.5rem;
-      padding: 0 0.4rem;
-      border-radius: 0.25rem;
-      background: #1d4ed8;
-      color: #fff;
-      font-size: 0.8em;
-    }
     .resolver {
       color: #555;
     }
@@ -63,6 +61,9 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
 })
 export class DnsPanel {
   readonly dns = input.required<DnsResult>();
+  /** The DNS Lesson is ready, so "Explain DNS" can open it (#61). */
+  readonly explainable = input(false);
+  readonly explain = output();
 
   /** Whether `record` is the A record picked as the Destination: the traced IP. */
   protected isTraced(record: DnsRecord): boolean {
