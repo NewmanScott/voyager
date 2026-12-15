@@ -13,6 +13,8 @@
 | End-to-end | Playwright | The main flow against the API with `TRACE_SOURCE=fake`, which plays back the recorded fixtures over real SSE (`npm run e2e`, its own CI job) | Yes |
 | Live smoke test | Node script | One real Trace through the deployed API (example.com); `npm run smoke:globalping` runs one real `mtr` and its `http` HTTP Check through `GlobalpingTraceSource` and can re-record the fixtures | Manual / after deploy, never blocks a merge |
 
+**Accessibility checks (#75, NFR-4).** `e2e/accessibility.spec.ts` runs `@axe-core/playwright` on each main state of the page at 1100 px and 390 px, with the WCAG 2.0, 2.1 and 2.2 A and AA rules, leaving out only the globe's WebGL canvas (axe can't read what it draws; the globe's HTML markers and popups are scanned). Any violation fails the run, listed by rule and element. The states are the idle page, a ready Trace with the Walkthrough open, a failed Trace (TRACE_TIMEOUT, its event stream answered by the test, since the fake Trace Source never fails) and About & privacy open (#74). Each state is one line in the spec's `STATES` list, a name and the steps a Viewer takes to reach it, and the scan itself is the shared `expectNoAccessibilityViolations` helper (`e2e/axe.ts`), so a new state (the bottom sheet collapsed and expanded) is added with one line. No rule is disabled. axe leaves some checks "incomplete" rather than failing them, such as the contrast of text over the globe and of a Lesson scrolled out of the rail; those are checked by eye in each UI ticket's review.
+
 ## 2. Must-have unit coverage
 
 - **`ip-policy`:** every blocked range at its edges (first and last address, one outside), IPv4-mapped IPv6, and malformed input (blocked).
