@@ -2,12 +2,12 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { render, screen, within } from '@testing-library/angular';
-import type { DnsResult, Hop, HttpCheck, Origin, Trace, TraceSummary } from '@voyager/contracts';
+import { CountryCode, type CountryShape, type DnsResult, type Hop, type HttpCheck, type Origin, type Trace, type TraceSummary } from '@voyager/contracts';
 import { App } from '../app';
 import { EVENT_SOURCE_FACTORY, type EventSourceLike } from '../core/trace-stream';
 import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
-import { GLOBE_LIBRARY, type CountryShape, type GlobeLibrary } from '../globe/globe-view';
+import { GLOBE_LIBRARY, type GlobeLibrary } from '../globe/globe-view';
 import { WEBGL_AVAILABLE } from '../globe/webgl';
 import { TraceStore } from './trace-store';
 
@@ -848,8 +848,8 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
 
     /** The United States, where Hop 2 is located only to its country (#45). */
     const UNITED_STATES: CountryShape = {
-      country: 'US',
-      labelPoint: { lat: 39.5, lng: -98.5 },
+      country: CountryCode.parse('US'),
+      interiorPoint: { lat: 39.5, lng: -98.5 },
       geometry: { type: 'Polygon', coordinates: [] },
     };
 

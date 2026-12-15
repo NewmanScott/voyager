@@ -125,6 +125,11 @@ describe("placeHop: the edge check of a country-only location (#45)", () => {
     expect(place(COUNTRY_ONLY, 1, ORIGIN, noCountryEdges)).toEqual({ placed: false, reason: 'country-only' });
   });
 
+  it('skips the check for a country code that is not ISO 3166-1 alpha-2, which has no shape', () => {
+    const everywhereFar: CountryEdges = { distanceKm: () => 15_000 };
+    expect(place({ ...COUNTRY_ONLY, country: 'gq' }, 1, ORIGIN, everywhereFar)).toEqual({ placed: false, reason: 'country-only' });
+  });
+
   it('skips the check when the Origin has no point', () => {
     expect(place(COUNTRY_ONLY, 1, null, gqEdgeAt(15_000))).toEqual({ placed: false, reason: 'country-only' });
   });

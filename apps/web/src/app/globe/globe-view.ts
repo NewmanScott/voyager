@@ -15,10 +15,11 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import type { GeoPoint } from '@voyager/contracts';
+import { type CountryCode, type CountryGeometry, type CountryShape, type GeoPoint, naturalEarthCountries } from '@voyager/contracts';
 import type { GlobeInstance } from 'globe.gl';
 import { z } from 'zod';
 import { KEEPS_POPUP } from '../trace/selection';
+import { hopPoint, popupPoint, shadeCountries, type PopupPoint } from './country-shading';
 import type { GlobeArc, GlobeCountry, GlobeLabel, GlobeMarker } from './globe-route';
 
 /**
@@ -27,16 +28,6 @@ import type { GlobeArc, GlobeCountry, GlobeLabel, GlobeMarker } from './globe-ro
  */
 export interface HopFocus {
   readonly hopId: number;
-}
-
-/** A country's shape, to shade it (#45). */
-export interface CountryShape {
-  /** ISO 3166-1 alpha-2, from Natural Earth's `ISO_A2_EH`. */
-  country: string;
-  /** Where Natural Earth puts the country's label: always inside it. */
-  labelPoint: GeoPoint;
-  /** Its GeoJSON Polygon or MultiPolygon. */
-  geometry: object;
 }
 
 /** globe.gl's constructor and the land it draws, loaded together on demand. */
@@ -53,17 +44,6 @@ const LAND_URL = 'geo/ne_110m_land.geojson';
 const COUNTRIES_URL = 'geo/ne_110m_admin_0_countries.geojson';
 
 const LandFile = z.object({ features: z.array(z.looseObject({ type: z.literal('Feature') })) });
-const CountriesFile = z.object({
-  features: z.array(
-    z.object({
-      // In 110m, ISO_A2 is -99 for France and Norway: only ISO_A2_EH has their codes.
-      properties: z.object({ ISO_A2_EH: z.string(), LABEL_X: z.number(), LABEL_Y: z.number() }),
-      geometry: z.looseObject({ type: z.enum(['Polygon', 'MultiPolygon']) }),
-    }),
-  ),
-});
-/** Natural Earth's code for a place with no ISO code, such as N. Cyprus: never a Hop's country. */
-const NO_ISO_CODE = '-99';
 
 async function fetchJson(url: string): Promise<unknown> {
   const response = await fetch(url);
@@ -72,14 +52,7 @@ async function fetchJson(url: string): Promise<unknown> {
 }
 
 async function loadCountries(): Promise<CountryShape[]> {
-  const { features } = CountriesFile.parse(await fetchJson(COUNTRIES_URL));
-  return features
-    .filter(({ properties }) => properties.ISO_A2_EH !== NO_ISO_CODE)
-    .map(({ properties, geometry }) => ({
-      country: properties.ISO_A2_EH,
-      labelPoint: { lat: properties.LABEL_Y, lng: properties.LABEL_X },
-      geometry,
-    }));
+  return naturalEarthCountries(await fetchJson(COUNTRIES_URL));
 }
 
 /**
@@ -104,31 +77,28 @@ export const GLOBE_LIBRARY = new InjectionToken<() => Promise<GlobeLibrary>>('GL
  * place: a marker under the pointer is never replaced when its highlight changes.
  */
 interface GlobeElement {
-  lat: number;
-  lng: number;
+  point: GeoPoint;
   readonly element: HTMLElement;
 }
 
 /**
- * A shaded country as globe.gl draws it: its shape, and the country as last given. Kept by id and
- * updated in place, so globe.gl keeps its mesh when only the highlight changes.
+ * A shaded country as globe.gl draws it: the geometry of its shape, and the country as last given.
+ * Kept by id and updated in place, so globe.gl keeps its mesh when only the highlight changes.
  */
 interface ShadedPolygon {
-  geometry: object;
-  shape: CountryShape;
-  shade: GlobeCountry;
+  geometry: CountryGeometry;
+  country: GlobeCountry;
 }
 
-/** The land is GeoJSON features; a shaded country is one of these. */
+/** The land is GeoJSON features, which have no `country`; a shaded country is one of these. */
 function isShaded(polygon: object): polygon is ShadedPolygon {
-  return 'shade' in polygon;
+  return 'country' in polygon;
 }
 
 /** A shaded country's list of Hops, open where the Viewer clicked it. */
 interface OpenCountry {
   id: string;
-  lat: number;
-  lng: number;
+  point: GeoPoint;
 }
 
 /** globe.gl hands each accessor back one of the objects it was given, typed only as `object`. */
@@ -152,11 +122,16 @@ const FAINT_ARC_COLOUR = `rgba(${ARC_RGB}, 0.35)`;
 const BACKGROUND_COLOUR = '#0b1020';
 const LAND_COLOUR = '#24483f';
 const LAND_ALTITUDE = 0.004;
-/** A shaded country sits just above the land, in the arcs' colour, see-through. */
+/**
+ * A shaded country sits just above the land, in the arcs' colour, shaded faintly (#45): a
+ * see-through cap and a faint outline, so it reads as "somewhere in here", not as a place.
+ */
 const COUNTRY_ALTITUDE = 0.007;
-const COUNTRY_COLOUR = `rgba(${ARC_RGB}, 0.45)`;
-const HIGHLIGHTED_COUNTRY_COLOUR = `rgba(${ARC_RGB}, 0.7)`;
-const FAINT_COUNTRY_COLOUR = `rgba(${ARC_RGB}, 0.2)`;
+const COUNTRY_COLOUR = `rgba(${ARC_RGB}, 0.2)`;
+const HIGHLIGHTED_COUNTRY_COLOUR = `rgba(${ARC_RGB}, 0.4)`;
+const FAINT_COUNTRY_COLOUR = `rgba(${ARC_RGB}, 0.1)`;
+const COUNTRY_OUTLINE_COLOUR = `rgba(${ARC_RGB}, 0.35)`;
+const LAND_OUTLINE_COLOUR = '#4f7d70';
 
 function countryColour({ highlighted, selected, faint }: GlobeCountry): string {
   if (highlighted || selected) return HIGHLIGHTED_COUNTRY_COLOUR;
@@ -193,7 +168,7 @@ function asHtml(text: string): string {
       <div #canvas class="globe-canvas"></div>
       <div #popup class="globe-popup" hidden><ng-content /></div>
       <div #countryList class="globe-country-list" hidden>
-        @if (openCountryShade(); as country) {
+        @if (openShadedCountry(); as country) {
           <div class="globe-country-list-box" role="dialog" [attr.aria-label]="country.label">
             <p>{{ country.label }}</p>
             <ul>
@@ -224,13 +199,15 @@ export class GlobeViewComponent {
   /** The "N hops not shown" labels of the dashed arcs. */
   readonly labels = input.required<readonly GlobeLabel[]>();
   /** The countries of country-only Hops, shaded when they have a shape (#45). */
-  readonly countries = input<readonly GlobeCountry[]>([]);
+  readonly countries = input.required<readonly GlobeCountry[]>();
   /** The Hop the camera points at: each new request turns it there, even to the same Hop. */
   readonly focusedHopId = input<HopFocus | null>(null);
   readonly markerClick = output<GlobeMarker>();
   readonly markerHover = output<GlobeMarker | null>();
   /** A Hop picked from a shaded country's list, to open its popup (FR-17). */
   readonly countryHopPick = output<number>();
+  /** The country shapes have loaded: these countries can be shaded, and their Hops' popups open there. */
+  readonly countryShapesLoad = output<ReadonlySet<CountryCode>>();
   /** globe.gl could not be loaded: the page then shows every popup in the hop list (FR-27). */
   readonly loadFailure = output();
 
@@ -240,8 +217,8 @@ export class GlobeViewComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly globe = signal<GlobeInstance | null>(null);
   private readonly library = signal<GlobeLibrary | null>(null);
-  /** The country shapes by code, once loaded; `null` until then, or if they could not be. */
-  private readonly shapes = signal<ReadonlyMap<string, CountryShape> | null>(null);
+  /** The country shapes by code, once loaded; none until then, or if they could not be. */
+  private readonly shapes = signal<ReadonlyMap<CountryCode, CountryShape>>(new Map());
   private readonly canvas = viewChild.required<ElementRef<HTMLElement>>('canvas');
   private readonly view = viewChild.required<ElementRef<HTMLElement>>('view');
   private readonly popup = viewChild.required<ElementRef<HTMLElement>>('popup');
@@ -258,21 +235,12 @@ export class GlobeViewComponent {
   private readonly openCountry = signal<OpenCountry | null>(null);
 
   /** The countries that are shaded: those given that have a shape at 110m. */
-  private readonly shaded = computed(() => {
-    const shapes = this.shapes();
-    return shapes === null ? [] : this.countries().flatMap((shade) => {
-      const shape = shapes.get(shade.country);
-      return shape === undefined ? [] : [{ shade, shape }];
-    });
-  });
+  private readonly shaded = computed(() => shadeCountries(this.countries(), this.shapes()));
 
-  /** The codes of the countries shaded, so the page knows a Hop's popup can open at its country. */
-  readonly shadedCountries = computed(() => new Set(this.shaded().map(({ shade }) => shade.country)));
-
-  /** The country whose list is open, as now given. */
-  protected readonly openCountryShade = computed(() => {
+  /** The shaded country whose list is open, as now given. */
+  protected readonly openShadedCountry = computed(() => {
     const open = this.openCountry();
-    return open === null ? null : (this.shaded().find(({ shade }) => shade.id === open.id)?.shade ?? null);
+    return open === null ? null : (this.shaded().find(({ country }) => country.id === open.id)?.country ?? null);
   });
 
   constructor() {
@@ -315,7 +283,10 @@ export class GlobeViewComponent {
       shapesRequested = true;
       library.countries().then(
         (shapes) => {
-          if (!destroyed) this.shapes.set(new Map(shapes.map((shape) => [shape.country, shape])));
+          if (destroyed) return;
+          const byCountry = new Map(shapes.map((shape) => [shape.country, shape]));
+          this.shapes.set(byCountry);
+          this.countryShapesLoad.emit(new Set(byCountry.keys()));
         },
         // The markers and arcs are drawn without them, and the hop list has every Hop.
         (error: unknown) => {
@@ -334,17 +305,17 @@ export class GlobeViewComponent {
     effect(() => {
       const globe = this.globe();
       if (globe === null) return;
-      const anchor = this.popupPoint();
-      const open = this.openCountry();
+      const anchor = popupPoint(this.markers(), this.shaded(), this.clickedAt);
+      const open = this.openShadedCountry() === null ? null : this.openCountry();
       const elements = [
         ...this.markers().map((marker) => this.markerElement(marker)),
         ...this.labels().map((gap) => this.gapLabel(gap)),
         ...(anchor === null ? [] : [this.popupAnchor(anchor)]),
-        ...(open === null || this.openCountryShade() === null ? [] : [this.countryListAnchor(open)]),
+        ...(open === null ? [] : [this.countryListAnchor(open)]),
       ];
       for (const [key, placed] of this.placed) if (!elements.includes(placed)) this.placed.delete(key);
       if (anchor === null) this.park(this.popup().nativeElement);
-      if (open === null || this.openCountryShade() === null) this.park(this.countryList().nativeElement);
+      if (open === null) this.park(this.countryList().nativeElement);
       globe.htmlElementsData(elements).arcsData([...this.arcs()]);
     });
 
@@ -363,7 +334,7 @@ export class GlobeViewComponent {
       const globe = this.globe();
       const hopId = this.focusedHopId()?.hopId;
       if (globe === null || hopId === undefined) return;
-      const point = untracked(() => this.hopPoint(hopId));
+      const point = untracked(() => hopPoint(hopId, this.markers(), this.shaded(), this.clickedAt));
       if (point !== null) globe.pointOfView({ lat: point.lat, lng: point.lng }, CAMERA_MS);
     });
   }
@@ -389,7 +360,7 @@ export class GlobeViewComponent {
   /** A Hop picked from a country's list: its popup opens where the country was clicked. */
   protected pickHop(hopIndex: number): void {
     const open = this.openCountry();
-    if (open !== null) this.clickedAt.set(open.id, { lat: open.lat, lng: open.lng });
+    if (open !== null) this.clickedAt.set(open.id, open.point);
     this.closeCountryList();
     this.countryHopPick.emit(hopIndex);
   }
@@ -409,16 +380,16 @@ export class GlobeViewComponent {
       .width(element.clientWidth)
       .height(element.clientHeight)
       .backgroundColor(BACKGROUND_COLOUR)
-      .polygonCapColor((polygon: object) => (isShaded(polygon) ? countryColour(polygon.shade) : LAND_COLOUR))
+      .polygonCapColor((polygon: object) => (isShaded(polygon) ? countryColour(polygon.country) : LAND_COLOUR))
       .polygonSideColor(() => 'rgba(0, 0, 0, 0)')
-      .polygonStrokeColor((polygon: object) => (isShaded(polygon) ? ARC_COLOUR : '#4f7d70'))
+      .polygonStrokeColor((polygon: object) => (isShaded(polygon) ? COUNTRY_OUTLINE_COLOUR : LAND_OUTLINE_COLOUR))
       .polygonAltitude((polygon: object) => (isShaded(polygon) ? COUNTRY_ALTITUDE : LAND_ALTITUDE))
-      .polygonLabel((polygon: object) => (isShaded(polygon) ? asHtml(polygon.shade.label) : ''))
-      .onPolygonClick((polygon: object, _event: MouseEvent, { lat, lng }: { lat: number; lng: number }) => {
-        this.openCountry.set(isShaded(polygon) ? { id: polygon.shade.id, lat, lng } : null);
+      .polygonLabel((polygon: object) => (isShaded(polygon) ? asHtml(polygon.country.label) : ''))
+      .onPolygonClick((polygon: object, _event: MouseEvent, { lat, lng }: GeoPoint) => {
+        this.openCountry.set(isShaded(polygon) ? { id: polygon.country.id, point: { lat, lng } } : null);
       })
-      .htmlLat(ofElement((placed) => placed.lat))
-      .htmlLng(ofElement((placed) => placed.lng))
+      .htmlLat(ofElement((placed) => placed.point.lat))
+      .htmlLng(ofElement((placed) => placed.point.lng))
       .htmlElement(ofElement((placed) => placed.element))
       .arcStartLat(ofArc((arc) => arc.startLat))
       .arcStartLng(ofArc((arc) => arc.startLng))
@@ -431,40 +402,19 @@ export class GlobeViewComponent {
       .arcLabel(ofArc((arc) => arc.label ?? ''));
   }
 
-  /** The shaded countries for globe.gl, the same object for a country each time. */
+  /** The shaded countries for globe.gl, the same object for a country each time its shape is. */
   private shadedPolygons(): ShadedPolygon[] {
-    const polygons = this.shaded().map(({ shade, shape }) => {
-      let polygon = this.polygonById.get(shade.id);
-      if (polygon === undefined || polygon.shape !== shape) {
-        polygon = { geometry: shape.geometry, shape, shade };
-        this.polygonById.set(shade.id, polygon);
+    const polygons = this.shaded().map(({ country, shape }) => {
+      let polygon = this.polygonById.get(country.id);
+      if (polygon === undefined || polygon.geometry !== shape.geometry) {
+        polygon = { geometry: shape.geometry, country };
+        this.polygonById.set(country.id, polygon);
       }
-      polygon.shade = shade;
+      polygon.country = country;
       return polygon;
     });
     for (const [id, polygon] of this.polygonById) if (!polygons.includes(polygon)) this.polygonById.delete(id);
     return polygons;
-  }
-
-  /**
-   * Where the popup is attached: at the selected marker, or else at the shaded country of the
-   * selected Hop, where the Viewer clicked it or, picked in the hop list, at the country's label.
-   */
-  private popupPoint(): { key: string; lat: number; lng: number } | null {
-    const marker = this.markers().find((candidate) => candidate.selected);
-    if (marker !== undefined) return { key: marker.id, lat: marker.lat, lng: marker.lng };
-    const country = this.shaded().find(({ shade }) => shade.selected);
-    if (country === undefined) return null;
-    return { key: country.shade.id, ...(this.clickedAt.get(country.shade.id) ?? country.shape.labelPoint) };
-  }
-
-  /** Where a Hop is on the globe: its marker, or its shaded country. */
-  private hopPoint(hopIndex: number): GeoPoint | null {
-    const marker = this.markers().find((candidate) => candidate.hopIndex === hopIndex);
-    if (marker !== undefined) return { lat: marker.lat, lng: marker.lng };
-    const country = this.shaded().find(({ shade }) => shade.hops.some(({ index }) => index === hopIndex));
-    if (country === undefined) return null;
-    return this.clickedAt.get(country.shade.id) ?? country.shape.labelPoint;
   }
 
   /** Takes an element back out of globe.gl's hands, hidden, until it is needed again. */
@@ -474,19 +424,18 @@ export class GlobeViewComponent {
   }
 
   /** The element kept under `key`, made by `make` the first time, moved to `point`. */
-  private place(key: string, point: { lat: number; lng: number }, make: () => HTMLElement): GlobeElement {
+  private place(key: string, point: GeoPoint, make: () => HTMLElement): GlobeElement {
     let placed = this.placed.get(key);
     if (placed === undefined) {
-      placed = { lat: point.lat, lng: point.lng, element: make() };
+      placed = { point, element: make() };
       this.placed.set(key, placed);
     }
-    placed.lat = point.lat;
-    placed.lng = point.lng;
+    placed.point = point;
     return placed;
   }
 
   /** An anchor at a point on the globe holding `content`, so it turns with the globe. */
-  private anchor(key: string, point: { lat: number; lng: number }, content: HTMLElement): GlobeElement {
+  private anchor(key: string, point: GeoPoint, content: HTMLElement): GlobeElement {
     const placed = this.place(key, point, () => {
       const anchor = document.createElement('div');
       anchor.className = 'globe-popup-anchor';
@@ -498,17 +447,17 @@ export class GlobeViewComponent {
   }
 
   /** The anchor holding the popup, at the selected marker or country (FR-17). */
-  private popupAnchor({ key, lat, lng }: { key: string; lat: number; lng: number }): GlobeElement {
-    return this.anchor(`popup:${key}`, { lat, lng }, this.popup().nativeElement);
+  private popupAnchor({ key, point }: PopupPoint): GlobeElement {
+    return this.anchor(`popup:${key}`, point, this.popup().nativeElement);
   }
 
   /** The anchor holding a country's list of Hops, where it was clicked. */
-  private countryListAnchor({ id, lat, lng }: OpenCountry): GlobeElement {
-    return this.anchor(`list:${id}`, { lat, lng }, this.countryList().nativeElement);
+  private countryListAnchor({ id, point }: OpenCountry): GlobeElement {
+    return this.anchor(`list:${id}`, point, this.countryList().nativeElement);
   }
 
   private gapLabel(gap: GlobeLabel): GlobeElement {
-    const placed = this.place(`gap:${gap.id}`, gap, () => document.createElement('span'));
+    const placed = this.place(`gap:${gap.id}`, { lat: gap.lat, lng: gap.lng }, () => document.createElement('span'));
     const label = placed.element;
     label.className = 'globe-gap-label';
     label.classList.toggle('globe-gap-label--faint', gap.faint);
@@ -518,7 +467,7 @@ export class GlobeViewComponent {
 
   private markerElement(marker: GlobeMarker): GlobeElement {
     this.markerById.set(marker.id, marker);
-    const placed = this.place(`marker:${marker.id}`, marker, () => this.createMarker(marker.id));
+    const placed = this.place(`marker:${marker.id}`, { lat: marker.lat, lng: marker.lng }, () => this.createMarker(marker.id));
     const element = placed.element;
     element.className = `globe-marker globe-marker--${marker.kind}`;
     element.classList.toggle('globe-marker--faint', marker.faint);

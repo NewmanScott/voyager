@@ -39,7 +39,7 @@ render.yaml            Render Blueprint for both services
 .github/workflows/     ci.yml, refresh-geolite.yml
 ```
 
-`packages/contracts` is the only code shared between the frontend and backend. It holds the request/response schemas, SSE event schemas, and the error and warning code enums.
+`packages/contracts` is the only code shared between the frontend and backend. It holds the request/response schemas, SSE event schemas, and the error and warning code enums, and the schema of the Natural Earth countries file both read (#45).
 
 ## 3. Backend (`apps/api`)
 
@@ -188,14 +188,14 @@ Internal and Silent Hops are never enriched. The Destination is located in GeoLi
 src/app/
   core/          api client, SSE client (EventSource + Zod validation), config loader, health warm-up
   trace/         TraceStore (signals): current trace, phase, hops, warnings; submit/cancel
-  globe/         GlobeViewComponent (globe.gl adapter), replay engine (pure), marker/arc mappers (pure)
+  globe/         GlobeViewComponent (globe.gl adapter), replay engine (pure), marker/arc/country mappers (pure)
   panels/        url-form, phase-indicator, trace-summary, hop-list, hop-popup, replay-controls
   viewer/        ViewerLocationService (browser geolocation → /viewer-location fallback, rounding)
   shared/ui/     CDK-based primitives: button, input, slider, popover, sheet, toast
 ```
 
 - **State:** one signal-based `TraceStore`. Components read computed signals. Only `TraceStore` talks to the API.
-- **Globe adapter:** `GlobeViewComponent` takes `markers`, `arcs`, `countries`, `replayState` and `focusedHopId` as inputs, and emits `markerClick`, `markerHover` and `countryHopPick`. All mapping from the Trace to globe data happens in pure functions outside the component, so it can be tested. Popups use globe.gl's `htmlElementsData`, so they stay attached to markers as the globe rotates. `countries` are the countries of country-only Hops (#45): the adapter turns each code into its Natural Earth 110m shape, loaded from `public/geo/` only once there is a country to shade, and leaves out a country with no shape.
+- **Globe adapter:** `GlobeViewComponent` takes `markers`, `arcs`, `countries`, `replayState` and `focusedHopId` as inputs, and emits `markerClick`, `markerHover`, `countryHopPick` and `countryShapesLoad`. All mapping from the Trace to globe data happens in pure functions outside the component, so it can be tested. Popups use globe.gl's `htmlElementsData`, so they stay attached to markers as the globe rotates. `countries` are the countries of country-only Hops (#45): the adapter turns each code into its Natural Earth 110m shape, loaded from `public/geo/` only once there is a country to shade, and leaves out a country with no shape. Once the shapes load it emits `countryShapesLoad` with the codes that have one, so the page knows, through a pure function, whether a Hop's popup opens at its country or in the hop list.
 - **Replay engine:** a pure function of `(segments, speed, elapsedMs) → packet positions`, driven by `requestAnimationFrame`. Pause and speed only change the clock.
 - **NGXUI:** decorative only (background effect, number tickers in the summary) ([ADR-0001](../adr/0001-globe-gl-over-ngxui-globes.md)).
 - **Runtime config:** the static site's build command writes `config.json` (`apiBaseUrl`) from an environment variable, and the app loads it at startup. No URLs are baked into the bundle.

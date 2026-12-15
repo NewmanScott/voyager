@@ -88,7 +88,7 @@ The goal is a polished, technically honest experience that shows frontend archit
   - the country of each Hop located only to a country, shaded, one shading per country, labelled such as "Hop 4–6: somewhere in Sweden (country only)" (runs of consecutive Hops written as a range, others joined with commas, as in "Hop 2, 4–6"). A country too small to have a shape at the globe's scale (such as Singapore or Malta) is not shaded. Clicking a shaded country opens a list of its Hops; picking one opens that Hop's popup (FR-17) there (#45);
   - Viewer Location as a distinct marker, with no connecting line, and the tooltip "You (not the trace origin)".
 - **FR-16:** The Viewer can rotate (drag) and zoom (wheel, pinch, + and − buttons).
-- **FR-17:** Clicking a marker opens a popup attached to it with the fields from FR-12, RTT min/avg/max and the placement reason. The popup of a Hop in a shaded country (FR-15) is attached to that country: where it was clicked, or, when the Hop is picked in the hop list, at the country's label. Only one popup is open at a time, and Escape or clicking outside closes it.
+- **FR-17:** Clicking a marker opens a popup attached to it with the fields from FR-12, RTT min/avg/max and the placement reason. The popup of a Hop in a shaded country (FR-15) is attached to that country: where it was clicked, or, when the Hop is picked in the hop list, at a fixed point inside the country (Natural Earth's label point). Nothing is drawn at that point: it only says where the popup opens. Only one popup is open at a time, and Escape or clicking outside closes it.
 - **FR-18:** Hop locations are always labelled "approximate".
 
 ### 5.6 Replay

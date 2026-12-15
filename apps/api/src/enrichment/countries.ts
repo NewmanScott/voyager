@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { z } from 'zod';
-import type { GeoPoint } from '@voyager/contracts';
+import { type CountryCode, type CountryGeometry, type GeoPoint, naturalEarthCountries } from '@voyager/contracts';
 
 /**
  * The country shapes the globe shades (#45): Natural Earth 1:110m admin-0 countries, v5.1.2. One
@@ -15,31 +14,18 @@ export interface CountryEdges {
    * The great-circle distance in km from `from` to the nearest edge of `country` (ISO 3166-1
    * alpha-2), 0 when `from` is inside it. `null` when the country has no shape at this scale.
    */
-  distanceKm(country: string, from: GeoPoint): number | null;
+  distanceKm(country: CountryCode, from: GeoPoint): number | null;
 }
 
 /** Knows no shapes, so the edge check is never made. */
 export const noCountryEdges: CountryEdges = { distanceKm: () => null };
 
-const Position = z.tuple([z.number(), z.number()]).rest(z.number());
-const Ring = z.array(Position);
-const Geometry = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('Polygon'), coordinates: z.array(Ring) }),
-  z.object({ type: z.literal('MultiPolygon'), coordinates: z.array(z.array(Ring)) }),
-]);
-/** The parts of the file Voyager reads. It is data from outside: parsed, not trusted. */
-const CountriesFile = z.object({
-  features: z.array(z.object({ properties: z.object({ ISO_A2_EH: z.string() }), geometry: Geometry })),
-});
-
-/** Natural Earth's code for a place with no ISO code of its own, such as N. Cyprus. */
-const NO_ISO_CODE = '-99';
 const EARTH_RADIUS_KM = 6371;
 
 /** A point on the unit sphere. */
 type Vector = readonly [number, number, number];
 /** A polygon as rings of [lng, lat], the outer ring first, then any holes. */
-type Polygon = readonly (readonly (readonly number[])[])[];
+type Polygon = Extract<CountryGeometry, { type: 'Polygon' }>['coordinates'];
 
 function radians(degrees: number): number {
   return (degrees * Math.PI) / 180;
@@ -101,7 +87,7 @@ function distanceToPolygonKm(polygon: Polygon, from: GeoPoint): number {
   const p = vectorOf(from.lng, from.lat);
   let nearest = Math.PI;
   for (const ring of polygon) {
-    const points = ring.map(([lng = 0, lat = 0]) => vectorOf(lng, lat));
+    const points = ring.map(([lng, lat]) => vectorOf(lng, lat));
     for (let i = 1; i < points.length; i++) {
       const [a, b] = [points[i - 1], points[i]];
       if (a !== undefined && b !== undefined) nearest = Math.min(nearest, angleToSegment(p, a, b));
@@ -110,16 +96,12 @@ function distanceToPolygonKm(polygon: Polygon, from: GeoPoint): number {
   return nearest * EARTH_RADIUS_KM;
 }
 
-/**
- * The country shapes in a Natural Earth admin-0 GeoJSON file, by `ISO_A2_EH`, not `ISO_A2`: in 110m
- * `ISO_A2` is `-99` for France and Norway. Pure: no I/O.
- */
+/** The country shapes in a Natural Earth admin-0 GeoJSON file (`naturalEarthCountries`). Pure: no I/O. */
 export function countryEdges(geojson: unknown): CountryEdges {
-  const byCountry = new Map<string, Polygon[]>();
-  for (const { properties, geometry } of CountriesFile.parse(geojson).features) {
-    if (properties.ISO_A2_EH === NO_ISO_CODE) continue;
+  const byCountry = new Map<CountryCode, Polygon[]>();
+  for (const { country, geometry } of naturalEarthCountries(geojson)) {
     const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
-    byCountry.set(properties.ISO_A2_EH, [...(byCountry.get(properties.ISO_A2_EH) ?? []), ...polygons]);
+    byCountry.set(country, [...(byCountry.get(country) ?? []), ...polygons]);
   }
   return {
     distanceKm(country, from) {
