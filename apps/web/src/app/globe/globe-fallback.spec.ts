@@ -10,6 +10,7 @@ const ROUTE: GlobeRoute = {
   arcs: [
     {
       id: 'origin-hop-4',
+      fromId: 'origin',
       toId: 'hop-4',
       startLat: 39,
       startLng: -77,

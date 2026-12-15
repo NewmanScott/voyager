@@ -4,6 +4,7 @@ import type { GlobeInstance } from 'globe.gl';
 import { GLOBE_LIBRARY, GlobeViewComponent, type GlobeLibrary, type HopFocus } from './globe-view';
 import { KEEPS_POPUP } from '../trace/selection';
 import type { GlobeArc, GlobeCountry, GlobeLabel, GlobeMarker } from './globe-route';
+import { ARC_ALTITUDE_AUTO_SCALE, type PacketPoint } from './replay';
 
 type Call = [method: string, args: unknown[]];
 
@@ -85,6 +86,7 @@ const HOP: GlobeMarker = {
 };
 const GAP: GlobeArc = {
   id: 'origin-hop-4',
+  fromId: 'origin',
   toId: 'hop-4',
   startLat: 39.04,
   startLng: -77.49,
@@ -121,6 +123,7 @@ async function renderGlobe(
     labels?: GlobeLabel[];
     countries?: GlobeCountry[];
     focusedHopId?: HopFocus | null;
+    packet?: PacketPoint | null;
   } = {},
   load: () => Promise<GlobeLibrary> = () => Promise.resolve(libraryOf()),
 ) {
@@ -131,7 +134,7 @@ async function renderGlobe(
   const countryHopPick = vi.fn<(hopIndex: number) => void>();
   const countryShapesLoad = vi.fn<(countries: ReadonlySet<CountryCode>) => void>();
   const view = await render(GlobeViewComponent, {
-    inputs: { markers: [ORIGIN, HOP], arcs: [GAP], labels: [LABEL], countries: [], focusedHopId: null, ...inputs },
+    inputs: { markers: [ORIGIN, HOP], arcs: [GAP], labels: [LABEL], countries: [], focusedHopId: null, packet: null, ...inputs },
     on: { markerClick, markerHover, loadFailure, countryHopPick, countryShapesLoad },
     providers: [{ provide: GLOBE_LIBRARY, useValue: load }],
   });
@@ -170,6 +173,58 @@ async function renderWithPopup(markers: GlobeMarker[], countries: GlobeCountry[]
   if (!globe) throw new Error('no globe');
   return { ...view, globe };
 }
+
+describe('GlobeViewComponent: the Replay packet (FR-19)', () => {
+  const PACKET: PacketPoint = { lat: 45, lng: -40, altitude: 0.2 };
+
+  /** The packet as globe.gl is given it: its element and where it is placed. */
+  function packetOf(fake: FakeGlobe) {
+    const [data] = fake.last('htmlElementsData') ?? [];
+    if (!Array.isArray(data)) throw new Error('No HTML elements given to the globe');
+    const index = data.findIndex((_datum, i) => htmlElementAt(fake, i).classList.contains('globe-packet'));
+    if (index === -1) return null;
+    const read = (method: string) => (fake.last(method)?.[0] as (datum: unknown) => number)(data[index]);
+    return { element: htmlElementAt(fake, index), lat: read('htmlLat'), lng: read('htmlLng'), altitude: read('htmlAltitude') };
+  }
+
+  it('draws the packet at its point, above the globe on its arc', async () => {
+    const { globe } = await renderGlobe({ packet: PACKET });
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+
+    expect(packetOf(fake)).toMatchObject({ lat: 45, lng: -40, altitude: 0.2 });
+    expect(packetOf(fake)?.element.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('draws no packet without a Replay', async () => {
+    const { globe } = await renderGlobe({ packet: null });
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+
+    expect(packetOf(fake)).toBeNull();
+  });
+
+  it('moves the packet at once, without handing globe.gl the arcs again', async () => {
+    const { globe, rerender, detectChanges } = await renderGlobe({ packet: PACKET });
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+    const arcsGiven = fake.calls.filter(([method]) => method === 'arcsData').length;
+
+    await rerender({ partialUpdate: true, inputs: { packet: { lat: 46, lng: -39, altitude: 0.21 } } });
+    detectChanges();
+
+    expect(packetOf(fake)).toMatchObject({ lat: 46, lng: -39, altitude: 0.21 });
+    expect(fake.calls.filter(([method]) => method === 'arcsData')).toHaveLength(arcsGiven);
+    // A tween would trail the packet behind its point.
+    expect(fake.last('htmlTransitionDuration')).toEqual([0]);
+  });
+
+  it('raises the arcs by the scale the packet follows', async () => {
+    const { globe } = await renderGlobe();
+
+    expect(globe()?.last('arcAltitudeAutoScale')).toEqual([ARC_ALTITUDE_AUTO_SCALE]);
+  });
+});
 
 describe('GlobeViewComponent (ADR-0001)', () => {
   it('creates the globe in its own container, with the land polygons', async () => {

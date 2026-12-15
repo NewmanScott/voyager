@@ -90,6 +90,19 @@ app-globe-view {
   white-space: nowrap;
 }
 
+/* The Replay's packet (FR-19): a bright dot with a glow, in the arcs' colour, that never takes a click. */
+.globe-packet {
+  pointer-events: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff4e0;
+  box-shadow:
+    0 0 6px 2px rgb(255 170 80 / 0.9),
+    0 0 14px 4px rgb(255 170 80 / 0.4);
+  transform: translate(-50%, -50%);
+}
+
 .globe-marker--highlighted {
   outline: 2px solid #fff;
   outline-offset: 2px;

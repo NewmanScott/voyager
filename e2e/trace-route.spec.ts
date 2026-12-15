@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { API_BASE_URL } from './servers';
 
 test.beforeEach(async ({ page }) => {
@@ -153,4 +153,62 @@ test('picking a Placed Hop from the hop list brings the globe into view, with it
   await page.keyboard.press('Escape');
   await expect(popup).toBeHidden();
   await expect(hopButton).toBeFocused();
+});
+
+test.describe('the Replay (#25)', () => {
+  /** Traces 1.1.1.1, whose recording places Hop 3 in Ashburn and Hop 5 in Washington, until `ready`. */
+  async function traceToReady(page: Page) {
+    await page.goto('/');
+    const submit = page.getByRole('button', { name: 'Trace route' });
+    await expect(submit).toBeEnabled();
+    await expect(page.locator('app-globe-fallback'), 'This test needs WebGL in the test browser').toHaveCount(0);
+    await page.getByLabel('Website URL').fill('http://1.1.1.1/');
+    await submit.click();
+    await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready', { timeout: 15_000 });
+    return page.getByRole('region', { name: 'Replay' });
+  }
+
+  test('a packet travels the Route once it is ready, and the Viewer can pause, restart and change the speed', async ({ page }) => {
+    test.slow();
+    const replay = await traceToReady(page);
+
+    await expect(replay).toContainText('A replay of measured round-trip times, not live packets.');
+    const packet = page.locator('.globe-packet');
+    await expect(packet).toHaveCount(1);
+    // globe.gl places the packet's element on screen with a CSS transform. The recorded Route is
+    // short and mostly the pause at the Destination, so every frame of a whole loop is looked at.
+    const placesOverMs = (ms: number) =>
+      // The e2e project has no DOM types: the element is typed by the one property read.
+      packet.evaluate(async (element: { style: { transform: string } }, until: number) => {
+        const places = new Set<string>();
+        const end = performance.now() + until;
+        while (performance.now() < end) {
+          places.add(element.style.transform);
+          await new Promise((resolve) => setTimeout(resolve, 16));
+        }
+        return places.size;
+      }, ms);
+    expect(await placesOverMs(4000), 'the packet moves while playing').toBeGreaterThan(1);
+
+    await replay.getByRole('button', { name: 'Pause' }).click();
+    await expect(replay.getByRole('button', { name: 'Play' })).toBeVisible();
+    expect(await placesOverMs(1000), 'the packet stands still while paused').toBe(1);
+    await replay.getByRole('button', { name: 'Restart' }).click();
+    await replay.getByRole('button', { name: 'Play' }).click();
+    await expect(replay.getByRole('button', { name: 'Pause' })).toBeVisible();
+
+    // Native radios: the arrow keys move between the speeds.
+    await replay.getByRole('radio', { name: '1×' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(replay.getByRole('radio', { name: '2×' })).toBeChecked();
+  });
+
+  test('starts paused when the Viewer prefers reduced motion (FR-23)', async ({ page }) => {
+    test.slow();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const replay = await traceToReady(page);
+
+    await expect(replay.getByRole('button', { name: 'Play' })).toBeVisible();
+    await expect(page.locator('.globe-packet')).toHaveCount(1);
+  });
 });

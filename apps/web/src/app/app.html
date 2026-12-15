@@ -38,6 +38,7 @@
       [labels]="globeRoute().labels"
       [countries]="globeRoute().countries"
       [focusedHopId]="focusedHopId()"
+      [packet]="packet()"
       (markerClick)="onMarkerClick($event)"
       (countryHopPick)="select($event)"
       (countryShapesLoad)="countriesWithShapes.set($event)"
@@ -49,6 +50,15 @@
         <app-hop-popup [details]="details" (closed)="select(null)" />
       }
     </app-globe-view>
+    <!-- FR-22: hidden until there is a Replay, and without WebGL (FR-27). -->
+    @if (replayable() && replay.clock(); as clock) {
+      <app-replay-controls
+        [clock]="clock"
+        (togglePlaying)="replay.togglePlaying()"
+        (restart)="replay.restart()"
+        (speedChange)="replay.setSpeed($event)"
+      />
+    }
   } @else {
     <app-globe-fallback [route]="globeRoute()" />
   }
