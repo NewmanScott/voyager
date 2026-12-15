@@ -103,6 +103,19 @@ app-globe-view {
   transform: translate(-50%, -50%);
 }
 
+/* The Viewer Location (#26): a ring in a colour no Hop has, so it never reads as part of the Route. */
+.globe-viewer {
+  pointer-events: auto;
+  cursor: help;
+  width: 16px;
+  height: 16px;
+  border: 3px solid #5ad1e6;
+  border-radius: 50%;
+  background: rgb(90 209 230 / 0.25);
+  box-shadow: 0 0 0 2px var(--globe-background);
+  transform: translate(-50%, -50%);
+}
+
 .globe-marker--highlighted {
   outline: 2px solid #fff;
   outline-offset: 2px;

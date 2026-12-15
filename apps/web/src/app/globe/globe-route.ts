@@ -207,7 +207,7 @@ export function toGlobeRoute({
 const COUNTRY_NAMES = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'code' });
 
 /** A country's English name, or its code when Intl doesn't know it. */
-function countryName(code: CountryCode): string {
+export function countryName(code: CountryCode): string {
   try {
     return COUNTRY_NAMES.of(code) ?? code;
   } catch {

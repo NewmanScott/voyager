@@ -39,6 +39,7 @@
       [countries]="globeRoute().countries"
       [focusedHopId]="focusedHopId()"
       [packet]="packet()"
+      [viewer]="viewerLocationView().marker"
       (markerClick)="onMarkerClick($event)"
       (countryHopPick)="select($event)"
       (countryShapesLoad)="countriesWithShapes.set($event)"
@@ -50,6 +51,14 @@
         <app-hop-popup [details]="details" (closed)="select(null)" />
       }
     </app-globe-view>
+    <!-- FR-24: asked for only from this control; hidden where there is no globe to draw it on (FR-27). -->
+    @if (globeWorking()) {
+      <app-viewer-location-control
+        [text]="viewerLocationView().text"
+        [locating]="viewerLocation.state().status === 'locating'"
+        (locate)="viewerLocation.locate()"
+      />
+    }
     <!-- FR-22: hidden until there is a Replay, and without WebGL (FR-27). -->
     @if (replayable() && replay.clock(); as clock) {
       <app-replay-controls
