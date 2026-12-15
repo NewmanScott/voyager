@@ -32,6 +32,7 @@ The goal is a polished, technically honest experience that shows frontend archit
 - An interactive globe with Placed Hops, arcs, Replay and popups for Hops.
 - A hop list covering every Hop.
 - Opt-in Viewer Location.
+- A Walkthrough of each Trace: Lessons that explain it with its own measured numbers (#59).
 - Live progress over SSE, a cold-start warm-up, Warnings and failures.
 - Deployment to Render's free tier with CI/CD.
 
@@ -115,6 +116,16 @@ The goal is a polished, technically honest experience that shows frontend archit
   - locations are approximate;
   - Globalping measurement results are public;
   - attribution for GeoLite2.
+
+### 5.9 Walkthrough
+
+The Walkthrough (#59) explains a Trace the Viewer ran, Lesson by Lesson, in the order of what happens when the Target is opened. Each Lesson uses this Trace's own numbers and says nothing the Trace did not measure. Built so far: the URL and Path Lessons (#60); DNS, Round trips, Silent hops, Networks, HTTP and Limits follow (#61 to #65).
+
+- **FR-30:** Once the API has accepted the Target, a "Walk through this Trace" button appears directly under the globe and the Replay controls (after the route text without WebGL). It never opens the Walkthrough by itself. A Target refused before its Trace starts has no Walkthrough.
+- **FR-31:** Opening it shows the Walkthrough panel in the button's place, at the first ready Lesson: a rail titled "Lessons" lists the Lessons in order as buttons, the current one marked (`aria-current="step"`); a Lesson still waiting for data is dimmed with its reason ("waiting for the Route") and can't be selected, and a Lesson whose data the Trace lacks is not listed. A ready Lesson can be jumped to from the rail. Under it: the Lesson's heading, who measured it ("Measured by the Probe: <Origin label>", or none), what happened in this Trace, a closed "How it works" disclosure, and Back and Next buttons named after the Lesson they go to ("Next: Path"), which skip waiting Lessons. Changing Lesson moves focus to its heading. "Close the Walkthrough" puts the button back and focuses it. A new Trace closes and resets it.
+- **FR-32:** The **URL** Lesson shows the Target's scheme, hostname and path, each with what it is for, and says DNS looks up the hostname while the path travels only inside the HTTP request. For an IP-literal Target it says the hostname is already an IP address, so no DNS lookup was needed.
+- **FR-33:** The **Path** Lesson explains how traceroute finds Hops by raising the TTL, with this Route's Hop count ("So far the Probe has found 2 Hops on the way to 93.184.215.14." while tracing, filling in as Hops arrive; "The Probe found 6 Hops…" once tracing is over) and where it ended ("The Destination answered at Hop 6.", or that it did not answer and where the Route ends). It waits for the first Hop, and is left out of a finished Trace with no Hops. Measured by the Probe, named by the Origin label (or the Voyager server when it traced the Route itself). Opening it opens the Destination Hop's popup the way picking that Hop does: on the globe at its marker, or under its row in the hop list without WebGL or a marker. It does not touch the Replay.
+- **FR-34:** The Trace summary has an "Explain" link (accessible name "Explain the Path") that opens the Walkthrough at the Path Lesson, shown only when that Lesson is ready.
 
 ## 6. Phase model
 

@@ -14,6 +14,7 @@ import {
   type Origin,
   type Phase,
   type ProblemCode,
+  type Target,
   type TraceEvent,
   type TraceSummary,
   type Warning,
@@ -58,6 +59,7 @@ export class TraceStore {
   private readonly apiHostname = new URL(this.config.apiBaseUrl).hostname;
 
   private readonly phaseSignal = signal<ClientPhase>('idle');
+  private readonly targetSignal = signal<Target | null>(null);
   private readonly dnsSignal = signal<DnsResult | null>(null);
   /** The IPv4-literal Target of the followed Trace: its Destination, as no `dns` event will come. */
   private readonly literalDestinationSignal = signal<string | null>(null);
@@ -71,6 +73,8 @@ export class TraceStore {
   private readonly failureSignal = signal<FailureExplanation | null>(null);
 
   readonly phase = this.phaseSignal.asReadonly();
+  /** The normalised Target of the followed Trace: set once the API has accepted it, never for a refused one. */
+  readonly target = this.targetSignal.asReadonly();
   readonly dns = this.dnsSignal.asReadonly();
   /**
    * The Origin: the network location the Trace is measured from, a Globalping Probe or the API
@@ -113,6 +117,7 @@ export class TraceStore {
     this.stopListening();
     this.lastUrl = url;
     this.phaseSignal.set('submitting');
+    this.targetSignal.set(null);
     this.dnsSignal.set(null);
     this.literalDestinationSignal.set(null);
     this.originSignal.set(null);
@@ -133,8 +138,12 @@ export class TraceStore {
       .subscribe({
         next: (body) => {
           const created = CreateTraceResponse.safeParse(body);
-          if (created.success) this.follow(created.data.links.events, checked.ipv4Literal ? checked.hostname : null);
-          else this.fail(INVALID_RESPONSE);
+          if (!created.success) {
+            this.fail(INVALID_RESPONSE);
+            return;
+          }
+          this.targetSignal.set({ url: checked.url.href, hostname: checked.hostname, scheme: checked.scheme });
+          this.follow(created.data.links.events, checked.ipv4Literal ? checked.hostname : null);
         },
         error: (error: unknown) => {
           this.fail(this.explainRefusal(error));
@@ -187,6 +196,7 @@ export class TraceStore {
       case 'completed':
         this.stopListening();
         this.phaseSignal.set(event.data.phase);
+        this.targetSignal.set(event.data.target);
         this.dnsSignal.set(event.data.dns);
         this.originSignal.set(event.data.origin);
         this.warningsSignal.set(event.data.warnings);
