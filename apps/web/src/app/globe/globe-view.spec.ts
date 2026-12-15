@@ -5,6 +5,7 @@ import { GLOBE_LIBRARY, GlobeViewComponent, type GlobeLibrary, type HopFocus } f
 import { KEEPS_POPUP } from '../trace/selection';
 import type { GlobeArc, GlobeCountry, GlobeLabel, GlobeMarker } from './globe-route';
 import { ARC_ALTITUDE_AUTO_SCALE, type PacketPoint } from './replay';
+import type { ViewerMarker } from '../viewer/viewer-location';
 
 type Call = [method: string, args: unknown[]];
 
@@ -124,6 +125,7 @@ async function renderGlobe(
     countries?: GlobeCountry[];
     focusedHopId?: HopFocus | null;
     packet?: PacketPoint | null;
+    viewer?: ViewerMarker | null;
   } = {},
   load: () => Promise<GlobeLibrary> = () => Promise.resolve(libraryOf()),
 ) {
@@ -134,7 +136,7 @@ async function renderGlobe(
   const countryHopPick = vi.fn<(hopIndex: number) => void>();
   const countryShapesLoad = vi.fn<(countries: ReadonlySet<CountryCode>) => void>();
   const view = await render(GlobeViewComponent, {
-    inputs: { markers: [ORIGIN, HOP], arcs: [GAP], labels: [LABEL], countries: [], focusedHopId: null, packet: null, ...inputs },
+    inputs: { markers: [ORIGIN, HOP], arcs: [GAP], labels: [LABEL], countries: [], focusedHopId: null, packet: null, viewer: null, ...inputs },
     on: { markerClick, markerHover, loadFailure, countryHopPick, countryShapesLoad },
     providers: [{ provide: GLOBE_LIBRARY, useValue: load }],
   });
@@ -223,6 +225,54 @@ describe('GlobeViewComponent: the Replay packet (FR-19)', () => {
     const { globe } = await renderGlobe();
 
     expect(globe()?.last('arcAltitudeAutoScale')).toEqual([ARC_ALTITUDE_AUTO_SCALE]);
+  });
+});
+
+describe('GlobeViewComponent: the Viewer Location (FR-15, #26)', () => {
+  const YOU: ViewerMarker = { lat: 53.8, lng: -1.5, label: 'You (not the trace origin)' };
+
+  /** The Viewer Location's element as globe.gl is given it, or `null`. */
+  function viewerOf(fake: FakeGlobe) {
+    const [data] = fake.last('htmlElementsData') ?? [];
+    if (!Array.isArray(data)) throw new Error('No HTML elements given to the globe');
+    const index = data.findIndex((_datum, i) => htmlElementAt(fake, i).classList.contains('globe-viewer'));
+    if (index === -1) return null;
+    const read = (method: string) => (fake.last(method)?.[0] as (datum: unknown) => number)(data[index]);
+    return { element: htmlElementAt(fake, index), lat: read('htmlLat'), lng: read('htmlLng'), altitude: read('htmlAltitude') };
+  }
+
+  it('draws its own marker at its point, on the ground, labelled as not the trace origin', async () => {
+    const { globe } = await renderGlobe({ viewer: YOU });
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+
+    const viewer = viewerOf(fake);
+    expect(viewer).toMatchObject({ lat: 53.8, lng: -1.5, altitude: 0 });
+    expect(viewer?.element.title).toBe('You (not the trace origin)');
+    expect(viewer?.element.getAttribute('aria-label')).toBe('You (not the trace origin)');
+    expect(viewer?.element.classList.contains('globe-marker')).toBe(false);
+  });
+
+  it('joins it to nothing: the arcs are only the Route\'s', async () => {
+    const { globe } = await renderGlobe({ viewer: YOU, arcs: [SOLID] });
+
+    expect(globe()?.last('arcsData')).toEqual([[SOLID]]);
+  });
+
+  it('draws none until there is a point', async () => {
+    const { globe } = await renderGlobe({ viewer: null });
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+
+    expect(viewerOf(fake)).toBeNull();
+  });
+
+  it('turns the camera to it once it appears', async () => {
+    const { globe, rerender, detectChanges } = await renderGlobe({ markers: [], viewer: null });
+    await rerender({ partialUpdate: true, inputs: { viewer: YOU } });
+    detectChanges();
+
+    expect(globe()?.last('pointOfView')).toEqual([{ lat: 53.8, lng: -1.5 }, 600]);
   });
 });
 

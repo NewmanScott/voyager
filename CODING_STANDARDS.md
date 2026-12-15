@@ -57,7 +57,7 @@ Severity: **MUST** rules are hard violations. **SHOULD** rules are judgement cal
 
 ## 7. Frontend (`apps/web`)
 
-- **MUST** let only `TraceStore` talk to the API. Components read its signals and call its methods.
+- **MUST** let only `TraceStore` talk to the Trace endpoints (and only `HealthWarmup` to `/health`, `ViewerLocationService` to `/viewer-location`). Components read their signals and call their methods.
 - **MUST** use Angular standalone components, signals and zoneless change detection. No NgModules, no `zone.js`, no RxJS-based state stores (RxJS for an `HttpClient` call is fine).
 - **MUST** keep logic out of components: mapping a Trace to globe markers and arcs and computing replay positions happen in pure functions with unit tests. `GlobeViewComponent` is a thin adapter over globe.gl (ADR-0001).
 - **MUST** keep the Viewer's browser geolocation in the browser, rounded to 0.1°. It is never sent to the API (security §9).

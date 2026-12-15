@@ -6,9 +6,10 @@ import { API_PREFIX, HEALTH_ROUTE, type HealthResponse } from '@voyager/contract
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { Config } from '../config/config.js';
 import type { Traces } from '../traces/traces.js';
-import type { ViewerCountryLookup } from '../viewer/viewer.js';
+import type { ViewerCountryLookup, ViewerLocationLookup } from '../viewer/viewer.js';
 import { registerProblemHandlers } from './problem.js';
 import { traceRoutes } from './traces.js';
+import { viewerRoutes } from './viewer.js';
 
 export interface BuildOptions {
   /** Where pino writes its JSON lines. Defaults to stdout. */
@@ -19,6 +20,8 @@ export interface BuildOptions {
   heartbeatMs?: number;
   /** The Viewer's country from their IP (wired in `compose.ts`). */
   viewerCountry: ViewerCountryLookup;
+  /** The Viewer Location from their IP (wired in `compose.ts`). */
+  viewerLocation: ViewerLocationLookup;
 }
 
 const HEARTBEAT_MS = 15_000;
@@ -65,6 +68,7 @@ export async function buildApp(config: Config, options: BuildOptions): Promise<F
         heartbeatMs: options.heartbeatMs ?? HEARTBEAT_MS,
         viewerCountry: options.viewerCountry,
       });
+      await api.register(viewerRoutes, { viewerLocation: options.viewerLocation });
     },
     { prefix: API_PREFIX },
   );

@@ -27,9 +27,12 @@ import { PhaseIndicator } from './panels/phase-indicator';
 import { ReplayControls } from './panels/replay-controls';
 import { selectionDetails } from './panels/route-text';
 import { TraceSummaryPanel } from './panels/trace-summary';
+import { ViewerLocationControl } from './panels/viewer-location-control';
 import type { FailureAction } from './trace/failure-messages';
 import type { HopSelection } from './trace/selection';
 import { TraceStore } from './trace/trace-store';
+import { viewerLocationView } from './viewer/viewer-location';
+import { ViewerLocationService } from './viewer/viewer-location-service';
 
 @Component({
   selector: 'app-root',
@@ -47,6 +50,7 @@ import { TraceStore } from './trace/trace-store';
     GlobeViewComponent,
     GlobeFallback,
     ReplayControls,
+    ViewerLocationControl,
   ],
 })
 export class App {
@@ -75,7 +79,7 @@ export class App {
   /** globe.gl could not be loaded, so, as without WebGL, every popup opens in the hop list (FR-27). */
   protected readonly globeFailed = signal(false);
   /** There is a globe: WebGL is available and globe.gl loaded (FR-27). */
-  private readonly globeWorking = computed(() => this.webGl && !this.globeFailed());
+  protected readonly globeWorking = computed(() => this.webGl && !this.globeFailed());
   /** The countries the globe has a shape for, once it has loaded them (#45). */
   protected readonly countriesWithShapes = signal<ReadonlySet<CountryCode>>(new Set());
   /**
@@ -102,6 +106,10 @@ export class App {
     const clock = this.replay.clock();
     return clock === null || !this.replayable() ? null : replayPacket(this.replaySegments(), clock.elapsedMs);
   });
+
+  protected readonly viewerLocation = inject(ViewerLocationService);
+  /** The Viewer Location's marker and text: apart from the Route, so no arc and no Replay reach it (FR-15). */
+  protected readonly viewerLocationView = computed(() => viewerLocationView(this.viewerLocation.state()));
 
   /** The camera turns to a Hop each time the Viewer opens its popup, even the one already open (FR-14). */
   protected readonly focusedHopId = signal<HopFocus | null>(null);

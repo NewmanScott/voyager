@@ -103,7 +103,7 @@ In the default Globalping configuration, the API makes no HTTP request to Target
 - Each log line is pino JSON. It records the request ID, Trace ID, Target hostname, Phase durations, Trace Source, Probe location and codes.
 - Viewer IPs appear in logs only as a truncated salted hash, with the salt regenerated at each process start.
 - Rate-limit state is held in memory and expires with its window.
-- Viewer Location from the browser never leaves the browser.
+- Viewer Location from the browser never leaves the browser: it is rounded to 0.1° at once and held only in memory. `GET /viewer-location` reads GeoLite2 City locally, from the client IP derived through `TRUST_PROXY_HOPS`, and never logs that IP.
 - The only data sent to RIPE IPmap is the addresses of a Route: the Destination and the Responding Hops, all public IPs, in one batch per Trace. The Viewer's IP is never sent, nor any Internal Hop's address ([ADR-0006](../adr/0006-placement-uses-ripe-ipmap-before-geolite2.md)).
 - The "About & privacy" panel states that Globalping measurement results are public, and credits GeoLite2 and RIPE IPmap. Until it exists, the page footer credits both.
 
