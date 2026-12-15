@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { Hop } from '@voyager/contracts';
 import { enrichDestination, enrichHop, type TraceContext } from './enrichment.js';
 import { GEOLITE_TEST_PATHS } from './fake-geolite.js';
+import { loadCountryEdges } from './countries.js';
 import { noGeoLite, openGeoLite } from './geolite.js';
 import type { IpmapAnswer, Reference } from './placement.js';
 
 const geo = await openGeoLite(GEOLITE_TEST_PATHS);
+const countries = await loadCountryEdges();
 
 /** London, where the test database puts 81.2.69.142. */
 const LONDON: Reference = { point: { lat: 51.5142, lng: -0.0931 }, radiusKm: 0 };
@@ -19,7 +21,7 @@ const NO_IPMAP: IpmapAnswer = { kind: 'none' };
 const DESTINATION = '198.51.100.99';
 
 /** A Trace from London to `DESTINATION`. */
-const FROM_LONDON: TraceContext = { reference: LONDON, destinationIp: DESTINATION };
+const FROM_LONDON: TraceContext = { reference: LONDON, destinationIp: DESTINATION, countries };
 
 function respondingHop(ip: string, minMs: number): Extract<Hop, { kind: 'responding' }> {
   return {
@@ -54,9 +56,16 @@ describe('enrichHop', () => {
   });
 
   it('does not place a Hop located only to a country', () => {
-    const hop = enrichHop(respondingHop('67.43.156.1', 2), geo, NO_IPMAP, FROM_LONDON);
+    // Bhutan's nearest edge is about 7600 km from London: 80 ms reaches 8000 km.
+    const hop = enrichHop(respondingHop('67.43.156.1', 80), geo, NO_IPMAP, FROM_LONDON);
     expect(hop).toMatchObject({ enriched: true, network: { asn: 35908 }, location: { country: 'BT', point: null } });
     expect(hop.placement).toEqual({ placed: false, reason: 'country-only' });
+  });
+
+  it("calls a Hop located only to a country implausible when the country's nearest edge is too far for its RTT (#45)", () => {
+    // 2 ms reaches 200 km: Bhutan is much farther from London.
+    const hop = enrichHop(respondingHop('67.43.156.1', 2), geo, NO_IPMAP, FROM_LONDON);
+    expect(hop).toMatchObject({ location: { country: 'BT', point: null }, placement: { placed: false, reason: 'implausible' } });
   });
 
   it('does not place a Hop GeoLite2 knows nothing about', () => {
@@ -66,7 +75,7 @@ describe('enrichHop', () => {
   });
 
   it('places a city-level Hop without the check when the Origin has no point', () => {
-    const noOrigin: TraceContext = { reference: null, destinationIp: DESTINATION };
+    const noOrigin: TraceContext = { reference: null, destinationIp: DESTINATION, countries };
     expect(enrichHop(respondingHop('216.160.83.57', 1), geo, NO_IPMAP, noOrigin).placement).toEqual({ placed: true, source: 'geolite2' });
   });
 
@@ -98,7 +107,7 @@ describe('enrichHop', () => {
   });
 
   it('knows the Destination Hop by the Destination IP, and does not place it when IPmap finds it anycast (#49)', () => {
-    expect(enrichHop(respondingHop('89.160.20.128', 14), geo, { kind: 'anycast' }, { reference: LONDON, destinationIp: '89.160.20.128' }).placement).toEqual({
+    expect(enrichHop(respondingHop('89.160.20.128', 14), geo, { kind: 'anycast' }, { reference: LONDON, destinationIp: '89.160.20.128', countries }).placement).toEqual({
       placed: false,
       reason: 'anycast',
     });
@@ -106,7 +115,7 @@ describe('enrichHop', () => {
 
   it("places a Hop IPmap calls anycast whose IP is not the Destination's, here by its hostname (#49)", () => {
     const hop = { ...respondingHop('66.28.4.142', 8), hostname: 'be3150.rcr71.buf03.atlas.cogentco.com' };
-    expect(enrichHop(hop, geo, { kind: 'anycast' }, { reference: ASHBURN, destinationIp: DESTINATION })).toMatchObject({
+    expect(enrichHop(hop, geo, { kind: 'anycast' }, { reference: ASHBURN, destinationIp: DESTINATION, countries })).toMatchObject({
       location: { city: 'Buffalo', country: 'US' },
       placement: { placed: true, source: 'hostname' },
     });

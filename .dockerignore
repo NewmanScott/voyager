@@ -10,6 +10,8 @@
 docs
 apps/web/src
 apps/web/public
+# Except the country shapes: the API checks country-only Hops against them (#45).
+!apps/web/public/geo/ne_110m_admin_0_countries.geojson
 **/*.test.ts
 # The MaxMind account (the GeoLite2 build secret) must never be in the build context.
 **/GeoIP.conf

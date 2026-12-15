@@ -1023,7 +1023,7 @@ describe('enriching the Route (#21)', () => {
       { index: 2, kind: 'responding', ip: '81.2.69.142', hostname: null, rtt: rtt(1), lossPercent: 0 }, // London
       { index: 3, kind: 'silent', lossPercent: 100 },
       { index: 4, kind: 'responding', ip: '89.160.20.128', hostname: null, rtt: rtt(14), lossPercent: 0 }, // Linköping, ~1260 km
-      { index: 5, kind: 'responding', ip: '67.43.156.1', hostname: null, rtt: rtt(20), lossPercent: 0 }, // BT, no city
+      { index: 5, kind: 'responding', ip: '67.43.156.1', hostname: null, rtt: rtt(20), lossPercent: 0 }, // BT, no city, ~7600 km to its edge
       { index: 6, kind: 'responding', ip: '216.160.83.57', hostname: null, rtt: rtt(30), lossPercent: 0 }, // Milton, US, ~7700 km
       { index: 7, kind: 'responding', ip: '198.51.100.99', hostname: null, rtt: rtt(31), lossPercent: 0 }, // the Destination
     ],
@@ -1070,7 +1070,7 @@ describe('enriching the Route (#21)', () => {
       [2, { placed: true, source: 'geolite2' }],
       [3, 'silent'],
       [4, { placed: true, source: 'geolite2' }],
-      [5, { placed: false, reason: 'country-only' }],
+      [5, { placed: false, reason: 'implausible' }], // 20 ms reaches 2000 km: Bhutan's nearest edge is too far (#45)
       [6, { placed: false, reason: 'implausible' }],
       [7, { placed: false, reason: 'no-location' }],
     ]);
@@ -1156,7 +1156,7 @@ describe('enriching the Route (#21)', () => {
       expect(snapshot.hops.flatMap((hop) => (hop.kind === 'responding' ? [[hop.index, hop.placement]] : []))).toEqual([
         [2, { placed: true, source: 'geolite2' }],
         [4, { placed: true, source: 'geolite2' }],
-        [5, { placed: false, reason: 'country-only' }],
+        [5, { placed: false, reason: 'implausible' }], // 20 ms reaches 2000 km: Bhutan's nearest edge is too far (#45)
         [6, { placed: true, source: 'ipmap' }],
         [7, { placed: false, reason: 'anycast' }],
       ]);
