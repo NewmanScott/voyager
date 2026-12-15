@@ -697,11 +697,11 @@ describe('The HTTP Lesson (#64)', () => {
     expect(document.activeElement).toBe(lessonHeading());
     expect(panel().textContent).toContain('Measured by the Probe: Globalping probe, Ashburn, US (AS14618)');
     expect(panel().textContent).toContain(
-      'The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms the traceroute measured to the Destination.',
+      'The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms average round trip the traceroute measured to the Destination.',
     );
   });
 
-  it('gives the waterfall a text equivalent: each part of the time in ms, and one round trip', async () => {
+  it('gives the waterfall a text equivalent: each part of the time in ms, and the average round trip', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
@@ -711,11 +711,11 @@ describe('The HTTP Lesson (#64)', () => {
 
     const times = within(panel()).getByRole('list', { name: 'Where the 41 ms went' });
     expect(within(times).getAllByRole('listitem').map((item) => item.textContent.trim().replace(/\s+/g, ' '))).toEqual([
-      'TCP 4 ms',
-      'TLS 12 ms',
+      'TCP connect 4 ms',
+      'TLS handshake 12 ms',
       'Waiting for first byte 21 ms',
       'Download 4 ms',
-      'One round trip 3.6 ms',
+      'Average round trip 3.6 ms',
     ]);
     // The bar itself is drawn for sight only: the list says the same.
     expect(panel().querySelector('.waterfall')?.getAttribute('aria-hidden')).toBe('true');

@@ -39,7 +39,7 @@ import type { Waterfall } from '../http-lesson';
       @if (waterfall().roundTrip; as roundTrip) {
         <li>
           <span class="swatch tick-swatch"></span>
-          <span class="name">One round trip</span>&ngsp;
+          <span class="name">Average round trip</span>&ngsp;
           <span class="ms">{{ roundTrip.ms }} ms</span>
         </li>
       }
@@ -89,7 +89,7 @@ import type { Waterfall } from '../http-lesson';
     [data-segment='3'] {
       background: var(--segment-3);
     }
-    /* One round trip, measured from the start of the bar; it overhangs the bar so it reads over any part. */
+    /* The average round trip, measured from the start of the bar; it overhangs the bar so it reads over any part. */
     .tick {
       position: absolute;
       inset-block: -0.3125rem;

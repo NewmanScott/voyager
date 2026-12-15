@@ -9,14 +9,18 @@ export interface HttpCheckView {
   timings: { label: string; value: string }[];
 }
 
-const TIMING_LABELS: [keyof HttpCheck['timings'], string][] = [
-  ['totalMs', 'Total'],
-  ['dnsMs', 'DNS'],
-  ['tcpMs', 'TCP connect'],
-  ['tlsMs', 'TLS handshake'],
-  ['firstByteMs', 'First byte'],
-  ['downloadMs', 'Download'],
-];
+/** One name for each part of the HTTP Check's time, shared by the panel and the HTTP Lesson (#59). */
+export const TIMING_LABELS: Record<keyof HttpCheck['timings'], string> = {
+  totalMs: 'Total',
+  dnsMs: 'DNS',
+  tcpMs: 'TCP connect',
+  tlsMs: 'TLS handshake',
+  firstByteMs: 'Waiting for first byte',
+  downloadMs: 'Download',
+};
+
+/** The panel's order: the total, then each part in the order the request went through them. */
+const PANEL_TIMINGS: (keyof HttpCheck['timings'])[] = ['totalMs', 'dnsMs', 'tcpMs', 'tlsMs', 'firstByteMs', 'downloadMs'];
 
 function outcomeText(check: HttpCheck): string {
   if (check.outcome === 'timeout') return 'No response in time: the HTTP Check timed out';
@@ -30,9 +34,9 @@ export function httpCheckText(check: HttpCheck): HttpCheckView {
   return {
     outcome: outcomeText(check),
     redirect: check.redirectLocation === null ? null : `Redirects to ${check.redirectLocation} (not followed)`,
-    timings: TIMING_LABELS.flatMap(([key, label]) => {
+    timings: PANEL_TIMINGS.flatMap((key) => {
       const value = check.timings[key];
-      return value === null ? [] : [{ label, value: `${value} ms` }];
+      return value === null ? [] : [{ label: TIMING_LABELS[key], value: `${value} ms` }];
     }),
   };
 }

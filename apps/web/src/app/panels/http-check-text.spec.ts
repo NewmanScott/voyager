@@ -20,7 +20,7 @@ describe('httpCheckText (FR-10)', () => {
         { label: 'Total', value: '92 ms' },
         { label: 'TCP connect', value: '1 ms' },
         { label: 'TLS handshake', value: '7 ms' },
-        { label: 'First byte', value: '84 ms' },
+        { label: 'Waiting for first byte', value: '84 ms' },
         { label: 'Download', value: '0 ms' },
       ],
     });

@@ -44,7 +44,7 @@ test('submitting a Target streams its Route into the hop list until the Trace is
   // From the same Probe as the Route (#20).
   const httpCheck = page.getByRole('region', { name: 'HTTP Check' });
   await expect(httpCheck).toContainText('HTTP 200 over HTTP/2');
-  await expect(httpCheck).toContainText('First byte');
+  await expect(httpCheck).toContainText('Waiting for first byte');
   await expect(httpCheck).toContainText('21 ms');
 });
 

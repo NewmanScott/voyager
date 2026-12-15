@@ -128,24 +128,32 @@ export function roundTripsLesson(trace: WalkthroughTrace): RoundTripsLesson | Wa
   if (last === undefined) return null;
   const ip = trace.destination?.ip ?? null;
   const destinationHop = answered.find((hop) => hop.ip === ip);
-  const from = trace.origin?.location.point ?? null;
+  const measurer = routeMeasurer(trace.origin);
+  // A doubted Origin location (#54) would give impossible sums: none is done from it (#59).
+  const doubted = trace.warnings.some((warning) => warning.code === 'ORIGIN_LOCATION_DOUBTFUL');
+  const from = doubted ? null : (trace.origin?.location.point ?? null);
   const origin = trace.origin === null ? null : placeName(trace.origin.location);
   const sum = farthestSum(answered, from);
   const against = counterExample(answered, from);
-  const measurer = routeMeasurer(trace.origin);
   const whatHappened = [
     destinationHop === undefined
       ? hopRttText(last, 'the last to answer', measurer.name)
       : hopRttText(destinationHop, 'the Destination', measurer.name),
   ];
+  if (doubted) {
+    whatHappened.push(
+      `${capitalised(measurer.name)}'s stated location${origin === null ? '' : `, ${origin},`} is doubted: its round trips are too fast for it (see the Warning). So distances from it can't be checked, and no sum is done here.`,
+    );
+  }
+  // The figure lays out each sum's numbers; the text gives the reasoning (#59).
   if (sum !== null) {
     whatHappened.push(
-      `Hop ${sum.hop} is in ${sum.place}, about ${NUMBER.format(sum.distanceKm)} km from the Origin${origin === null ? '' : ` in ${origin}`}. Light in fibre covers about 200 km per ms, so a round trip there and back takes at least ${sum.minimumMs} ms. ${capitalised(measurer.name)} measured ${sum.measuredMs} ms at its fastest.`,
+      `The sum above is for Hop ${sum.hop}, the Placed Hop farthest from the Origin${origin === null ? '' : ` in ${origin}`}. Light in fibre covers about 200 km per ms, so no round trip there and back can be shorter than its distance allows.`,
     );
   }
   if (against !== null) {
     whatHappened.push(
-      `A database placed Hop ${against.hop} in ${against.place}, about ${NUMBER.format(against.distanceKm)} km from the Origin. A round trip that far takes at least ${against.minimumMs} ms, but Hop ${against.hop} answered in ${against.measuredMs} ms at its fastest. That is physically impossible, so the location is wrong and Hop ${against.hop} is not drawn on the globe.`,
+      `A database placed Hop ${against.hop} in ${against.place}, but Hop ${against.hop} answered faster than light could get there and back, as its sum shows. That is physically impossible, so the location is wrong and Hop ${against.hop} is not drawn on the globe.`,
     );
   }
   return {

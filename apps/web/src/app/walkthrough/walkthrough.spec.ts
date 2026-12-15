@@ -483,8 +483,8 @@ describe('the HTTP Lesson waterfall', () => {
 
     expect(waterfall?.totalMs).toBe(41);
     expect(waterfall?.segments.map(({ label, ms }) => `${label} ${ms}`)).toEqual([
-      'TCP 4',
-      'TLS 12',
+      'TCP connect 4',
+      'TLS handshake 12',
       'Waiting for first byte 21',
       'Download 4',
     ]);
@@ -500,7 +500,7 @@ describe('the HTTP Lesson waterfall', () => {
   it('draws no DNS time, and leaves out a timing the Probe did not measure', () => {
     const { waterfall } = readyHttp(withCheck({}, { dnsMs: 7, tlsMs: null, totalMs: 29 }));
 
-    expect(waterfall?.segments.map(({ label }) => label)).toEqual(['TCP', 'Waiting for first byte', 'Download']);
+    expect(waterfall?.segments.map(({ label }) => label)).toEqual(['TCP connect', 'Waiting for first byte', 'Download']);
     expect(waterfall?.totalMs).toBe(29);
   });
 
@@ -508,16 +508,41 @@ describe('the HTTP Lesson waterfall', () => {
     expect(readyHttp().waterfall?.roundTrip).toEqual({ ms: 3.6, at: 3.6 / 41 });
   });
 
-  it('compares the TCP handshake with the round trip the traceroute measured', () => {
+  it('compares the TCP handshake with the average round trip the traceroute measured', () => {
     expect(said(readyHttp())).toContain(
-      'The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms the traceroute measured to the Destination.',
+      'The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms average round trip the traceroute measured to the Destination.',
     );
+  });
+
+  it('drops the comparison with the tick when the round trip is longer than the whole bar', () => {
+    const lesson = readyHttp(withCheck({}, { totalMs: 3, tcpMs: 1, tlsMs: 1, firstByteMs: 1, downloadMs: 0 }));
+
+    expect(lesson.waterfall?.roundTrip).toBeNull();
+    expect(said(lesson)).not.toContain('round trip');
+  });
+
+  it('says the longest part was waiting for the first byte, from the request to the start of the response', () => {
+    expect(said(readyHttp())).toContain(
+      'The longest part was waiting for the first byte: from sending the HTTP request until the response began to arrive.',
+    );
+  });
+
+  it('describes waiting for the first byte without calling it the longest when it was not', () => {
+    const text = said(readyHttp(withCheck({}, { firstByteMs: 2, totalMs: 22 })));
+
+    expect(text).toContain('Waiting for the first byte ran from sending the HTTP request until the response began to arrive.');
+    expect(text).not.toContain('longest');
+  });
+
+  it('says so plainly when the parts do not add up to the total the Probe reported', () => {
+    expect(said(readyHttp(withCheck({}, { totalMs: 30 })))).toContain('The parts add up to 41 ms; the Probe reported 30 ms in all.');
+    expect(said(readyHttp())).not.toContain('in all');
   });
 
   it('says how many round trips a TCP handshake far from one took, without saying it matches', () => {
     const text = said(readyHttp(withCheck({}, { tcpMs: 30 })));
 
-    expect(text).toContain('The TCP handshake took 30 ms, about 8 round trips of the 3.6 ms the traceroute measured to the Destination.');
+    expect(text).toContain('The TCP handshake took 30 ms, about 8 times the 3.6 ms average round trip the traceroute measured to the Destination.');
     expect(text).not.toContain('matching');
   });
 
@@ -555,8 +580,37 @@ describe('the HTTP Lesson leaves out the round trip where it could mislead', () 
     expect(lesson.waterfall?.roundTrip).toBeNull();
     expect(lesson.waterfall?.segments).toHaveLength(4);
     expect(said(lesson)).not.toContain('round trip');
-    expect(said(lesson)).toContain('The TCP handshake took 4 ms.');
-    expect(said(lesson)).toContain('The TLS handshake took 12 ms.');
+    // Their times are in the waterfall's list: the text does not repeat them.
+    expect(said(lesson)).not.toContain('handshake took');
+  });
+
+  it('says a Probe handed the hostname, not the IP, looked the name up itself (HOST_OVERRIDE_UNSUPPORTED)', () => {
+    const lesson = readyHttp({
+      warnings: [{ code: 'HOST_OVERRIDE_UNSUPPORTED' as const, message: 'The Probe may have reached another IP.', at: '2026-12-13T10:00:00.000Z' }],
+    });
+    const how = lesson.howItWorks.join(' ');
+
+    expect(how).toContain('The Probe could not be handed the Destination IP, so it was given the hostname and looked it up itself: it may have reached a different address.');
+    expect(how).not.toContain('was given the Destination IP');
+  });
+
+  it('says the Probe was given the Destination IP otherwise', () => {
+    expect(readyHttp().howItWorks.join(' ')).toContain('The Probe was given the Destination IP, so the HTTP Check did no DNS lookup of its own.');
+  });
+});
+
+describe('the HTTP Lesson names who measured it', () => {
+  const server = { ...ORIGIN, kind: 'server' as const, label: 'Voyager API (local)' };
+  const noResponse = withCheck({ outcome: 'failed', statusCode: null, protocol: null }, { totalMs: null, tcpMs: null, tlsMs: null, firstByteMs: null, downloadMs: null });
+
+  it('names the Voyager server, never the Probe, when it traced the Route itself', () => {
+    const lessons = [readyHttp({ origin: server, ...withCheck({ protocol: null }) }), readyHttp({ origin: server, ...noResponse })];
+
+    for (const lesson of lessons) {
+      expect([...lesson.whatHappened, ...lesson.howItWorks].join(' ')).not.toContain('Probe');
+    }
+    expect(said(lessons[0] as HttpLesson)).toContain('The Voyager server did not report which version of HTTP it used.');
+    expect(said(lessons[1] as HttpLesson)).toContain('The Voyager server could not open the connection');
   });
 });
 
@@ -625,17 +679,19 @@ describe('the HTTP Lesson on the four Recordings', () => {
     expect(lesson.whatHappened).toEqual([
       'The response was status 200: success, the page was sent back.',
       'It came over HTTP/2, which carries many requests at once over one connection.',
-      'The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms the traceroute measured to the Destination.',
+      'The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms average round trip the traceroute measured to the Destination.',
       'The TLS handshake took 12 ms, about 3 round trips.',
+      'The longest part was waiting for the first byte: from sending the HTTP request until the response began to arrive.',
     ]);
     expect(lesson.waterfall).toMatchObject({ totalMs: 41, roundTrip: { ms: 3.6 } });
   });
 
-  it('mostly-silent: TCP matches the 75 ms round trip, and the bar is drawn to the sum of its segments', () => {
+  it('mostly-silent: TCP matches the 75 ms round trip, and the bar is drawn to the sum of its parts, which the text says is not the total', () => {
     const lesson = httpLessonOf(mostlySilent);
 
-    expect(said(lesson)).toContain('The TCP handshake took 75 ms, about one round trip, matching the 75 ms the traceroute measured to the Destination.');
+    expect(said(lesson)).toContain('The TCP handshake took 75 ms, about one round trip, matching the 75 ms average round trip the traceroute measured to the Destination.');
     expect(said(lesson)).toContain('The TLS handshake took 151 ms, about 2 round trips.');
+    expect(said(lesson)).toContain('The parts add up to 461 ms; the Probe reported 310 ms in all.');
     expect(lesson.waterfall?.totalMs).toBe(461);
   });
 
@@ -650,7 +706,7 @@ describe('the HTTP Lesson on the four Recordings', () => {
   it('origin-doubtful: the round trip is given to a tenth of a ms', () => {
     const lesson = httpLessonOf(originDoubtful);
 
-    expect(said(lesson)).toContain('The TCP handshake took 13 ms, about one round trip, matching the 13.2 ms the traceroute measured to the Destination.');
+    expect(said(lesson)).toContain('The TCP handshake took 13 ms, about one round trip, matching the 13.2 ms average round trip the traceroute measured to the Destination.');
     expect(said(lesson)).toContain('The TLS handshake took 23 ms, about 2 round trips.');
     expect(said(lesson)).toContain('The Probe did not report which version of HTTP it used.');
   });
