@@ -10,6 +10,32 @@ import type { GlobeMarker } from './globe-route';
 export const REPLAY_MS_PER_RTT_MS = 40;
 /** A segment with less ΔRTT than this (or a negative one) takes this much: 200 ms at 1×. */
 export const SHORTEST_SEGMENT_RTT_MS = 5;
+/** The packet waits this long at the Destination, then the Replay loops from the Origin (FR-21). */
+export const DESTINATION_PAUSE_MS = 1500;
+
+/** The speeds the Viewer can pick (FR-22). */
+export const REPLAY_SPEEDS = [0.25, 0.5, 1, 2, 4] as const;
+export type ReplaySpeed = (typeof REPLAY_SPEEDS)[number];
+
+/**
+ * The Replay's clock. `elapsedMs` is Replay time: it grows by `dt × speed` while playing, so a speed
+ * change partway through never makes the packet jump. Pausing stops it; restarting sets it to 0.
+ */
+export interface ReplayClock {
+  readonly elapsedMs: number;
+  readonly speed: ReplaySpeed;
+  readonly playing: boolean;
+}
+
+/** A clock at the Origin: playing, or paused when reduced motion is preferred (FR-23). */
+export function startClock({ playing, speed = 1 }: { playing: boolean; speed?: ReplaySpeed }): ReplayClock {
+  return { elapsedMs: 0, speed, playing };
+}
+
+/** The clock `dtMs` of real time later. */
+export function advance(clock: ReplayClock, dtMs: number): ReplayClock {
+  return clock.playing ? { ...clock, elapsedMs: clock.elapsedMs + dtMs * clock.speed } : clock;
+}
 
 /**
  * One leg of the Replay: a drawn arc, from one marker to the next in Route order. A dashed arc over
@@ -25,7 +51,11 @@ export interface ReplaySegment {
 }
 
 /** Where the packet is on the Route. */
-export type ReplayPosition = { kind: 'travelling'; segment: number; fraction: number };
+export type ReplayPosition =
+  /** On segment `segment`, `fraction` of the way along it. */
+  | { kind: 'travelling'; segment: number; fraction: number }
+  /** Arrived, in the pause before the Replay loops. */
+  | { kind: 'at-destination' };
 
 /** The minimum RTT at a marker: the least noisy, as placement uses (architecture §3.4). */
 function minRttMs(marker: GlobeMarker, hops: readonly Hop[]): number {
@@ -57,11 +87,14 @@ function durationMs({ deltaRttMs }: ReplaySegment): number {
 
 /** Where the packet is after `elapsedMs` of Replay time; `null` when there is no Replay. */
 export function packetAt(segments: readonly ReplaySegment[], elapsedMs: number): ReplayPosition | null {
+  if (segments.length === 0) return null;
+  const loopMs = segments.reduce((sum, leg) => sum + durationMs(leg), DESTINATION_PAUSE_MS);
+  const intoLoop = elapsedMs % loopMs;
   let start = 0;
   for (const [segment, leg] of segments.entries()) {
     const duration = durationMs(leg);
-    if (elapsedMs < start + duration) return { kind: 'travelling', segment, fraction: (elapsedMs - start) / duration };
+    if (intoLoop < start + duration) return { kind: 'travelling', segment, fraction: (intoLoop - start) / duration };
     start += duration;
   }
-  return null;
+  return { kind: 'at-destination' };
 }

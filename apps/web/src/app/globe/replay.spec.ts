@@ -1,6 +1,6 @@
 import type { Hop, Origin } from '@voyager/contracts';
 import { toGlobeRoute } from './globe-route';
-import { packetAt, replaySegments } from './replay';
+import { advance, packetAt, replaySegments, startClock } from './replay';
 
 const ASHBURN: Origin = {
   kind: 'probe',
@@ -84,5 +84,62 @@ describe('packetAt: segment durations (FR-20)', () => {
 
   it('has no packet without segments', () => {
     expect(packetAt([], 0)).toBeNull();
+  });
+});
+
+describe('packetAt: looping (FR-21)', () => {
+  // 400 ms then 800 ms: the packet reaches the Destination at 1200 ms.
+  const segments = () => segmentsOf([placed(1, 10), placed(2, 30)]);
+
+  it('pauses at the Destination for 1.5 s', () => {
+    expect(packetAt(segments(), 1200)).toEqual({ kind: 'at-destination' });
+    expect(packetAt(segments(), 1200 + 1499)).toEqual({ kind: 'at-destination' });
+  });
+
+  it('then starts again from the Origin', () => {
+    expect(packetAt(segments(), 2700)).toEqual({ kind: 'travelling', segment: 0, fraction: 0 });
+    expect(packetAt(segments(), 2700 + 2700 + 600)).toEqual({ kind: 'travelling', segment: 1, fraction: 0.25 });
+  });
+});
+
+describe('the Replay clock (FR-22)', () => {
+  // One 400 ms segment.
+  const segments = () => segmentsOf([placed(1, 10), placed(2, 10, { lat: 51.5, lng: -0.1 })]).slice(0, 1);
+
+  it('starts at the Origin, at 1×', () => {
+    const clock = startClock({ playing: true });
+
+    expect(clock).toEqual({ elapsedMs: 0, speed: 1, playing: true });
+    expect(packetAt(segments(), clock.elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: 0 });
+  });
+
+  it('keeps the packet where it is when the speed changes partway through, then moves it faster', () => {
+    const halfway = advance(startClock({ playing: true }), 200);
+    const faster = { ...halfway, speed: 2 } as const;
+
+    expect(packetAt(segments(), advance(faster, 0).elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: 0.5 });
+    expect(packetAt(segments(), advance(faster, 50).elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: 0.75 });
+  });
+
+  it('moves a quarter as far at 0.25×', () => {
+    const clock = advance(startClock({ playing: true, speed: 0.25 }), 400);
+
+    expect(packetAt(segments(), clock.elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: 0.25 });
+  });
+
+  it('stands still while paused, and carries on from there when resumed', () => {
+    const paused = { ...advance(startClock({ playing: true }), 100), playing: false };
+    const later = advance(paused, 5000);
+
+    expect(later.elapsedMs).toBe(100);
+    expect(packetAt(segments(), advance({ ...later, playing: true }, 100).elapsedMs)).toEqual({
+      kind: 'travelling',
+      segment: 0,
+      fraction: 0.5,
+    });
+  });
+
+  it('starts paused at the Origin when asked to', () => {
+    expect(advance(startClock({ playing: false }), 1000)).toEqual({ elapsedMs: 0, speed: 1, playing: false });
   });
 });
