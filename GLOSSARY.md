@@ -69,6 +69,14 @@ _Avoid_: Dead hop, missing hop, timeout
 A Hop whose address is private or reserved. Its address is redacted and only its latency is shown.
 _Avoid_: Private hop, hidden hop
 
+**Round-Trip Time (RTT)**:
+How long a packet took to reach a Hop and its answer to come back. Traceroute measures it a few times per Hop, giving the fastest (min), average (avg) and slowest (max).
+_Avoid_: Ping, response time
+
+**Autonomous System (AS)**:
+A network run by one organisation and known by its number, the ASN, such as a provider, a carrier or a cloud. A Route crosses from one AS to the next where the ASN of its Responding Hops changes.
+_Avoid_: ISP (for any AS), provider network
+
 **Enrichment**:
 Adding geographic location, ASN and network owner to Responding Hops after discovery.
 _Avoid_: Geolocation step, lookup
@@ -121,6 +129,10 @@ _Avoid_: Packet capture, live view, simulation
 **Walkthrough**:
 The ordered explanation of one real Trace, following what happens when the Target is opened: the URL, DNS, the path the packets travel, then the HTTP request and response. It is made of Lessons, and each one names who measured it: the Voyager server or the Probe. It explains the Trace the Viewer ran, whatever Trace Source measured it: there is no prepared example Walkthrough.
 _Avoid_: Tutorial, tour, guide, steps
+
+**Waterfall**:
+The HTTP Lesson's bar of the HTTP Check's time: its measured parts (TCP connect, TLS handshake, waiting for first byte, download) laid end to end, to scale, with the Destination's average Round-Trip Time marked on it.
+_Avoid_: Timeline, Gantt chart
 
 **Lesson**:
 One concept in a Walkthrough, explained with that Trace's own measured numbers, such as how traceroute finds Hops or what the HTTP Check's TLS time means. A Lesson whose data the Trace lacks is left out, and none claims more than was measured.

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input
 import type { Hop } from '@voyager/contracts';
 import { PREFERS_REDUCED_MOTION } from '../globe/replay-player';
 import { type HopSelection, KEEPS_POPUP } from '../trace/selection';
-import type { HopExplanation } from '../walkthrough/route-shape';
+import type { HopExplain, HopExplanation } from '../walkthrough/hop-explanations';
 import { HopPopup } from './hop-popup';
 import { selectionDetails, toHopRow } from './route-text';
 
@@ -63,7 +63,7 @@ import { selectionDetails, toHopRow } from './route-text';
                 } @else {
                   {{ row.address }}
                   @if (explanation) {
-                    <button type="button" class="explain" (click)="onExplain($event, explanation)">{{ explanation.label }}</button>
+                    <button type="button" class="explain-link explain" (click)="onExplain($event, row.index, explanation)">{{ explanation.label }}</button>
                   }
                 }
               </td>
@@ -71,7 +71,7 @@ import { selectionDetails, toHopRow } from './route-text';
               <td>
                 {{ row.network }}
                 @if (row.kind === 'responding' && explanation) {
-                  <button type="button" class="explain" (click)="onExplain($event, explanation)">{{ explanation.label }}</button>
+                  <button type="button" class="explain-link explain" (click)="onExplain($event, row.index, explanation)">{{ explanation.label }}</button>
                 }
               </td>
               <td>
@@ -150,17 +150,10 @@ import { selectionDetails, toHopRow } from './route-text';
     /* Small and quiet under the cell's own text, like the location source: the row stays the subject. */
     .explain {
       display: block;
-      padding: 0;
-      border: 0;
-      background: none;
-      font: inherit;
       font-size: 0.85em;
       font-style: normal;
       color: #1a1a1a;
-      text-decoration: underline;
-      text-underline-offset: 0.15em;
-      cursor: pointer;
-      white-space: nowrap;
+      text-align: start;
     }
   `,
 })
@@ -189,7 +182,7 @@ export class HopList {
   readonly revealPopup = input(true);
   /** The rows with an "Explain" link, by Hop index, and the Lesson each opens (#63). */
   readonly explanations = input<ReadonlyMap<number, HopExplanation>>(new Map());
-  readonly explain = output<HopExplanation['lesson']>();
+  readonly explain = output<HopExplain>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly prefersReducedMotion = inject(PREFERS_REDUCED_MOTION);
@@ -205,10 +198,10 @@ export class HopList {
     button.focus({ preventScroll: true });
   }
 
-  /** An "Explain" link opens its Lesson, not the row's popup: the Lesson picks its own Hop. */
-  protected onExplain(event: Event, { lesson }: HopExplanation): void {
+  /** An "Explain" link opens its Lesson at this row's Hop; the click is the link's, not the row's. */
+  protected onExplain(event: Event, hop: number, { lesson }: HopExplanation): void {
     event.stopPropagation();
-    this.explain.emit(lesson);
+    this.explain.emit({ lesson, hop });
   }
 
   protected readonly rows = computed(() => this.hops().map(toHopRow));

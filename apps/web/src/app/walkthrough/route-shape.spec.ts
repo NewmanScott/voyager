@@ -3,8 +3,9 @@ import mostlySilent from '../../../../../packages/contracts/fixtures/recordings/
 import notReached from '../../../../../packages/contracts/fixtures/recordings/not-reached.json';
 import originDoubtful from '../../../../../packages/contracts/fixtures/recordings/origin-doubtful.json';
 import reachable from '../../../../../packages/contracts/fixtures/recordings/reachable.json';
-import { hopExplanations } from './route-shape';
-import { type Lesson, type WalkthroughTrace, lessonHop, walkthrough } from './walkthrough';
+import { hopExplanations } from './hop-explanations';
+import type { WalkthroughTrace } from './lesson';
+import { type Lesson, lessonHop, walkthrough } from './walkthrough';
 
 /** The Silent hops and Networks Lessons (#63): the shape of the Route. */
 
@@ -62,7 +63,7 @@ describe('the Silent hops Lesson', () => {
     expect(lesson).toMatchObject({
       status: 'ready',
       title: 'Silent hops',
-      measuredBy: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
+      byline: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
       focusHop: 1,
     });
     expect(textOf(lesson)).toContain('Of the 5 Hops the Probe found, 2 were Silent and 1 was Internal.');
@@ -107,6 +108,16 @@ describe('the Silent hops Lesson', () => {
       "Hop 2 left 66.7 % of the Probe's packets unanswered, yet Hop 4 beyond it answered, so the packets got through Hop 2: it only replied to fewer of them.",
     );
     expect(textOf(lesson)).not.toContain('Hop 3 never answered');
+  });
+
+  it('names the Voyager server, never the Probe, when it traced the Route itself', () => {
+    const server: Origin = { ...ORIGIN, kind: 'server', label: 'Voyager API (local)' };
+    const hops = [internal(1), responding(2, '62.115.123.12', NO_NETWORK, 66.7), silent(3), responding(4, DESTINATION)];
+    const text = textOf(lessonOf(trace({ origin: server, hops }), 'silent-hops'));
+
+    expect(text).toContain('Of the 4 Hops the Voyager server found, 1 was Silent and 1 was Internal.');
+    expect(text).toContain("Hop 2 left 66.7 % of the Voyager server's packets unanswered");
+    expect(text).not.toContain('Probe');
   });
 
   it("can't tell what happened to a Route that ends in Silent Hops", () => {
@@ -169,7 +180,7 @@ describe('the Networks Lesson', () => {
     expect(lesson).toMatchObject({
       status: 'ready',
       title: 'Networks',
-      measuredBy: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
+      byline: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
       networks: [
         { hop: 2, name: 'Hetzner Online GmbH (AS24940)' },
         { hop: 5, name: 'Arelion Sweden AB (AS1299)' },
@@ -284,23 +295,30 @@ describe('which hop rows have an "Explain" link', () => {
     internal(1),
     responding(2, '213.239.229.1', { asn: 24940, organisation: 'Hetzner Online GmbH' }),
     silent(3),
-    responding(4, '62.115.123.12', { asn: 1299, organisation: null }),
-    responding(5, DESTINATION, { asn: 1299, organisation: null }),
+    silent(4),
+    responding(5, '62.115.123.12', { asn: 1299, organisation: null }),
+    responding(6, DESTINATION, { asn: 1299, organisation: null }),
   ];
   const explanations = (snapshot: WalkthroughTrace) => [...hopExplanations(walkthrough(snapshot), snapshot.hops)];
 
-  it('links Silent and Internal rows to Silent hops and rows where the ASN changes to Networks, no ordinary row', () => {
+  it('links the first row of each run of Silent or Internal rows to Silent hops, and rows where the ASN changes to Networks', () => {
     expect(explanations(trace({ hops: ROUTE }))).toEqual([
-      [1, { lesson: 'silent-hops', label: 'Explain internal hops' }],
-      [3, { lesson: 'silent-hops', label: 'Explain silent hops' }],
-      [4, { lesson: 'networks', label: 'Explain the network change' }],
+      [1, { lesson: 'silent-hops', label: 'Explain Internal Hops' }],
+      [3, { lesson: 'silent-hops', label: 'Explain Silent Hops' }],
+      [5, { lesson: 'networks', label: 'Explain the network change' }],
     ]);
+  });
+
+  it('names both kinds for a run that mixes Silent and Internal rows', () => {
+    const hops = [internal(1), silent(2), responding(3, DESTINATION)];
+
+    expect(explanations(trace({ hops }))).toEqual([[1, { lesson: 'silent-hops', label: 'Explain Silent and Internal Hops' }]]);
   });
 
   it('links no row to a Lesson still waiting', () => {
     expect(explanations(trace({ phase: 'tracing', hops: ROUTE }))).toEqual([
-      [1, { lesson: 'silent-hops', label: 'Explain internal hops' }],
-      [3, { lesson: 'silent-hops', label: 'Explain silent hops' }],
+      [1, { lesson: 'silent-hops', label: 'Explain Internal Hops' }],
+      [3, { lesson: 'silent-hops', label: 'Explain Silent Hops' }],
     ]);
   });
 

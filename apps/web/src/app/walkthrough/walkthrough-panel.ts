@@ -7,11 +7,18 @@ import {
   inject,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import { PREFERS_REDUCED_MOTION } from '../globe/replay-player';
 import { KEEPS_POPUP } from '../trace/selection';
-import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, roundTripsView, whatFollows } from './walkthrough';
+import { DnsRecordsFigure } from './figures/dns-records-figure';
+import { NetworksFigure } from './figures/networks-figure';
+import { RoundTripsFigure } from './figures/round-trips-figure';
+import { UrlPartsFigure } from './figures/url-parts-figure';
+import { WaterfallFigure } from './figures/waterfall-figure';
+import type { LessonId } from './lesson';
+import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from './walkthrough';
 
 /**
  * The open Walkthrough (#59): the rail of Lessons, the current Lesson with who measured it, what
@@ -21,8 +28,9 @@ import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, roun
 @Component({
   selector: 'app-walkthrough-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [UrlPartsFigure, DnsRecordsFigure, RoundTripsFigure, NetworksFigure, WaterfallFigure],
   // A Lesson opens its Hop's popup: a click here must not close it again.
-  host: { [KEEPS_POPUP]: '' },
+  host: { [KEEPS_POPUP]: '', '(window:resize)': 'measureRail()' },
   template: `
     <section #panel class="walkthrough" aria-labelledby="walkthrough-heading">
       <div class="top">
@@ -32,7 +40,14 @@ import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, roun
       <div class="rail-row">
         <span id="walkthrough-lessons" class="rail-title">Lessons</span>
         <nav aria-labelledby="walkthrough-lessons">
-          <ol class="rail">
+          <!-- #59: on a narrow screen the rail scrolls; its edges fade where more Lessons lie past them. -->
+          <ol
+            #rail
+            class="rail"
+            [class.fade-start]="railFades().start"
+            [class.fade-end]="railFades().end"
+            (scroll)="measureRail()"
+          >
             @for (item of lessons(); track item.id) {
               <li>
                 @if (item.status === 'ready') {
@@ -56,113 +71,32 @@ import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, roun
 
       <div class="lesson">
         <h3 #heading tabindex="-1">{{ lesson().heading }}</h3>
-        @if (lesson().measuredBy; as measuredBy) {
-          <p class="measured-by">{{ measuredBy }}</p>
+        @if (lesson().byline; as byline) {
+          <p class="byline">{{ byline }}</p>
         }
-        @if (urlParts(); as parts) {
-          <dl class="url-parts">
-            @for (part of parts; track part.label) {
-              <div>
-                <dt>{{ part.label }}</dt>
-                <dd>
-                  <code>{{ part.value }}</code>
-                  <span class="note">{{ part.note }}</span>
-                </dd>
-              </div>
+        <!-- Each Lesson's own figure comes first, then what happened in words. -->
+        @let current = lesson();
+        @switch (current.id) {
+          @case ('url') {
+            <app-url-parts-figure [parts]="current.parts" />
+          }
+          @case ('dns') {
+            <app-dns-records-figure [records]="current.records" />
+          }
+          @case ('round-trips') {
+            <app-round-trips-figure [lesson]="current" />
+          }
+          @case ('networks') {
+            <app-networks-figure [networks]="current.networks" />
+          }
+          @case ('http') {
+            @if (current.waterfall; as waterfall) {
+              <app-waterfall-figure [waterfall]="waterfall" />
             }
-          </dl>
-        }
-        <!-- #61: the name, each alias in chain order, then every address, the Destination marked. -->
-        @if (dnsRecords(); as records) {
-          <ol class="dns-records" aria-label="DNS answer">
-            @for (record of records; track $index) {
-              <li [class.destination]="record.destination">
-                <span class="record-type">{{ record.label }}</span>
-                <span class="record-value">
-                  <code>{{ record.value }}</code>
-                  <span class="note">{{ record.note }}</span>
-                </span>
-              </li>
-            }
-          </ol>
-        }
-        <!-- #64: the HTTP Check's time to scale. The bar is for sight; the list under it says the same in words. -->
-        @if (waterfall(); as waterfall) {
-          <div class="waterfall-figure">
-            <p id="waterfall-caption" class="caption">Where the {{ waterfall.totalMs }} ms went</p>
-            <div class="waterfall" aria-hidden="true">
-              <div class="bar">
-                <div class="segments">
-                  @for (segment of waterfall.segments; track segment.label) {
-                    <span
-                      class="segment"
-                      [attr.data-segment]="$index"
-                      [style.left.%]="segment.start * 100"
-                      [style.width.%]="segment.width * 100"
-                    ></span>
-                  }
-                </div>
-                @if (waterfall.roundTrip; as roundTrip) {
-                  <span class="tick" [style.left.%]="roundTrip.at * 100"></span>
-                }
-              </div>
-              <div class="axis">
-                <span>0 ms</span>
-                <span>{{ waterfall.totalMs }} ms</span>
-              </div>
-            </div>
-            <ul class="times" aria-labelledby="waterfall-caption">
-              @for (segment of waterfall.segments; track segment.label) {
-                <li>
-                  <span class="swatch" [attr.data-segment]="$index"></span>
-                  <span class="name">{{ segment.label }}</span>&ngsp;
-                  <span class="ms">{{ segment.ms }} ms</span>
-                </li>
-              }
-              @if (waterfall.roundTrip; as roundTrip) {
-                <li>
-                  <span class="swatch tick-swatch"></span>
-                  <span class="name">One round trip</span>&ngsp;
-                  <span class="ms">{{ roundTrip.ms }} ms</span>
-                </li>
-              }
-            </ul>
-          </div>
+          }
         }
         @for (paragraph of lesson().whatHappened; track $index) {
           <p>{{ paragraph }}</p>
-        }
-        <!-- #62: the sum laid out, the shortest possible round trip and the measured one drawn to scale. -->
-        @if (roundTrips(); as roundTrips) {
-          @for (sum of roundTrips.sums; track sum.hop) {
-            <div class="sum" [class.impossible]="sum.impossible" role="group" [attr.aria-labelledby]="'sum-' + sum.hop">
-              <p class="sum-title" [id]="'sum-' + sum.hop">{{ sum.title }}</p>
-              <p class="distance"><strong>About {{ sum.distance }} km</strong> from the Origin</p>
-              <div class="bar-row">
-                <p><strong>At least {{ sum.minimumMs }} ms</strong> there and back at the speed of light in fibre</p>
-                <span class="bar floor" aria-hidden="true" [style.inline-size.%]="sum.minimumShare"></span>
-              </div>
-              <div class="bar-row">
-                <p>
-                  <strong>{{ sum.measuredMs }} ms</strong> measured by {{ roundTrips.measurer }}, at its fastest{{
-                    sum.impossible ? ': faster than light allows' : ''
-                  }}
-                </p>
-                <span class="bar measured" aria-hidden="true" [style.inline-size.%]="sum.measuredShare"></span>
-              </div>
-            </div>
-          }
-        }
-        @if (networks(); as networks) {
-          <ol class="networks" aria-label="Networks on the Route">
-            @for (network of networks; track network.hop) {
-              <li>
-                <!-- The space inside keeps "Hop 2" and the name apart when read aloud. -->
-                <span class="network-hop">Hop {{ network.hop }} </span>
-                <span>{{ network.name }}</span>
-              </li>
-            }
-          </ol>
         }
         <!-- #60: the Hop's popup opened in the hop list, which a Lesson never scrolls to by itself. -->
         @if (hopInList(); as hop) {
@@ -170,7 +104,7 @@ import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, roun
             @if (globe()) {
               Hop {{ hop }} has no marker on the globe.
             }
-            <button type="button" class="link" (click)="showInHopList.emit(hop)">Show Hop {{ hop }} in the hop list</button>
+            <button type="button" class="explain-link" (click)="showInHopList.emit(hop)">Show Hop {{ hop }} in the hop list</button>
           </p>
         }
         <details>
@@ -187,7 +121,12 @@ import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, roun
         </button>
         @switch (following().to) {
           @case ('end') {
-            <button type="button" class="primary" (click)="closed.emit()">Done</button>
+            <!-- #59: a failed Trace ends on what the Viewer can do next, not a dead end. -->
+            @if (failed()) {
+              <button type="button" class="primary" (click)="tryAnother.emit()">Try another URL</button>
+            } @else {
+              <button type="button" class="primary" (click)="closed.emit()">Done</button>
+            }
           }
           @case ('waiting') {
             <button type="button" class="primary" disabled>Next</button>
@@ -220,13 +159,16 @@ import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, roun
       font-weight: 600;
       color: #444;
     }
-    button {
+    /* The panel's own controls; an "Explain"-style link inside a Lesson keeps its shared style. */
+    .rail button,
+    .moves button {
       padding: 0.25rem 0.75rem;
       font: inherit;
     }
     /* Quiet: it leaves the Walkthrough, it is not the Lesson's action. */
     .close {
       padding: 0.25rem 0.5rem;
+      font: inherit;
       border: 0;
       border-radius: 0.25rem;
       background: none;
@@ -249,17 +191,39 @@ import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, roun
       color: #555;
       font-size: 0.9em;
     }
+    /* Narrow: the rail needs the whole row. The title stays for assistive technology, which names the nav by it. */
+    @media (max-width: 40rem) {
+      .rail-title {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
     nav {
       min-width: 0;
     }
     /* A row that scrolls sideways when the Lessons don't fit (US-46). */
     .rail {
+      position: relative;
       display: flex;
       gap: 0.25rem;
       margin: 0;
       padding: 0 0 0.25rem;
       list-style: none;
       overflow-x: auto;
+      scrollbar-width: thin;
+    }
+    .rail.fade-start {
+      mask-image: linear-gradient(to right, transparent, #000 2rem);
+    }
+    .rail.fade-end {
+      mask-image: linear-gradient(to left, transparent, #000 2rem);
+    }
+    .rail.fade-start.fade-end {
+      mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
     }
     .rail button {
       border: 1px solid transparent;
@@ -301,207 +265,10 @@ import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, roun
       outline: 2px solid #ca8a04;
       outline-offset: 2px;
     }
-    .measured-by {
+    .byline {
       margin: 0 0 0.75rem;
       color: #555;
       font-size: 0.9em;
-    }
-    .url-parts {
-      display: grid;
-      grid-template-columns: max-content 1fr;
-      gap: 0.375rem 0.75rem;
-      margin: 0 0 0.75rem;
-    }
-    .url-parts div {
-      display: contents;
-    }
-    .url-parts dt {
-      font-weight: 600;
-    }
-    .url-parts dd {
-      margin: 0;
-      overflow-wrap: anywhere;
-    }
-    /* Each network where the Route enters it, in Route order: the hand-offs read top to bottom. */
-    .networks {
-      display: grid;
-      grid-template-columns: max-content 1fr;
-      gap: 0.375rem 0.75rem;
-      margin: 0 0 0.75rem;
-      padding: 0;
-      list-style: none;
-    }
-    .networks li {
-      display: contents;
-    }
-    .network-hop {
-      color: #555;
-      font-variant-numeric: tabular-nums;
-    }
-    .note {
-      display: block;
-      color: #555;
-      font-size: 0.9em;
-    }
-    .dns-records {
-      display: grid;
-      grid-template-columns: max-content 1fr;
-      gap: 0.125rem 0.75rem;
-      margin: 0 0 0.75rem;
-      padding: 0;
-      list-style: none;
-    }
-    .dns-records li {
-      display: grid;
-      grid-column: 1 / -1;
-      grid-template-columns: subgrid;
-      padding: 0.25rem 0.5rem;
-      border: 1px solid transparent;
-      border-radius: 0.375rem;
-    }
-    /* The A record that became the Destination: the same mark as the current Lesson on the rail. */
-    .dns-records .destination {
-      border-color: #e7c79a;
-      background: #fff4e6;
-    }
-    .record-type {
-      font-weight: 600;
-    }
-    .record-value {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-    .link {
-      padding: 0;
-      border: 0;
-      background: none;
-      color: inherit;
-      text-decoration: underline;
-      text-underline-offset: 0.15em;
-      cursor: pointer;
-    }
-    /* #62: the sum, its two round trips drawn to one scale. */
-    .sum {
-      display: grid;
-      gap: 0.5rem;
-      margin: 1.25rem 0 0;
-      padding-top: 0.75rem;
-      border-top: 1px solid #e5e5e5;
-      font-variant-numeric: tabular-nums;
-    }
-    .sum p {
-      margin: 0;
-    }
-    .sum-title {
-      font-weight: 600;
-    }
-    .distance {
-      color: #444;
-    }
-    .bar-row {
-      display: grid;
-      gap: 0.25rem;
-    }
-    .bar {
-      display: block;
-      min-inline-size: 2px;
-      block-size: 0.5rem;
-      border-radius: 0.25rem;
-    }
-    .floor {
-      background: #9a9384;
-    }
-    .measured {
-      background: #ca8a04;
-    }
-    .impossible .measured {
-      background: #b42318;
-    }
-    /* The waterfall (#64): one warm ramp, light to dark, as the request moves on through its parts. */
-    .waterfall-figure {
-      --segment-0: #f1c983;
-      --segment-1: #e8a94b;
-      --segment-2: #c27a17;
-      --segment-3: #7c4a0b;
-      margin: 0 0 1rem;
-    }
-    .caption {
-      margin: 0 0 0.375rem;
-      font-weight: 600;
-    }
-    .bar {
-      position: relative;
-      height: 1.75rem;
-    }
-    /* Clipped to the bar's rounded ends; the tick, outside it, overhangs. */
-    .segments {
-      position: absolute;
-      inset: 0;
-      overflow: hidden;
-      border-radius: 0.25rem;
-      background: #f3f3f3;
-    }
-    .segment {
-      position: absolute;
-      inset-block: 0;
-      /* A hairline between parts, so two neighbours of close colour stay apart. */
-      box-shadow: inset -1px 0 0 #fff;
-    }
-    [data-segment='0'] {
-      background: var(--segment-0);
-    }
-    [data-segment='1'] {
-      background: var(--segment-1);
-    }
-    [data-segment='2'] {
-      background: var(--segment-2);
-    }
-    [data-segment='3'] {
-      background: var(--segment-3);
-    }
-    /* One round trip, measured from the start of the bar; it overhangs the bar so it reads over any part. */
-    .tick {
-      position: absolute;
-      inset-block: -0.3125rem;
-      width: 2px;
-      margin-left: -1px;
-      background: #1a1a1a;
-    }
-    .axis {
-      display: flex;
-      justify-content: space-between;
-      margin-top: 0.25rem;
-      color: #555;
-      font-size: 0.8em;
-      font-variant-numeric: tabular-nums;
-    }
-    .times {
-      display: grid;
-      grid-template-columns: max-content max-content max-content;
-      gap: 0.25rem 0.625rem;
-      align-items: center;
-      margin: 0.5rem 0 0;
-      padding: 0;
-      list-style: none;
-    }
-    .times li {
-      display: contents;
-    }
-    .swatch {
-      width: 0.75rem;
-      height: 0.75rem;
-      border-radius: 0.125rem;
-    }
-    .tick-swatch {
-      justify-self: center;
-      width: 2px;
-      height: 1rem;
-      border-radius: 0;
-      background: #1a1a1a;
-    }
-    .ms {
-      justify-self: end;
-      font-variant-numeric: tabular-nums;
     }
     details {
       margin-top: 1rem;
@@ -530,7 +297,10 @@ export class WalkthroughPanel {
   readonly hopInList = input<number | null>(null);
   /** Whether there is a globe, so the Lesson can say the Hop is not on it. */
   readonly globe = input(false);
+  /** The Trace failed: the last Lesson leads back to the URL field instead of closing. */
+  readonly failed = input(false);
   readonly lessonChange = output<LessonId>();
+  readonly tryAnother = output();
   readonly showInHopList = output<number>();
   readonly closed = output();
 
@@ -540,29 +310,10 @@ export class WalkthroughPanel {
     const following = this.following();
     return following.to === 'lesson' ? following.lesson : null;
   });
-  protected readonly roundTrips = computed(() => {
-    const lesson = this.lesson();
-    return lesson.id === 'round-trips' ? roundTripsView(lesson) : null;
-  });
+  /** Whether Lessons lie past the rail's start or end, out of view, so that edge fades. */
+  protected readonly railFades = signal({ start: false, end: false });
 
-  protected readonly waterfall = computed(() => {
-    const lesson = this.lesson();
-    return lesson.id === 'http' ? lesson.waterfall : null;
-  });
-  protected readonly urlParts = computed(() => {
-    const lesson = this.lesson();
-    return lesson.id === 'url' ? lesson.parts : null;
-  });
-  protected readonly networks = computed(() => {
-    const lesson = this.lesson();
-    return lesson.id === 'networks' ? lesson.networks : null;
-  });
-
-  protected readonly dnsRecords = computed(() => {
-    const lesson = this.lesson();
-    return lesson.id === 'dns' ? lesson.records : null;
-  });
-
+  private readonly rail = viewChild.required<ElementRef<HTMLElement>>('rail');
   private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly lessonId = computed(() => this.lesson().id);
@@ -581,7 +332,24 @@ export class WalkthroughPanel {
         this.panel().nativeElement.scrollIntoView({ block: 'start', behavior });
       }
       heading.focus({ preventScroll: true });
+      this.centreCurrentLesson();
     });
+  }
+
+  /** Scrolls the rail sideways, never the page, so the current Lesson sits in its centre. */
+  private centreCurrentLesson(): void {
+    const rail = this.rail().nativeElement;
+    const current = rail.querySelector<HTMLElement>('[aria-current]');
+    if (current !== null && rail.scrollWidth > rail.clientWidth) {
+      const left = current.offsetLeft - (rail.clientWidth - current.offsetWidth) / 2;
+      rail.scrollTo({ left, behavior: this.prefersReducedMotion() ? 'auto' : 'smooth' });
+    }
+    this.measureRail();
+  }
+
+  protected measureRail(): void {
+    const { scrollLeft, clientWidth, scrollWidth } = this.rail().nativeElement;
+    this.railFades.set({ start: scrollLeft > 1, end: scrollLeft + clientWidth < scrollWidth - 1 });
   }
 
   protected go(lesson: ReadyLesson | null): void {

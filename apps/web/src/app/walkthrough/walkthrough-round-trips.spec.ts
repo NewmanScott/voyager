@@ -1,5 +1,8 @@
-import type { GeoPoint, Hop, Origin, Placement } from '@voyager/contracts';
-import { type WalkthroughTrace, lessonHop, roundTripsView, walkthrough } from './walkthrough';
+import { type GeoPoint, type Hop, type Origin, type Placement, TraceRecording } from '@voyager/contracts';
+import originDoubtful from '../../../../../packages/contracts/fixtures/recordings/origin-doubtful.json';
+import type { WalkthroughTrace } from './lesson';
+import { roundTripsView } from './round-trips';
+import { lessonHop, walkthrough } from './walkthrough';
 
 /** Known points, for great-circle distances with published values. */
 const FRANKFURT: GeoPoint = { lat: 50.11, lng: 8.68 };
@@ -88,7 +91,7 @@ describe('when the Round trips Lesson is ready', () => {
     const lessons = walkthrough(trace());
 
     expect(lessons.map(({ id }) => id)).toEqual(['url', 'path', 'round-trips', 'silent-hops', 'limits']);
-    expect(readyRoundTrips(trace()).measuredBy).toBe('Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)');
+    expect(readyRoundTrips(trace()).byline).toBe('Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)');
   });
 
   it('is left out of a ready Trace with no Responding Hop, and of a failed one', () => {
@@ -127,9 +130,16 @@ describe('the sum for the farthest Placed Hop', () => {
     expect(lesson.focusHop).toBe(5);
     expect(lesson.sum).toEqual({ hop: 5, place: 'Sydney, Australia', distanceKm: 16_500, minimumMs: 165, measuredMs: 290.4 });
     expect(lesson.whatHappened.join(' ')).toContain(
-      'Hop 5 is in Sydney, Australia, about 16,500 km from the Origin in Frankfurt, Germany. Light in fibre covers about 200 km per ms, so a round trip there and back takes at least 165 ms. The Probe measured 290.4 ms at its fastest.',
+      'The sum above is for Hop 5, the Placed Hop farthest from the Origin in Frankfurt, Germany. Light in fibre covers about 200 km per ms, so no round trip there and back can be shorter than its distance allows.',
     );
     expect(lessonHop(lesson)).toBe(5);
+  });
+
+  it('leaves the numbers the sum lays out to the figure, not the text', () => {
+    const text = readyRoundTrips(trace()).whatHappened.join(' ');
+
+    expect(text).not.toContain('16,500');
+    expect(text).not.toContain('165 ms');
   });
 
   it('measures London to New York as about 5,600 km, at least 56 ms there and back', () => {
@@ -155,7 +165,7 @@ describe('the sum for the farthest Placed Hop', () => {
 
     expect(lesson).toMatchObject({ sum: null, focusHop: null });
     expect(lesson.whatHappened.join(' ')).toContain('Hop 5, the Destination, answered the Probe 3 times');
-    expect(lesson.whatHappened.join(' ')).not.toContain('Light in fibre');
+    expect(lesson.whatHappened.join(' ')).not.toContain('The sum above');
   });
 
   it('drops the sum, keeping the explanation, when no Hop is placed', () => {
@@ -176,7 +186,7 @@ describe('the Implausible Location counter-example', () => {
 
     expect(lesson.counterExample).toEqual({ hop: 2, place: 'Sydney, Australia', distanceKm: 16_500, minimumMs: 165, measuredMs: 8 });
     expect(lesson.whatHappened.join(' ')).toContain(
-      'A database placed Hop 2 in Sydney, Australia, about 16,500 km from the Origin. A round trip that far takes at least 165 ms, but Hop 2 answered in 8 ms at its fastest. That is physically impossible, so the location is wrong and Hop 2 is not drawn on the globe.',
+      'A database placed Hop 2 in Sydney, Australia, but Hop 2 answered faster than light could get there and back, as its sum shows. That is physically impossible, so the location is wrong and Hop 2 is not drawn on the globe.',
     );
     expect(lesson.focusHop).toBe(5);
   });
@@ -224,15 +234,50 @@ describe('the Implausible Location counter-example', () => {
   });
 });
 
+describe('an Origin whose stated location is doubted', () => {
+  const DOUBTFUL = { code: 'ORIGIN_LOCATION_DOUBTFUL' as const, message: 'The Probe may not be where it says.', at: '2026-12-14T10:00:00.000Z' };
+  const BUFFALO: GeoPoint = { lat: 42.89, lng: -78.88 };
+  const CHICAGO: GeoPoint = { lat: 41.88, lng: -87.63 };
+
+  /** The origin-doubtful Recording, played to `ready`, with Hop 5 placed in Buffalo and Hops 6 to 9 in Chicago. */
+  function doubtful(): WalkthroughTrace {
+    const recording = TraceRecording.parse(originDoubtful);
+    const hops = recording.hops.map((hop): Hop => {
+      if (hop.kind === 'silent') return { ...hop, enriched: true };
+      if (hop.index <= 4) return { index: hop.index, kind: 'internal', enriched: true, rtt: hop.rtt };
+      const at = hop.index === 5 ? { city: 'Buffalo', point: BUFFALO } : hop.index < 10 ? { city: 'Chicago', point: CHICAGO } : null;
+      return responding(hop.index, hop.ip, hop.rtt, at === null ? null : { ...at, country: 'US', placement: PLACED });
+    });
+    return trace({ origin: recording.origin, destination: { ip: recording.destinationIp, foundBy: 'dns' }, hops, warnings: [DOUBTFUL] });
+  }
+
+  it("leaves out the sum and the counter-example, as distances from the Probe's stated location can't be checked", () => {
+    const lesson = readyRoundTrips(doubtful());
+
+    expect(lesson).toMatchObject({ sum: null, counterExample: null, focusHop: null });
+    expect(lesson.whatHappened.join(' ')).toContain(
+      "The Probe's stated location, Los Angeles, United States, is doubted: its round trips are too fast for it (see the Warning). So distances from it can't be checked, and no sum is done here.",
+    );
+    expect(lesson.whatHappened.join(' ')).not.toContain('at least');
+  });
+
+  it('still gives the Destination\'s own round trips', () => {
+    expect(readyRoundTrips(doubtful()).whatHappened.join(' ')).toContain('Hop 10, the Destination, answered the Probe 3 times: 12.125 ms at its fastest');
+  });
+
+  it('does the sum from the same Recording when no Warning doubts its Origin', () => {
+    expect(readyRoundTrips({ ...doubtful(), warnings: [] }).sum).toMatchObject({ hop: 5, place: 'Buffalo, United States' });
+  });
+});
+
 describe('who measured the round trips', () => {
   it('names the Voyager server, not the Probe, when it traced the Route itself', () => {
     const server: Origin = { ...ORIGIN, kind: 'server', label: 'Voyager API (local)' };
     const lesson = readyRoundTrips(trace({ origin: server }));
 
-    expect(lesson.measuredBy).toBe('Measured by the Voyager server: Voyager API (local)');
+    expect(lesson.byline).toBe('Measured by the Voyager server: Voyager API (local)');
     expect(lesson.measurer).toBe('the Voyager server');
     expect(lesson.whatHappened.join(' ')).toContain('Hop 5, the Destination, answered the Voyager server 3 times');
-    expect(lesson.whatHappened.join(' ')).toContain('The Voyager server measured 290.4 ms at its fastest.');
     expect(lesson.whatHappened.join(' ')).not.toContain('Probe');
   });
 

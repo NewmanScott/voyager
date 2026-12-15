@@ -9,7 +9,6 @@ import {
   checkTargetUrl,
   type Destination,
   type DnsResult,
-  type FailureCode,
   type Hop,
   type HttpCheck,
   type Origin,
@@ -69,7 +68,6 @@ export class TraceStore {
   private readonly enrichedDestinationSignal = signal<Destination | null>(null);
   private readonly httpCheckSignal = signal<HttpCheck | null>(null);
   private readonly failureSignal = signal<FailureExplanation | null>(null);
-  private readonly failureCodeSignal = signal<FailureCode | null>(null);
 
   readonly phase = this.phaseSignal.asReadonly();
   /** The normalised Target of the followed Trace: set once the API has accepted it, never for a refused one. */
@@ -88,9 +86,8 @@ export class TraceStore {
   readonly enrichedDestination = this.enrichedDestinationSignal.asReadonly();
   /** Set once the HTTP Check settles. */
   readonly httpCheck = this.httpCheckSignal.asReadonly();
+  /** Why the Trace failed; its `code` is set only for a `failed` event's code. */
   readonly failure = this.failureSignal.asReadonly();
-  /** The code of a Trace that failed with a `failed` event; `null` otherwise, also for a failure with no code. */
-  readonly failureCode = this.failureCodeSignal.asReadonly();
   readonly destination = computed((): DestinationView | null => {
     const dns = this.dnsSignal();
     if (dns !== null) return { ip: dns.destinationIp, foundBy: 'dns' };
@@ -128,7 +125,6 @@ export class TraceStore {
     this.enrichedDestinationSignal.set(null);
     this.httpCheckSignal.set(null);
     this.failureSignal.set(null);
-    this.failureCodeSignal.set(null);
 
     const checked = checkTargetUrl(url, { apiHostname: this.apiHostname });
     if (!checked.ok) {
@@ -208,8 +204,7 @@ export class TraceStore {
         this.httpCheckSignal.set(event.data.httpCheck);
         return;
       case 'failed':
-        this.fail({ ...FAILURE_EXPLANATIONS[event.data.code], detail: event.data.message });
-        this.failureCodeSignal.set(event.data.code);
+        this.fail({ ...FAILURE_EXPLANATIONS[event.data.code], detail: event.data.message, code: event.data.code });
         return;
     }
   }

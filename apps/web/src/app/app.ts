@@ -36,9 +36,10 @@ import type { HopSelection } from './trace/selection';
 import { TraceStore } from './trace/trace-store';
 import { viewerLocationView } from './viewer/viewer-location';
 import { ViewerLocationService } from './viewer/viewer-location-service';
-import { type LessonId, firstReadyLesson, lessonHop, readyLesson, walkthrough } from './walkthrough/walkthrough';
+import type { LessonId } from './walkthrough/lesson';
+import { firstReadyLesson, lessonHop, readyLesson, walkthrough } from './walkthrough/walkthrough';
 import { WalkthroughPanel } from './walkthrough/walkthrough-panel';
-import { hopExplanations } from './walkthrough/route-shape';
+import { hopExplanations } from './walkthrough/hop-explanations';
 
 @Component({
   selector: 'app-root',
@@ -143,7 +144,7 @@ export class App {
       summary: this.trace.summary(),
       httpCheck: this.trace.httpCheck(),
       warnings: this.trace.warnings(),
-      failure: this.trace.failureCode(),
+      failure: this.trace.failure()?.code ?? null,
       anycast: this.trace.enrichedDestination()?.anycast ?? false,
     }),
   );
@@ -157,21 +158,20 @@ export class App {
   });
   /** The hop rows with an "Explain" link: Silent and Internal Hops, and where the ASN changes (#63). */
   protected readonly hopExplanations = computed(() => hopExplanations(this.lessons(), this.trace.hops()));
-  /** Whether the Path Lesson is ready, so "Explain the Path" on the Trace summary can open it. */
-  protected readonly pathReady = computed(() => readyLesson(this.lessons(), 'path') !== null);
-  /** Whether the DNS Lesson is ready, so "Explain DNS" on the DNS panel can open it (#61). */
-  protected readonly dnsReady = computed(() => readyLesson(this.lessons(), 'dns') !== null);
-  /** Whether the HTTP Lesson is ready, so "Explain the HTTP Check" on its panel can open it (#64). */
-  protected readonly httpReady = computed(() => readyLesson(this.lessons(), 'http') !== null);
+  /** The ready Lessons, so a panel's "Explain" link shows only when its Lesson can open (#60, #61, #64). */
+  protected readonly readyLessons = computed(
+    () => new Set(this.lessons().flatMap((lesson) => (lesson.status === 'ready' ? [lesson.id] : []))),
+  );
   /**
    * The open Lesson's Hop when its popup is in the hop list rather than on the globe: the Lesson then
    * offers to show it there, as opening the Lesson never scrolls away from it (#60).
    */
   protected readonly lessonHopInList = computed(() => {
-    const lesson = this.openLesson();
-    const hop = lesson === null ? null : lessonHop(lesson);
+    const hop = this.openLesson() === null ? null : this.lessonOpenedHop();
     return hop !== null && this.selectedHop() === hop && !this.popupOnGlobe() ? hop : null;
   });
+  /** The Hop the open Lesson opened: its focus Hop, or the row whose "Explain" link opened it. */
+  private readonly lessonOpenedHop = signal<number | null>(null);
   /** A Hop picked by a Lesson opens its popup in the hop list where it is, without scrolling to it. */
   protected readonly pickedByLesson = signal(false);
   private readonly walkthroughEntry = viewChild<ElementRef<HTMLButtonElement>>('walkthroughEntry');
@@ -244,13 +244,15 @@ export class App {
 
   /**
    * Opens the Walkthrough at a Lesson: the first ready one by default. A Lesson about a Hop opens that
-   * Hop's popup the way a click on it would, on the globe or in the hop list (#59). The Replay is left as it is.
+   * Hop's popup the way a click on it would, on the globe or in the hop list (#59): its own focus Hop,
+   * or `atHop`, the row whose "Explain" link opened it. The Replay is left as it is.
    */
-  protected openWalkthrough(id: LessonId | null = null): void {
+  protected openWalkthrough(id: LessonId | null = null, atHop: number | null = null): void {
     const lesson = id === null ? firstReadyLesson(this.lessons()) : readyLesson(this.lessons(), id);
     if (lesson === null) return;
     this.openLessonId.set(lesson.id);
-    const hop = lessonHop(lesson);
+    const hop = atHop ?? lessonHop(lesson);
+    this.lessonOpenedHop.set(hop);
     if (hop === null) return;
     this.select(hop);
     this.pickedByLesson.set(true);

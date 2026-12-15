@@ -3,3 +3,35 @@ html {
   color: #1a1a1a;
   background: #fafafa;
 }
+
+/* #59: a panel's heading with its "Explain" link beside it, shared by every panel that has one. */
+.panel-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.75rem;
+}
+
+/* An "Explain" link: a button that reads as a link, as it opens a Lesson rather than acting. */
+.explain-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+/* #59: the one mark for the DNS record that became the Destination, in the DNS panel and the DNS Lesson. */
+.destination-badge {
+  display: inline-block;
+  margin-inline-start: 0.5rem;
+  padding: 0 0.4rem;
+  border-radius: 0.25rem;
+  background: #1d4ed8;
+  color: #fff;
+  font-size: 0.8em;
+  vertical-align: 0.05em;
+}

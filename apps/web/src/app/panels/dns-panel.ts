@@ -7,11 +7,11 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section aria-labelledby="dns-heading">
-      <div class="top">
+      <div class="panel-top">
         <h2 id="dns-heading">DNS</h2>
         <!-- #61: opens the DNS Lesson. -->
         @if (explainable()) {
-          <button type="button" class="explain" (click)="explain.emit()">Explain DNS</button>
+          <button type="button" class="explain-link" (click)="explain.emit()">Explain DNS</button>
         }
       </div>
       <p class="resolver">Resolved by {{ dns().resolver }}</p>
@@ -30,7 +30,7 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
               <td>
                 <code>{{ record.value }}</code>
                 @if (isTraced(record)) {
-                  <span class="badge">Traced</span>
+                  <span class="destination-badge">Destination</span>
                 }
               </td>
               <td>{{ record.ttl === null ? '—' : record.ttl + ' s' }}</td>
@@ -41,21 +41,6 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
     </section>
   `,
   styles: `
-    .top {
-      display: flex;
-      align-items: baseline;
-      gap: 0.75rem;
-    }
-    .explain {
-      padding: 0;
-      border: 0;
-      background: none;
-      font: inherit;
-      color: inherit;
-      text-decoration: underline;
-      text-underline-offset: 0.15em;
-      cursor: pointer;
-    }
     table {
       border-collapse: collapse;
       width: 100%;
@@ -68,14 +53,6 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
     }
     .traced {
       background: #eef6ff;
-    }
-    .badge {
-      margin-left: 0.5rem;
-      padding: 0 0.4rem;
-      border-radius: 0.25rem;
-      background: #1d4ed8;
-      color: #fff;
-      font-size: 0.8em;
     }
     .resolver {
       color: #555;

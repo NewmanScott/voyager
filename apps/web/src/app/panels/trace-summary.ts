@@ -9,30 +9,13 @@ import { destinationLocationText, destinationNetworkText, hopCountText, totalRtt
 @Component({
   selector: 'app-trace-summary',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: `
-    .top {
-      display: flex;
-      align-items: baseline;
-      gap: 0.75rem;
-    }
-    .explain {
-      padding: 0;
-      border: 0;
-      background: none;
-      font: inherit;
-      color: inherit;
-      text-decoration: underline;
-      text-underline-offset: 0.15em;
-      cursor: pointer;
-    }
-  `,
   template: `
     <section aria-labelledby="summary-heading">
-      <div class="top">
+      <div class="panel-top">
         <h2 id="summary-heading">Summary</h2>
         <!-- #59: opens the Path Lesson, which opens the Destination Hop's popup: KEEPS_POPUP, so this click does not close it. -->
         @if (explainable()) {
-          <button type="button" class="explain" data-keeps-popup (click)="explain.emit()">Explain the Path</button>
+          <button type="button" class="explain-link" data-keeps-popup (click)="explain.emit()">Explain the Path</button>
         }
       </div>
       <ul>

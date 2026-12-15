@@ -498,7 +498,8 @@ describe('The DNS Lesson (#61)', () => {
     expect(more).toEqual([]);
     if (name === undefined || address === undefined) throw new Error('the DNS answer has no rows');
     for (const text of ['Name', 'example.com', 'The hostname from the URL.']) expect(within(name).getByText(text)).toBeTruthy();
-    for (const text of ['A', '93.184.215.14', 'IPv4 address, TTL 300 s. The Destination: the address traced.']) {
+    // The same mark and word as the DNS panel's (#59).
+    for (const text of ['A', '93.184.215.14', 'IPv4 address, TTL 300 s.', 'Destination']) {
       expect(within(address).getByText(text)).toBeTruthy();
     }
   });
@@ -617,13 +618,13 @@ describe('"Explain" on hop rows (#63)', () => {
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace({ hops: NETWORK_HOPS }));
 
-    expect(explainIn(hopRow(1)).map((button) => button.textContent.trim())).toEqual(['Explain internal hops']);
+    expect(explainIn(hopRow(1)).map((button) => button.textContent.trim())).toEqual(['Explain Internal Hops']);
     expect(explainIn(hopRow(2))).toEqual([]);
-    expect(explainIn(hopRow(3)).map((button) => button.textContent.trim())).toEqual(['Explain silent hops']);
+    expect(explainIn(hopRow(3)).map((button) => button.textContent.trim())).toEqual(['Explain Silent Hops']);
     expect(explainIn(hopRow(4)).map((button) => button.textContent.trim())).toEqual(['Explain the network change']);
   });
 
-  it('opens the Silent hops Lesson at its first quiet Hop, without opening the clicked row', async () => {
+  it('opens the Silent hops Lesson at the row clicked, opening that Hop', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
@@ -637,7 +638,7 @@ describe('"Explain" on hop rows (#63)', () => {
     expect(document.activeElement).toBe(lessonHeading());
     expect(railButton('Silent hops').getAttribute('aria-current')).toBe('step');
     expect(panel().textContent).toContain('Of the 4 Hops the Probe found, 1 was Silent and 1 was Internal.');
-    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Hop 1']);
+    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Hop 3']);
   });
 
   it('opens the Networks Lesson, listing the networks the Route crossed', async () => {
@@ -665,7 +666,7 @@ describe('"Explain" on hop rows (#63)', () => {
     send('phase', { phase: 'tracing', at: AT });
     for (const hop of NETWORK_HOPS) send('hop', hop);
 
-    expect(explainIn(hopRow(3)).map((button) => button.textContent.trim())).toEqual(['Explain silent hops']);
+    expect(explainIn(hopRow(3)).map((button) => button.textContent.trim())).toEqual(['Explain Silent Hops']);
     expect(explainIn(hopRow(4))).toEqual([]);
   });
 });
@@ -697,11 +698,11 @@ describe('The HTTP Lesson (#64)', () => {
     expect(document.activeElement).toBe(lessonHeading());
     expect(panel().textContent).toContain('Measured by the Probe: Globalping probe, Ashburn, US (AS14618)');
     expect(panel().textContent).toContain(
-      'The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms the traceroute measured to the Destination.',
+      'The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms average round trip the traceroute measured to the Destination.',
     );
   });
 
-  it('gives the waterfall a text equivalent: each part of the time in ms, and one round trip', async () => {
+  it('gives the waterfall a text equivalent: each part of the time in ms, and the average round trip', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
@@ -711,11 +712,11 @@ describe('The HTTP Lesson (#64)', () => {
 
     const times = within(panel()).getByRole('list', { name: 'Where the 41 ms went' });
     expect(within(times).getAllByRole('listitem').map((item) => item.textContent.trim().replace(/\s+/g, ' '))).toEqual([
-      'TCP 4 ms',
-      'TLS 12 ms',
+      'TCP connect 4 ms',
+      'TLS handshake 12 ms',
       'Waiting for first byte 21 ms',
       'Download 4 ms',
-      'One round trip 3.6 ms',
+      'Average round trip 3.6 ms',
     ]);
     // The bar itself is drawn for sight only: the list says the same.
     expect(panel().querySelector('.waterfall')?.getAttribute('aria-hidden')).toBe('true');
@@ -756,7 +757,7 @@ describe('"Explain" on the HTTP Check panel (#64)', () => {
 });
 
 describe('The Limits Lesson (#65)', () => {
-  it('comes last once the Trace is ready, and says an anycast Destination is served from many locations', async () => {
+  it('comes last once the Trace is ready, about the Trace as a whole, and says IPmap found an anycast Destination', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
@@ -768,8 +769,9 @@ describe('The Limits Lesson (#65)', () => {
     expect(lessonHeading().textContent).toBe('What this Trace cannot show');
     expect(within(rail()).getAllByRole('button').at(-1)?.textContent.trim()).toBe('Limits');
     expect(panel().textContent).not.toContain('Measured by');
-    expect(panel().textContent).toContain('This Trace was measured from one place: the Probe, Globalping probe, Ashburn, US (AS14618).');
-    expect(panel().textContent).toContain('The Destination, 93.184.215.14, is anycast');
+    expect(panel().textContent).toContain('About this Trace as a whole');
+    expect(panel().textContent).toContain('This Trace was measured from one place: the Globalping Probe in Ashburn, US (AS14618).');
+    expect(panel().textContent).toContain("RIPE IPmap's lookup found the Destination, 93.184.215.14, to be anycast");
     expect(within(panel()).getByRole('button', { name: 'Done' })).toBeTruthy();
   });
 });
@@ -797,6 +799,19 @@ describe('The Walkthrough of a failed Trace (#65)', () => {
     expect(panel().textContent).toContain('The Voyager server asked DNS for example.com, and the answer held no address to trace');
   });
 
+  it('puts the error box first, before the Walkthrough, which ends with "Try another URL", focusing the URL field', async () => {
+    const { click } = await failWith('DNS_NO_RESULT');
+
+    expect(screen.getByRole('alert').compareDocumentPosition(entryPoint()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    click(entryPoint());
+    click(within(panel()).getByRole('button', { name: 'Next: DNS' }));
+    expect(within(panel()).queryByRole('button', { name: 'Done' })).toBeNull();
+
+    click(within(panel()).getByRole('button', { name: 'Try another URL' }));
+
+    expect(document.activeElement).toBe(screen.getByLabelText('Website URL'));
+  });
+
   it('explains IPv4 and IPv6 for a name with only IPv6 addresses (NO_IPV4)', async () => {
     const { click } = await failWith('NO_IPV4');
 
@@ -806,14 +821,16 @@ describe('The Walkthrough of a failed Trace (#65)', () => {
     expect(lessonHeading().textContent).toBe('Why there was no address to trace');
   });
 
-  it('keeps the Lessons for what arrived when no Hop came in time (TRACE_TIMEOUT)', async () => {
+  it('keeps the Lessons for what arrived when no Hop came in time, then says in Limits there is no Route (TRACE_TIMEOUT)', async () => {
     const { click } = await failWith('TRACE_TIMEOUT', (send) => {
       send('dns', DNS);
     });
 
     click(entryPoint());
 
-    expect(within(rail()).getAllByRole('button').map((button) => button.textContent.trim())).toEqual(['URL', 'DNS']);
+    expect(within(rail()).getAllByRole('button').map((button) => button.textContent.trim())).toEqual(['URL', 'DNS', 'Limits']);
+    click(railButton('Limits'));
+    expect(panel().textContent).toContain('The Trace timed out before any Hop answered, so there is no Route to show.');
   });
 
   it.each(['TRACE_SOURCE_UNAVAILABLE', 'BLOCKED_DESTINATION', 'INTERNAL'])(

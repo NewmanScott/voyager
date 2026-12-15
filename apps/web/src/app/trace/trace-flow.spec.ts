@@ -175,14 +175,14 @@ describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
 
     // The traced IP is known from the dns event, before the Trace completes.
     const tracedEarly = within(panel).getByText('93.184.215.14').closest('tr');
-    expect(tracedEarly?.textContent).toContain('Traced');
+    expect(tracedEarly?.textContent).toContain('Destination');
 
     send(view, stream, 'phase', { phase: 'ready', at: AT });
     send(view, stream, 'completed', readyTrace());
 
     const traced = within(panel).getByText('93.184.215.14').closest('tr');
-    expect(traced?.textContent).toContain('Traced');
-    expect(within(panel).getByText('93.184.215.15').closest('tr')?.textContent).not.toContain('Traced');
+    expect(traced?.textContent).toContain('Destination');
+    expect(within(panel).getByText('93.184.215.15').closest('tr')?.textContent).not.toContain('Destination');
     expect(stream.closed).toBe(true);
   });
 
@@ -408,9 +408,9 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
 
     // Silent and Internal rows carry a link to the Walkthrough's Silent hops Lesson (#63).
     expect(hopRows()).toEqual([
-      ['Hop 1', 'Internal hop Explain internal hops', '—', '—', '—', '0.5 ms', '—'],
+      ['Hop 1', 'Internal hop Explain Internal Hops', '—', '—', '—', '0.5 ms', '—'],
       ['Hop 2', '52.93.28.155', '—', '—', 'Not located yet', '2.1 ms', '0 %'],
-      ['Hop 3', 'No response Explain silent hops', '—', '—', '—', '—', '100 %'],
+      ['Hop 3', 'No response Explain Silent Hops', '—', '—', '—', '—', '100 %'],
       ['Hop 4', '93.184.215.14', 'edge.example.net', '—', 'Not located yet', '3.6 ms', '33.3 %'],
     ]);
   });
@@ -464,9 +464,9 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     send(view, stream, 'completed', readyTrace({ hops: HOPS }));
 
     expect(hopRows().map((cells) => cells[1])).toEqual([
-      'Internal hop Explain internal hops',
+      'Internal hop Explain Internal Hops',
       '52.93.28.155',
-      'No response Explain silent hops',
+      'No response Explain Silent Hops',
       '93.184.215.14',
     ]);
   });

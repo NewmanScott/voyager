@@ -8,11 +8,11 @@ import { httpCheckText } from './http-check-text';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section aria-labelledby="http-check-heading">
-      <div class="top">
+      <div class="panel-top">
         <h2 id="http-check-heading">HTTP Check</h2>
         <!-- #64: opens the HTTP Lesson of the Walkthrough. -->
         @if (explainable()) {
-          <button type="button" class="explain" (click)="explain.emit()">Explain the HTTP Check</button>
+          <button type="button" class="explain-link" (click)="explain.emit()">Explain the HTTP Check</button>
         }
       </div>
       <p>{{ view().outcome }}</p>
@@ -30,21 +30,6 @@ import { httpCheckText } from './http-check-text';
     </section>
   `,
   styles: `
-    .top {
-      display: flex;
-      align-items: baseline;
-      gap: 0.75rem;
-    }
-    .explain {
-      padding: 0;
-      border: 0;
-      background: none;
-      font: inherit;
-      color: inherit;
-      text-decoration: underline;
-      text-underline-offset: 0.15em;
-      cursor: pointer;
-    }
     dl {
       display: grid;
       grid-template-columns: max-content max-content;
