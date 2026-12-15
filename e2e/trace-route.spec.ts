@@ -274,6 +274,8 @@ test.describe('the Viewer Location (#26)', () => {
 });
 
 test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Path and Round trips Lessons, and ends with Done (#60, #62)', async ({ page }) => {
+  // Three Lessons, two of them turning the globe to their Hop: the globe slows every move.
+  test.slow();
   await page.goto('/');
   const submit = page.getByRole('button', { name: 'Trace route' });
   await expect(submit).toBeEnabled();
@@ -316,6 +318,8 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Pa
 });
 
 test('the Round trips Lesson shows a Hop placed implausibly far for its round-trip time as the counter-example (#62)', async ({ page }) => {
+  // The Lesson turns the globe to its Hop, and the globe slows every move.
+  test.slow();
   await page.goto('/');
   const submit = page.getByRole('button', { name: 'Trace route' });
   await expect(submit).toBeEnabled();
