@@ -12,6 +12,7 @@ const STATES: { name: string; reach: (page: Page) => Promise<void> }[] = [
   { name: 'the idle page', reach: async () => {} },
   { name: 'a ready Trace with the Walkthrough open', reach: readyWithWalkthroughOpen },
   { name: 'a failed Trace', reach: failed },
+  { name: 'About & privacy open', reach: aboutOpen },
 ];
 
 const WIDTHS = [
@@ -72,4 +73,10 @@ async function failed(page: Page): Promise<void> {
   await page.getByLabel('Website URL').fill('http://1.1.1.1/');
   await page.getByRole('button', { name: 'Trace route' }).click();
   await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Failed');
+}
+
+/** Opens the About & privacy dialog from the panel header (#74). */
+async function aboutOpen(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'About & privacy' }).click();
+  await expect(page.getByRole('dialog', { name: 'About & privacy' })).toBeVisible();
 }
