@@ -113,5 +113,5 @@ _Avoid_: User location, origin, home
 ## Visualisation
 
 **Replay**:
-The animation that moves a packet marker along a completed Route's drawn arcs, one leg per arc, each taking time in proportion to the round-trip time it adds, then loops. It can be paused, restarted and sped up or slowed down.
+The animation that moves a packet marker along a completed Route's drawn arcs, each arc taking time in proportion to the round-trip time it adds, then loops. It can be paused, restarted and sped up or slowed down.
 _Avoid_: Packet capture, live view, simulation
