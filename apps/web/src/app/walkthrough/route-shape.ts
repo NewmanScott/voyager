@@ -27,6 +27,7 @@ export function silentHopsLesson(trace: WalkthroughTrace): SilentHopsLesson | Wa
       ? { id: 'silent-hops', title: 'Silent hops', heading: SILENT_HEADING, status: 'waiting', reason: 'waiting for the Route' }
       : null;
   }
+  const measurer = routeMeasurer(trace.origin);
   const silent = quiet.filter((hop) => hop.kind === 'silent').length;
   const internal = quiet.length - silent;
   const counts = [
@@ -40,19 +41,19 @@ export function silentHopsLesson(trace: WalkthroughTrace): SilentHopsLesson | Wa
     title: 'Silent hops',
     heading: SILENT_HEADING,
     status: 'ready',
-    measuredBy: routeMeasurer(trace.origin).line,
+    measuredBy: measurer.line,
     whatHappened: [
       discovering
-        ? `Of the ${counted(hops.length, 'Hop', 'Hops')} the Probe has found so far, ${counts}.`
-        : `Of the ${counted(hops.length, 'Hop', 'Hops')} the Probe found, ${counts}.`,
-      ...[passedThrough(hops), discovering ? null : silentTail(hops), internalText(hops)].filter((text) => text !== null),
+        ? `Of the ${counted(hops.length, 'Hop', 'Hops')} ${measurer.name} has found so far, ${counts}.`
+        : `Of the ${counted(hops.length, 'Hop', 'Hops')} ${measurer.name} found, ${counts}.`,
+      ...[passedThrough(hops, measurer.name), discovering ? null : silentTail(hops), internalText(hops)].filter((text) => text !== null),
     ],
     howItWorks: SILENT_HOW_IT_WORKS,
     focusHop: first.index,
   };
 }
 
-/** The share of the Probe's packets a Hop left unanswered: all of them for a Silent Hop; `null` when none or not known. */
+/** The share of the packets sent a Hop left unanswered: all of them for a Silent Hop; `null` when none or not known. */
 function lossOf(hop: Hop): number | null {
   if (hop.kind === 'silent') return 100;
   return hop.kind === 'responding' && hop.lossPercent !== null && hop.lossPercent > 0 ? hop.lossPercent : null;
@@ -62,7 +63,7 @@ function lossOf(hop: Hop): number | null {
  * The first Hop with loss that a later Hop answered beyond: the evidence that its loss was only
  * unanswered packets, not traffic lost on the way. `null` when no Hop answered after the loss.
  */
-function passedThrough(hops: readonly Hop[]): string | null {
+function passedThrough(hops: readonly Hop[], measurer: string): string | null {
   for (const [position, hop] of hops.entries()) {
     const loss = lossOf(hop);
     if (loss === null) continue;
@@ -71,7 +72,7 @@ function passedThrough(hops: readonly Hop[]): string | null {
     if (hop.kind === 'silent') {
       return `Hop ${hop.index} never answered, yet Hop ${beyond.index} beyond it did, so the packets passed through Hop ${hop.index}: it forwarded them without replying.`;
     }
-    return `Hop ${hop.index} left ${loss} % of the Probe's packets unanswered, yet Hop ${beyond.index} beyond it answered, so the packets got through Hop ${hop.index}: it only replied to fewer of them.`;
+    return `Hop ${hop.index} left ${loss} % of ${measurer}'s packets unanswered, yet Hop ${beyond.index} beyond it answered, so the packets got through Hop ${hop.index}: it only replied to fewer of them.`;
   }
   return null;
 }

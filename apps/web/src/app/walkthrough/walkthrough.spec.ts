@@ -199,9 +199,10 @@ describe('the Path Lesson', () => {
   it('names the Voyager server when it traced the Route itself', () => {
     const server = { ...ORIGIN, kind: 'server' as const, label: 'Voyager API (local)' };
 
-    expect(pathOf(trace({ phase: 'tracing', origin: server, hops: ROUTE }))).toMatchObject({
-      measuredBy: 'Measured by the Voyager server: Voyager API (local)',
-    });
+    const path = pathOf(trace({ phase: 'tracing', origin: server, hops: ROUTE }));
+
+    expect(path).toMatchObject({ measuredBy: 'Measured by the Voyager server: Voyager API (local)' });
+    expect(path?.status === 'ready' && path.whatHappened.join(' ')).toContain('So far the Voyager server has found 4 Hops');
   });
 
   it('claims no measurer until the Origin is known', () => {

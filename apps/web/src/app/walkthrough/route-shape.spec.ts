@@ -110,6 +110,16 @@ describe('the Silent hops Lesson', () => {
     expect(textOf(lesson)).not.toContain('Hop 3 never answered');
   });
 
+  it('names the Voyager server, never the Probe, when it traced the Route itself', () => {
+    const server: Origin = { ...ORIGIN, kind: 'server', label: 'Voyager API (local)' };
+    const hops = [internal(1), responding(2, '62.115.123.12', NO_NETWORK, 66.7), silent(3), responding(4, DESTINATION)];
+    const text = textOf(lessonOf(trace({ origin: server, hops }), 'silent-hops'));
+
+    expect(text).toContain('Of the 4 Hops the Voyager server found, 1 was Silent and 1 was Internal.');
+    expect(text).toContain("Hop 2 left 66.7 % of the Voyager server's packets unanswered");
+    expect(text).not.toContain('Probe');
+  });
+
   it("can't tell what happened to a Route that ends in Silent Hops", () => {
     const lesson = lessonOf(trace({ hops: [responding(1, '52.93.28.155'), silent(2), silent(3)] }), 'silent-hops');
 
