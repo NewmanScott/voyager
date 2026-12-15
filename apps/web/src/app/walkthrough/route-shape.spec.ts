@@ -295,23 +295,30 @@ describe('which hop rows have an "Explain" link', () => {
     internal(1),
     responding(2, '213.239.229.1', { asn: 24940, organisation: 'Hetzner Online GmbH' }),
     silent(3),
-    responding(4, '62.115.123.12', { asn: 1299, organisation: null }),
-    responding(5, DESTINATION, { asn: 1299, organisation: null }),
+    silent(4),
+    responding(5, '62.115.123.12', { asn: 1299, organisation: null }),
+    responding(6, DESTINATION, { asn: 1299, organisation: null }),
   ];
   const explanations = (snapshot: WalkthroughTrace) => [...hopExplanations(walkthrough(snapshot), snapshot.hops)];
 
-  it('links Silent and Internal rows to Silent hops and rows where the ASN changes to Networks, no ordinary row', () => {
+  it('links the first row of each run of Silent or Internal rows to Silent hops, and rows where the ASN changes to Networks', () => {
     expect(explanations(trace({ hops: ROUTE }))).toEqual([
-      [1, { lesson: 'silent-hops', label: 'Explain internal hops' }],
-      [3, { lesson: 'silent-hops', label: 'Explain silent hops' }],
-      [4, { lesson: 'networks', label: 'Explain the network change' }],
+      [1, { lesson: 'silent-hops', label: 'Explain Internal Hops' }],
+      [3, { lesson: 'silent-hops', label: 'Explain Silent Hops' }],
+      [5, { lesson: 'networks', label: 'Explain the network change' }],
     ]);
+  });
+
+  it('names both kinds for a run that mixes Silent and Internal rows', () => {
+    const hops = [internal(1), silent(2), responding(3, DESTINATION)];
+
+    expect(explanations(trace({ hops }))).toEqual([[1, { lesson: 'silent-hops', label: 'Explain Silent and Internal Hops' }]]);
   });
 
   it('links no row to a Lesson still waiting', () => {
     expect(explanations(trace({ phase: 'tracing', hops: ROUTE }))).toEqual([
-      [1, { lesson: 'silent-hops', label: 'Explain internal hops' }],
-      [3, { lesson: 'silent-hops', label: 'Explain silent hops' }],
+      [1, { lesson: 'silent-hops', label: 'Explain Internal Hops' }],
+      [3, { lesson: 'silent-hops', label: 'Explain Silent Hops' }],
     ]);
   });
 

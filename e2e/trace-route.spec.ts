@@ -314,7 +314,7 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Pa
   // A Silent row's own link opens the Silent hops Lesson, back up at the panel (#63).
   const hops = page.getByRole('region', { name: 'Hops' });
   await hops.getByRole('row').filter({ has: page.getByRole('button', { name: 'Hop 4', exact: true }) })
-    .getByRole('button', { name: 'Explain silent hops' }).click();
+    .getByRole('button', { name: 'Explain Silent Hops' }).click();
   await expect(heading).toHaveText('Why some Hops stay quiet');
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport();

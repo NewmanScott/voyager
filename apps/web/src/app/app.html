@@ -152,7 +152,7 @@
       [inlinePopup]="!popupOnGlobe()"
       [revealPopup]="!pickedByLesson()"
       [explanations]="hopExplanations()"
-      (explain)="openWalkthrough($event)"
+      (explain)="openWalkthrough($event.lesson, $event.hop)"
     />
   }
 </main>

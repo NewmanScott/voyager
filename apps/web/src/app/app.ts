@@ -167,10 +167,11 @@ export class App {
    * offers to show it there, as opening the Lesson never scrolls away from it (#60).
    */
   protected readonly lessonHopInList = computed(() => {
-    const lesson = this.openLesson();
-    const hop = lesson === null ? null : lessonHop(lesson);
+    const hop = this.openLesson() === null ? null : this.lessonOpenedHop();
     return hop !== null && this.selectedHop() === hop && !this.popupOnGlobe() ? hop : null;
   });
+  /** The Hop the open Lesson opened: its focus Hop, or the row whose "Explain" link opened it. */
+  private readonly lessonOpenedHop = signal<number | null>(null);
   /** A Hop picked by a Lesson opens its popup in the hop list where it is, without scrolling to it. */
   protected readonly pickedByLesson = signal(false);
   private readonly walkthroughEntry = viewChild<ElementRef<HTMLButtonElement>>('walkthroughEntry');
@@ -243,13 +244,15 @@ export class App {
 
   /**
    * Opens the Walkthrough at a Lesson: the first ready one by default. A Lesson about a Hop opens that
-   * Hop's popup the way a click on it would, on the globe or in the hop list (#59). The Replay is left as it is.
+   * Hop's popup the way a click on it would, on the globe or in the hop list (#59): its own focus Hop,
+   * or `atHop`, the row whose "Explain" link opened it. The Replay is left as it is.
    */
-  protected openWalkthrough(id: LessonId | null = null): void {
+  protected openWalkthrough(id: LessonId | null = null, atHop: number | null = null): void {
     const lesson = id === null ? firstReadyLesson(this.lessons()) : readyLesson(this.lessons(), id);
     if (lesson === null) return;
     this.openLessonId.set(lesson.id);
-    const hop = lessonHop(lesson);
+    const hop = atHop ?? lessonHop(lesson);
+    this.lessonOpenedHop.set(hop);
     if (hop === null) return;
     this.select(hop);
     this.pickedByLesson.set(true);

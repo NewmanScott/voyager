@@ -617,13 +617,13 @@ describe('"Explain" on hop rows (#63)', () => {
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace({ hops: NETWORK_HOPS }));
 
-    expect(explainIn(hopRow(1)).map((button) => button.textContent.trim())).toEqual(['Explain internal hops']);
+    expect(explainIn(hopRow(1)).map((button) => button.textContent.trim())).toEqual(['Explain Internal Hops']);
     expect(explainIn(hopRow(2))).toEqual([]);
-    expect(explainIn(hopRow(3)).map((button) => button.textContent.trim())).toEqual(['Explain silent hops']);
+    expect(explainIn(hopRow(3)).map((button) => button.textContent.trim())).toEqual(['Explain Silent Hops']);
     expect(explainIn(hopRow(4)).map((button) => button.textContent.trim())).toEqual(['Explain the network change']);
   });
 
-  it('opens the Silent hops Lesson at its first quiet Hop, without opening the clicked row', async () => {
+  it('opens the Silent hops Lesson at the row clicked, opening that Hop', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
@@ -637,7 +637,7 @@ describe('"Explain" on hop rows (#63)', () => {
     expect(document.activeElement).toBe(lessonHeading());
     expect(railButton('Silent hops').getAttribute('aria-current')).toBe('step');
     expect(panel().textContent).toContain('Of the 4 Hops the Probe found, 1 was Silent and 1 was Internal.');
-    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Hop 1']);
+    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Hop 3']);
   });
 
   it('opens the Networks Lesson, listing the networks the Route crossed', async () => {
@@ -665,7 +665,7 @@ describe('"Explain" on hop rows (#63)', () => {
     send('phase', { phase: 'tracing', at: AT });
     for (const hop of NETWORK_HOPS) send('hop', hop);
 
-    expect(explainIn(hopRow(3)).map((button) => button.textContent.trim())).toEqual(['Explain silent hops']);
+    expect(explainIn(hopRow(3)).map((button) => button.textContent.trim())).toEqual(['Explain Silent Hops']);
     expect(explainIn(hopRow(4))).toEqual([]);
   });
 });
