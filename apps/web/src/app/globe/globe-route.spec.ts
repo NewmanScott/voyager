@@ -353,6 +353,10 @@ describe('toGlobeRoute: countries of country-only Hops (#45)', () => {
     expect(toGlobeRoute(input({ hops })).countries).toEqual([]);
   });
 
+  it('shades no country for a code that is not ISO 3166-1 alpha-2, which has no shape', () => {
+    expect(toGlobeRoute(input({ hops: [countryOnly(4, 'Sweden'), countryOnly(5, 'se')] })).countries).toEqual([]);
+  });
+
   it('marks a country highlighted or selected when one of its Hops is, and faint until the Trace is ready', () => {
     const hops = [countryOnly(4, 'SE'), countryOnly(5, 'DE')];
     const { countries } = toGlobeRoute(input({ phase: 'enriching', hops, highlightedHop: 4, selectedHop: 5 }));

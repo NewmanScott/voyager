@@ -1,4 +1,4 @@
-import type { GeoPoint, Hop, Origin } from '@voyager/contracts';
+import { CountryCode, type GeoPoint, type Hop, type Origin } from '@voyager/contracts';
 import { locationText } from '../panels/route-text';
 import type { HopSelection } from '../trace/selection';
 import type { ClientPhase } from '../trace/trace-store';
@@ -83,8 +83,7 @@ export interface GlobeCountryHop {
  */
 export interface GlobeCountry {
   id: string;
-  /** ISO 3166-1 alpha-2. */
-  country: string;
+  country: CountryCode;
   /** Its country-only Hops, in TTL order. */
   hops: GlobeCountryHop[];
   /** "Hop 2, 4–6: somewhere in Sweden (country only)". */
@@ -193,7 +192,7 @@ export function toGlobeRoute({
     });
   }
   const arcs = arcsBetween(markers, hops, faint);
-  const countries = shadedCountries(hops).map((country) => ({
+  const countries = countryOnlyGroups(hops).map((country) => ({
     ...country,
     faint,
     highlighted: country.hops.some(({ index }) => highlightedHop === index),
@@ -206,7 +205,7 @@ export function toGlobeRoute({
 const COUNTRY_NAMES = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'code' });
 
 /** A country's English name, or its code when Intl doesn't know it. */
-function countryName(code: string): string {
+function countryName(code: CountryCode): string {
   try {
     return COUNTRY_NAMES.of(code) ?? code;
   } catch {
@@ -226,13 +225,16 @@ function indexRuns(indexes: readonly number[]): string {
   return runs.map(([first, last]) => (first === last ? `${first}` : `${first}–${last}`)).join(', ');
 }
 
-/** The countries of the Responding Hops that are country-only (and so have a country), grouped by code. */
-function shadedCountries(hops: readonly Hop[]): Pick<GlobeCountry, 'id' | 'country' | 'hops' | 'label'>[] {
-  const byCountry = new Map<string, RespondingHop[]>();
+/**
+ * The Responding Hops that are country-only, grouped by country code. A code that is not ISO 3166-1
+ * alpha-2 has no shape to shade, so its Hops are left to the hop list.
+ */
+function countryOnlyGroups(hops: readonly Hop[]): Pick<GlobeCountry, 'id' | 'country' | 'hops' | 'label'>[] {
+  const byCountry = new Map<CountryCode, RespondingHop[]>();
   for (const hop of hops) {
     if (hop.kind !== 'responding' || hop.placement.placed || hop.placement.reason !== 'country-only') continue;
-    const country = hop.location.country;
-    if (country !== null) byCountry.set(country, [...(byCountry.get(country) ?? []), hop]);
+    const country = CountryCode.safeParse(hop.location.country);
+    if (country.success) byCountry.set(country.data, [...(byCountry.get(country.data) ?? []), hop]);
   }
   return [...byCountry].map(([country, inCountry]) => ({
     id: `country-${country}`,

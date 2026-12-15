@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/angular';
+import { CountryCode, type CountryShape } from '@voyager/contracts';
 import type { GlobeInstance } from 'globe.gl';
-import { GLOBE_LIBRARY, GlobeViewComponent, type CountryShape, type GlobeLibrary, type HopFocus } from './globe-view';
+import { GLOBE_LIBRARY, GlobeViewComponent, type GlobeLibrary, type HopFocus } from './globe-view';
 import { KEEPS_POPUP } from '../trace/selection';
 import type { GlobeArc, GlobeCountry, GlobeLabel, GlobeMarker } from './globe-route';
 
@@ -43,10 +44,10 @@ class FakeGlobe {
 
 const LAND = [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [] } }];
 
-/** Sweden's shape, with the point Natural Earth puts its label at. Singapore has none at 110m. */
+/** Sweden's shape, with the point inside it where Natural Earth puts its label. Singapore has none at 110m. */
 const SWEDEN: CountryShape = {
-  country: 'SE',
-  labelPoint: { lat: 65.85, lng: 19.01 },
+  country: CountryCode.parse('SE'),
+  interiorPoint: { lat: 65.85, lng: 19.01 },
   geometry: { type: 'Polygon', coordinates: [] },
 };
 
@@ -99,7 +100,7 @@ const SOLID: GlobeArc = { ...GAP, id: 'solid', hiddenHops: 0, dashed: false, lab
 
 const IN_SWEDEN: GlobeCountry = {
   id: 'country-SE',
-  country: 'SE',
+  country: CountryCode.parse('SE'),
   hops: [
     { index: 5, label: 'Hop 5: 192.0.2.5' },
     { index: 6, label: 'Hop 6: 192.0.2.6' },
@@ -109,7 +110,7 @@ const IN_SWEDEN: GlobeCountry = {
   highlighted: false,
   selected: false,
 };
-const IN_SINGAPORE: GlobeCountry = { ...IN_SWEDEN, id: 'country-SG', country: 'SG', label: 'Hop 5–6: somewhere in Singapore (country only)' };
+const IN_SINGAPORE: GlobeCountry = { ...IN_SWEDEN, id: 'country-SG', country: CountryCode.parse('SG'), label: 'Hop 5–6: somewhere in Singapore (country only)' };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -128,9 +129,10 @@ async function renderGlobe(
   const markerHover = vi.fn<(marker: GlobeMarker | null) => void>();
   const loadFailure = vi.fn<() => void>();
   const countryHopPick = vi.fn<(hopIndex: number) => void>();
+  const countryShapesLoad = vi.fn<(countries: ReadonlySet<CountryCode>) => void>();
   const view = await render(GlobeViewComponent, {
     inputs: { markers: [ORIGIN, HOP], arcs: [GAP], labels: [LABEL], countries: [], focusedHopId: null, ...inputs },
-    on: { markerClick, markerHover, loadFailure, countryHopPick },
+    on: { markerClick, markerHover, loadFailure, countryHopPick, countryShapesLoad },
     providers: [{ provide: GLOBE_LIBRARY, useValue: load }],
   });
   await settle();
@@ -138,7 +140,7 @@ async function renderGlobe(
   // The country shapes load once the first country is given.
   await settle();
   view.detectChanges();
-  return { ...view, markerClick, markerHover, loadFailure, countryHopPick, globe: () => FakeGlobe.instances[0] };
+  return { ...view, markerClick, markerHover, loadFailure, countryHopPick, countryShapesLoad, globe: () => FakeGlobe.instances[0] };
 }
 
 /** The HTML element globe.gl would place for the datum at `index` of `htmlElementsData`. */
@@ -480,7 +482,7 @@ describe('GlobeViewComponent (ADR-0001)', () => {
     }
 
     it('shades each country that has a shape above the land, with its label, and none that has not', async () => {
-      const { globe, fixture } = await renderGlobe({ countries: [IN_SWEDEN, IN_SINGAPORE] });
+      const { globe } = await renderGlobe({ countries: [IN_SWEDEN, IN_SINGAPORE] });
       const fake = globe();
       if (!fake) throw new Error('no globe');
 
@@ -490,7 +492,12 @@ describe('GlobeViewComponent (ADR-0001)', () => {
       expect(polygonAccessor(fake, 'polygonLabel', sweden)).toBe('Hop 5–6: somewhere in Sweden (country only)');
       expect(Number(polygonAccessor(fake, 'polygonAltitude', sweden))).toBeGreaterThan(Number(polygonAccessor(fake, 'polygonAltitude', LAND[0] ?? {})));
       expect(polygonAccessor(fake, 'polygonCapColor', sweden)).not.toBe(polygonAccessor(fake, 'polygonCapColor', LAND[0] ?? {}));
-      expect([...fixture.componentInstance.shadedCountries()]).toEqual(['SE']);
+    });
+
+    it('reports which countries have a shape once the shapes load, so the page knows where popups open', async () => {
+      const { countryShapesLoad } = await renderGlobe({ countries: [IN_SWEDEN, IN_SINGAPORE] });
+
+      expect(countryShapesLoad).toHaveBeenCalledExactlyOnceWith(new Set(['SE']));
     });
 
     it('draws a highlighted country brighter, and a faint one fainter (FR-14)', async () => {
@@ -592,7 +599,7 @@ describe('GlobeViewComponent (ADR-0001)', () => {
       expect(htmlElementAt(globe, 1).textContent).toContain('Popup of Hop 4');
     });
 
-    it("attaches the popup of a country's Hop picked in the hop list at the country's label point", async () => {
+    it("attaches the popup of a country's Hop picked in the hop list at the point inside the country", async () => {
       const { globe } = await renderWithPopup([ORIGIN], [{ ...IN_SWEDEN, selected: true }]);
 
       expect(lastElementPoint(globe)).toEqual([65.85, 19.01]);
