@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { PREFERS_REDUCED_MOTION } from '../globe/replay-player';
 import { KEEPS_POPUP } from '../trace/selection';
-import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, whatFollows } from './walkthrough';
+import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, roundTripsView, whatFollows } from './walkthrough';
 
 /**
  * The open Walkthrough (#59): the rail of Lessons, the current Lesson with who measured it, what
@@ -74,6 +74,27 @@ import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, what
         }
         @for (paragraph of lesson().whatHappened; track $index) {
           <p>{{ paragraph }}</p>
+        }
+        <!-- #62: the sum laid out, the shortest possible round trip and the measured one drawn to scale. -->
+        @if (roundTrips(); as roundTrips) {
+          @for (sum of roundTrips.sums; track sum.hop) {
+            <div class="sum" [class.impossible]="sum.impossible" role="group" [attr.aria-labelledby]="'sum-' + sum.hop">
+              <p class="sum-title" [id]="'sum-' + sum.hop">{{ sum.title }}</p>
+              <p class="distance"><strong>About {{ sum.distance }} km</strong> from the Origin</p>
+              <div class="bar-row">
+                <p><strong>At least {{ sum.minimumMs }} ms</strong> there and back at the speed of light in fibre</p>
+                <span class="bar floor" aria-hidden="true" [style.inline-size.%]="sum.minimumShare"></span>
+              </div>
+              <div class="bar-row">
+                <p>
+                  <strong>{{ sum.measuredMs }} ms</strong> measured by {{ roundTrips.measurer }}, at its fastest{{
+                    sum.impossible ? ': faster than light allows' : ''
+                  }}
+                </p>
+                <span class="bar measured" aria-hidden="true" [style.inline-size.%]="sum.measuredShare"></span>
+              </div>
+            </div>
+          }
         }
         <!-- #60: the Hop's popup opened in the hop list, which a Lesson never scrolls to by itself. -->
         @if (hopInList(); as hop) {
@@ -247,8 +268,45 @@ import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, what
       text-underline-offset: 0.15em;
       cursor: pointer;
     }
+    /* #62: the sum, its two round trips drawn to one scale. */
+    .sum {
+      display: grid;
+      gap: 0.5rem;
+      margin: 1.25rem 0 0;
+      padding-top: 0.75rem;
+      border-top: 1px solid #e5e5e5;
+      font-variant-numeric: tabular-nums;
+    }
+    .sum p {
+      margin: 0;
+    }
+    .sum-title {
+      font-weight: 600;
+    }
+    .distance {
+      color: #444;
+    }
+    .bar-row {
+      display: grid;
+      gap: 0.25rem;
+    }
+    .bar {
+      display: block;
+      min-inline-size: 2px;
+      block-size: 0.5rem;
+      border-radius: 0.25rem;
+    }
+    .floor {
+      background: #9a9384;
+    }
+    .measured {
+      background: #ca8a04;
+    }
+    .impossible .measured {
+      background: #b42318;
+    }
     details {
-      margin-top: 0.75rem;
+      margin-top: 1rem;
     }
     summary {
       cursor: pointer;
@@ -283,6 +341,10 @@ export class WalkthroughPanel {
   protected readonly next = computed(() => {
     const following = this.following();
     return following.to === 'lesson' ? following.lesson : null;
+  });
+  protected readonly roundTrips = computed(() => {
+    const lesson = this.lesson();
+    return lesson.id === 'round-trips' ? roundTripsView(lesson) : null;
   });
   protected readonly urlParts = computed(() => {
     const lesson = this.lesson();
