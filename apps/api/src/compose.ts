@@ -18,7 +18,7 @@ import { FakeTraceSource, loadRecording } from './trace-sources/fake-trace-sourc
 import { GlobalpingTraceSource } from './trace-sources/globalping-trace-source.js';
 import type { TraceSource } from './trace-sources/trace-source.js';
 import { Traces } from './traces/traces.js';
-import { geoLiteViewerCountry, type ViewerCountryLookup } from './viewer/viewer.js';
+import { geoLiteViewerCountry, geoLiteViewerLocation, type ViewerCountryLookup } from './viewer/viewer.js';
 
 /**
  * The composition root: the only module allowed to import every other one, to wire them
@@ -106,6 +106,7 @@ export async function composeApp(config: Config, options: ComposeOptions = {}): 
     ...(options.logStream ? { logStream: options.logStream } : {}),
     ...(options.heartbeatMs !== undefined ? { heartbeatMs: options.heartbeatMs } : {}),
     viewerCountry: options.viewerCountry ?? geoLiteViewerCountry(geo),
+    viewerLocation: geoLiteViewerLocation(geo),
     traces: (log) =>
       new Traces({
         store,
