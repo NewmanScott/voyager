@@ -224,3 +224,64 @@ export function destinationNetworkText({ network }: Destination): string {
 export function destinationLocationText({ location, anycast }: Destination): string {
   return `Destination location: ${anycast ? ANYCAST : locationText(location)}`;
 }
+
+/** One chip of the Hop strip (#70): the Origin, or a Hop, as short text. */
+export interface RouteChip {
+  selection: HopSelection;
+  /** "Origin" or "Hop 5". */
+  label: string;
+  /** A Responding Hop's or the Origin's place; "No response" or "Internal hop" for a quiet Hop. */
+  place: string;
+  /** Average RTT, or `null` where there is none (the Origin, a Silent Hop). */
+  rtt: string | null;
+  quiet: boolean;
+  destination: boolean;
+  /** Its accessible name, which begins with what the chip shows (WCAG 2.5.3). */
+  name: string;
+}
+
+/** City and country, short: the chip has no room for "(approximate)", which the globe's caption says. */
+function shortPlace({ city, country }: GeoLocation): string | null {
+  const place = [city, country].filter((part) => part !== null).join(', ');
+  return place === '' ? null : place;
+}
+
+function chipPlace(hop: Hop): string {
+  switch (hop.kind) {
+    case 'responding':
+      if (!hop.enriched) return 'Not located yet';
+      if (!hop.placement.placed && hop.placement.reason === 'anycast') return 'Anycast';
+      return shortPlace(hop.location) ?? 'No location';
+    case 'silent':
+      return 'No response';
+    case 'internal':
+      return 'Internal hop';
+  }
+}
+
+function chipName(parts: readonly (string | null)[]): string {
+  return parts.filter((part) => part !== null).join(', ');
+}
+
+/** The Origin's chip: the Probe's place. */
+export function originChip({ location }: Origin): RouteChip {
+  const place = shortPlace(location) ?? 'No location';
+  return { selection: 'origin', label: 'Origin', place, rtt: null, quiet: false, destination: false, name: chipName(['Origin', place]) };
+}
+
+/** A Hop's chip: its number, place or quiet label, and average RTT; the Destination marked. */
+export function hopChip(hop: Hop, destinationIp: string | null): RouteChip {
+  const label = `Hop ${hop.index}`;
+  const place = chipPlace(hop);
+  const rtt = hop.kind === 'silent' || hop.rtt === null ? null : formatMs(hop.rtt.avgMs);
+  const destination = hop.kind === 'responding' && hop.ip === destinationIp;
+  return {
+    selection: hop.index,
+    label,
+    place,
+    rtt,
+    quiet: hop.kind !== 'responding',
+    destination,
+    name: chipName([label, destination ? 'Destination' : null, place, rtt === null ? null : `${rtt} average round trip`]),
+  };
+}

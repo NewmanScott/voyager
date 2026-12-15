@@ -24,6 +24,7 @@ import { DnsPanel } from './panels/dns-panel';
 import { FailureNotice } from './panels/failure-notice';
 import { HopList } from './panels/hop-list';
 import { HopPopup } from './panels/hop-popup';
+import { HopStrip } from './panels/hop-strip';
 import { HttpCheckPanel } from './panels/http-check-panel';
 import { PhaseIndicator } from './panels/phase-indicator';
 import { ReplayControls } from './panels/replay-controls';
@@ -54,6 +55,7 @@ import { hopExplanations } from './walkthrough/hop-explanations';
     HttpCheckPanel,
     HopList,
     HopPopup,
+    HopStrip,
     GlobeViewComponent,
     GlobeFallback,
     ReplayControls,

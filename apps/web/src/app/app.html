@@ -197,38 +197,53 @@
 
 <!-- FR-15: the main view, filling the rest of the screen. Without WebGL the 2D route summary takes its place (FR-27). -->
 <section class="stage" aria-label="Route map">
-  @if (webGl) {
-    <app-globe-view
-      [markers]="globeRoute().markers"
-      [arcs]="globeRoute().arcs"
-      [labels]="globeRoute().labels"
-      [countries]="globeRoute().countries"
-      [focusedHopId]="focusedHopId()"
-      [packet]="packet()"
-      [viewer]="viewerLocationView().marker"
-      (markerClick)="onMarkerClick($event)"
-      (countryHopPick)="select($event)"
-      (countryShapesLoad)="countriesWithShapes.set($event)"
-      (markerHover)="onMarkerHover($event)"
-      (loadFailure)="globeFailed.set(true)"
-    >
-      <!-- FR-17: attached to the selected marker or shaded country (#45). Any other Hop has its popup in the hop list. -->
-      @if (popupOnGlobe() && popupDetails(); as details) {
-        <app-hop-popup [details]="details" (closed)="select(null)" />
+  <div class="stage-view">
+    @if (webGl) {
+      <app-globe-view
+        [markers]="globeRoute().markers"
+        [arcs]="globeRoute().arcs"
+        [labels]="globeRoute().labels"
+        [countries]="globeRoute().countries"
+        [focusedHopId]="focusedHopId()"
+        [packet]="packet()"
+        [viewer]="viewerLocationView().marker"
+        (markerClick)="onMarkerClick($event)"
+        (countryHopPick)="select($event)"
+        (countryShapesLoad)="countriesWithShapes.set($event)"
+        (markerHover)="onMarkerHover($event)"
+        (loadFailure)="globeFailed.set(true)"
+      >
+        <!-- FR-17: attached to the selected marker or shaded country (#45). Any other Hop has its popup in the hop list. -->
+        @if (popupOnGlobe() && popupDetails(); as details) {
+          <app-hop-popup [details]="details" (closed)="select(null)" />
+        }
+      </app-globe-view>
+      <!-- FR-22: hidden until there is a Replay, and without WebGL (FR-27). -->
+      @if (replayable() && replay.clock(); as clock) {
+        <div class="stage-replay">
+          <app-replay-controls
+            [clock]="clock"
+            (togglePlaying)="replay.togglePlaying()"
+            (restart)="replay.restart()"
+            (speedChange)="replay.setSpeed($event)"
+          />
+        </div>
       }
-    </app-globe-view>
-    <!-- FR-22: hidden until there is a Replay, and without WebGL (FR-27). -->
-    @if (replayable() && replay.clock(); as clock) {
-      <div class="stage-replay">
-        <app-replay-controls
-          [clock]="clock"
-          (togglePlaying)="replay.togglePlaying()"
-          (restart)="replay.restart()"
-          (speedChange)="replay.setSpeed($event)"
-        />
-      </div>
+    } @else {
+      <app-globe-fallback [route]="globeRoute()" />
     }
-  } @else {
-    <app-globe-fallback [route]="globeRoute()" />
+  </div>
+
+  <!-- FR-43: the Route in order under the globe, or beside the 2D route summary (FR-27), once the Trace has an Origin or a Hop. -->
+  @if (trace.origin() !== null || trace.hops().length > 0) {
+    <app-hop-strip
+      class="stage-strip"
+      [origin]="trace.origin()"
+      [hops]="trace.hops()"
+      [destinationIp]="destinationIp()"
+      [(highlightedHop)]="highlightedHop"
+      [selectedHop]="selectedHop()"
+      (selectedHopChange)="select($event)"
+    />
   }
 </section>
