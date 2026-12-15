@@ -126,18 +126,18 @@
     <app-trace-summary
       [summary]="summary"
       [destination]="trace.enrichedDestination()"
-      [explainable]="pathReady()"
+      [explainable]="readyLessons().has('path')"
       (explain)="openWalkthrough('path')"
     />
   }
 
   <!-- FR-10: from the same Probe as the Route (ADR-0003). -->
   @if (trace.httpCheck(); as httpCheck) {
-    <app-http-check-panel [check]="httpCheck" [explainable]="httpReady()" (explain)="openWalkthrough('http')" />
+    <app-http-check-panel [check]="httpCheck" [explainable]="readyLessons().has('http')" (explain)="openWalkthrough('http')" />
   }
 
   @if (trace.dns(); as dns) {
-    <app-dns-panel [dns]="dns" [explainable]="dnsReady()" (explain)="openWalkthrough('dns')" />
+    <app-dns-panel [dns]="dns" [explainable]="readyLessons().has('dns')" (explain)="openWalkthrough('dns')" />
   }
 
   <!-- FR-6: Hops appear as they are discovered, during tracing. -->

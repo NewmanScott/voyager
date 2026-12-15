@@ -8,6 +8,8 @@ export interface FailureExplanation {
   action: FailureAction;
   /** The API's short technical reason (`failed` event `message`), shown under the explanation. */
   detail?: string;
+  /** The `failed` event's code; absent for a refused Target and a failure with no code. */
+  code?: FailureCode;
 }
 
 /**

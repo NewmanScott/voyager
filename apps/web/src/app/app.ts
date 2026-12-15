@@ -144,7 +144,7 @@ export class App {
       summary: this.trace.summary(),
       httpCheck: this.trace.httpCheck(),
       warnings: this.trace.warnings(),
-      failure: this.trace.failureCode(),
+      failure: this.trace.failure()?.code ?? null,
       anycast: this.trace.enrichedDestination()?.anycast ?? false,
     }),
   );
@@ -158,12 +158,10 @@ export class App {
   });
   /** The hop rows with an "Explain" link: Silent and Internal Hops, and where the ASN changes (#63). */
   protected readonly hopExplanations = computed(() => hopExplanations(this.lessons(), this.trace.hops()));
-  /** Whether the Path Lesson is ready, so "Explain the Path" on the Trace summary can open it. */
-  protected readonly pathReady = computed(() => readyLesson(this.lessons(), 'path') !== null);
-  /** Whether the DNS Lesson is ready, so "Explain DNS" on the DNS panel can open it (#61). */
-  protected readonly dnsReady = computed(() => readyLesson(this.lessons(), 'dns') !== null);
-  /** Whether the HTTP Lesson is ready, so "Explain the HTTP Check" on its panel can open it (#64). */
-  protected readonly httpReady = computed(() => readyLesson(this.lessons(), 'http') !== null);
+  /** The ready Lessons, so a panel's "Explain" link shows only when its Lesson can open (#60, #61, #64). */
+  protected readonly readyLessons = computed(
+    () => new Set(this.lessons().flatMap((lesson) => (lesson.status === 'ready' ? [lesson.id] : []))),
+  );
   /**
    * The open Lesson's Hop when its popup is in the hop list rather than on the globe: the Lesson then
    * offers to show it there, as opening the Lesson never scrolls away from it (#60).
