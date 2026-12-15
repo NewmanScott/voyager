@@ -74,6 +74,8 @@ export class App {
 
   /** globe.gl could not be loaded, so, as without WebGL, every popup opens in the hop list (FR-27). */
   protected readonly globeFailed = signal(false);
+  /** There is a globe: WebGL is available and globe.gl loaded (FR-27). */
+  private readonly globeWorking = computed(() => this.webGl && !this.globeFailed());
   /** The countries the globe has a shape for, once it has loaded them (#45). */
   protected readonly countriesWithShapes = signal<ReadonlySet<CountryCode>>(new Set());
   /**
@@ -82,7 +84,7 @@ export class App {
    * has its popup under its row in the hop list instead, as without WebGL (FR-27).
    */
   protected readonly popupOnGlobe = computed(
-    () => this.webGl && !this.globeFailed() && isPopupOnGlobe(this.globeRoute(), this.countriesWithShapes()),
+    () => this.globeWorking() && isPopupOnGlobe(this.globeRoute(), this.countriesWithShapes()),
   );
 
   protected readonly replay = inject(ReplayPlayer);
@@ -93,7 +95,7 @@ export class App {
    * WebGL, or globe.gl failed to load) there is nothing to animate, so its controls are hidden (FR-27).
    */
   protected readonly replayable = computed(
-    () => this.webGl && !this.globeFailed() && this.trace.phase() === 'ready' && this.replaySegments().length > 0,
+    () => this.globeWorking() && this.trace.phase() === 'ready' && this.replaySegments().length > 0,
   );
   /** Where the globe draws the packet; `null` with no Replay. */
   protected readonly packet = computed(() => {

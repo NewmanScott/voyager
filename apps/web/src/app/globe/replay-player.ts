@@ -56,19 +56,22 @@ export class ReplayPlayer {
   }
 
   togglePlaying(): void {
-    const clock = this.state();
-    if (clock !== null) this.set({ ...clock, playing: !clock.playing });
+    this.update((clock) => ({ ...clock, playing: !clock.playing }));
   }
 
   /** Back to the Origin, playing or paused as it was. */
   restart(): void {
-    const clock = this.state();
-    if (clock !== null) this.set({ ...clock, elapsedMs: 0 });
+    this.update((clock) => ({ ...clock, elapsedMs: 0 }));
   }
 
   setSpeed(speed: ReplaySpeed): void {
+    this.update((clock) => ({ ...clock, speed }));
+  }
+
+  /** Changes the Replay's clock; with no Replay there is nothing to change. */
+  private update(change: (clock: ReplayClock) => ReplayClock): void {
     const clock = this.state();
-    if (clock !== null) this.set({ ...clock, speed });
+    if (clock !== null) this.set(change(clock));
   }
 
   private set(clock: ReplayClock | null): void {
