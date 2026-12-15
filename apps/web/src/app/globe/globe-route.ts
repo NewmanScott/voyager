@@ -1,4 +1,4 @@
-import type { GeoPoint, Hop, Origin } from '@voyager/contracts';
+import { CountryCode, type GeoPoint, type Hop, type Origin } from '@voyager/contracts';
 import { locationText } from '../panels/route-text';
 import type { HopSelection } from '../trace/selection';
 import type { ClientPhase } from '../trace/trace-store';
@@ -69,12 +69,41 @@ export interface GlobeLabel {
   faint: boolean;
 }
 
+/** A Hop in a shaded country's list, which the Viewer picks to open its popup (FR-17). */
+export interface GlobeCountryHop {
+  index: number;
+  /** "Hop 4: 192.0.2.4". */
+  label: string;
+}
+
+/**
+ * A country shaded on the globe because Hops are located only to it (#45). The API has checked its
+ * nearest edge against each Hop's round-trip time, so the Hops could be anywhere in it. The view turns
+ * the code into a shape; a country with no shape at 110m is not shaded.
+ */
+export interface GlobeCountry {
+  id: string;
+  country: CountryCode;
+  /** Its country-only Hops, in TTL order. */
+  hops: GlobeCountryHop[];
+  /** "Hop 2, 4–6: somewhere in Sweden (country only)". */
+  label: string;
+  /** Drawn faint until the Trace is `ready`. */
+  faint: boolean;
+  /** One of its Hops is highlighted, in the hop list or on the globe (FR-14). */
+  highlighted: boolean;
+  /** One of its Hops has its popup open, so the popup is attached here (FR-17). */
+  selected: boolean;
+}
+
 export interface GlobeRoute {
   /** In Route order: the Origin, then Placed Hops in TTL order, the Destination last. */
   markers: GlobeMarker[];
   arcs: GlobeArc[];
   /** One for each dashed arc long enough to hold it, in Route order. */
   labels: GlobeLabel[];
+  /** One for each country with country-only Hops, in the order of their first Hop. */
+  countries: GlobeCountry[];
 }
 
 const ORIGIN_COLOUR = '#e5e7eb';
@@ -163,7 +192,56 @@ export function toGlobeRoute({
     });
   }
   const arcs = arcsBetween(markers, hops, faint);
-  return { markers, arcs, labels: gapLabels(arcs) };
+  const countries = countryOnlyGroups(hops).map((country) => ({
+    ...country,
+    faint,
+    highlighted: country.hops.some(({ index }) => highlightedHop === index),
+    selected: country.hops.some(({ index }) => selectedHop === index),
+  }));
+  return { markers, arcs, labels: gapLabels(arcs), countries };
+}
+
+/** English country names, as the rest of the page is in English. */
+const COUNTRY_NAMES = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'code' });
+
+/** A country's English name, or its code when Intl doesn't know it. */
+function countryName(code: CountryCode): string {
+  try {
+    return COUNTRY_NAMES.of(code) ?? code;
+  } catch {
+    // Not a well-formed region code: Intl throws a RangeError rather than fall back.
+    return code;
+  }
+}
+
+/** "2, 4–6": runs of consecutive TTLs as a range, the others joined with commas. */
+function indexRuns(indexes: readonly number[]): string {
+  const runs: [number, number][] = [];
+  for (const index of indexes) {
+    const last = runs.at(-1);
+    if (last !== undefined && index === last[1] + 1) last[1] = index;
+    else runs.push([index, index]);
+  }
+  return runs.map(([first, last]) => (first === last ? `${first}` : `${first}–${last}`)).join(', ');
+}
+
+/**
+ * The Responding Hops that are country-only, grouped by country code. A code that is not ISO 3166-1
+ * alpha-2 has no shape to shade, so its Hops are left to the hop list.
+ */
+function countryOnlyGroups(hops: readonly Hop[]): Pick<GlobeCountry, 'id' | 'country' | 'hops' | 'label'>[] {
+  const byCountry = new Map<CountryCode, RespondingHop[]>();
+  for (const hop of hops) {
+    if (hop.kind !== 'responding' || hop.placement.placed || hop.placement.reason !== 'country-only') continue;
+    const country = CountryCode.safeParse(hop.location.country);
+    if (country.success) byCountry.set(country.data, [...(byCountry.get(country.data) ?? []), hop]);
+  }
+  return [...byCountry].map(([country, inCountry]) => ({
+    id: `country-${country}`,
+    country,
+    hops: inCountry.map((hop) => ({ index: hop.index, label: `Hop ${hop.index}: ${hop.ip}` })),
+    label: `Hop ${indexRuns(inCountry.map((hop) => hop.index))}: somewhere in ${countryName(country)} (country only)`,
+  }));
 }
 
 /** What a marker selects: its Hop, or the Origin. */

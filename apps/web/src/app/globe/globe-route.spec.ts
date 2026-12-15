@@ -302,3 +302,67 @@ describe('routeOutline: the Route as text, without WebGL (FR-27)', () => {
     ]);
   });
 });
+
+/** A Responding Hop GeoLite2 locates only to `country`, which passed the API's edge check (#45). */
+function countryOnly(index: number, country: string, overrides: Partial<RespondingHop> = {}): RespondingHop {
+  return responding(index, 10, {
+    location: { city: null, country, point: null, accuracyRadiusKm: null },
+    placement: { placed: false, reason: 'country-only' },
+    ...overrides,
+  });
+}
+
+describe('toGlobeRoute: countries of country-only Hops (#45)', () => {
+  it('shades the country of a country-only Hop, labelled with the Hop and the country', () => {
+    const { countries, markers } = toGlobeRoute(input({ hops: [countryOnly(4, 'SE')] }));
+    expect(countries).toEqual([
+      {
+        id: 'country-SE',
+        country: 'SE',
+        hops: [{ index: 4, label: 'Hop 4: 192.0.2.4' }],
+        label: 'Hop 4: somewhere in Sweden (country only)',
+        faint: false,
+        highlighted: false,
+        selected: false,
+      },
+    ]);
+    expect(markers.map((marker) => marker.id)).toEqual(['origin']);
+  });
+
+  it('shades a country once for all its Hops, writing runs of consecutive Hops as a range', () => {
+    const hops = [countryOnly(2, 'SE'), responding(3, 10), countryOnly(4, 'SE'), countryOnly(5, 'SE'), countryOnly(6, 'SE'), countryOnly(7, 'DE')];
+    const { countries } = toGlobeRoute(input({ hops }));
+    expect(countries.map(({ country, label, hops: of }) => [country, label, of.map((hop) => hop.index)])).toEqual([
+      ['SE', 'Hop 2, 4–6: somewhere in Sweden (country only)', [2, 4, 5, 6]],
+      ['DE', 'Hop 7: somewhere in Germany (country only)', [7]],
+    ]);
+  });
+
+  it('names a country Intl does not know by its code', () => {
+    expect(toGlobeRoute(input({ hops: [countryOnly(4, 'AA')] })).countries[0]?.label).toBe('Hop 4: somewhere in AA (country only)');
+  });
+
+  it('shades no country for a Hop that is placed, implausible, not yet enriched, or has no country', () => {
+    const hops: Hop[] = [
+      responding(1, 10),
+      countryOnly(2, 'SE', { placement: { placed: false, reason: 'implausible' } }),
+      countryOnly(3, 'SE', { enriched: false, placement: { placed: false, reason: 'pending' } }),
+      countryOnly(4, 'SE', { location: { city: 'Stockholm', country: null, point: null, accuracyRadiusKm: null } }),
+      silent(5),
+    ];
+    expect(toGlobeRoute(input({ hops })).countries).toEqual([]);
+  });
+
+  it('shades no country for a code that is not ISO 3166-1 alpha-2, which has no shape', () => {
+    expect(toGlobeRoute(input({ hops: [countryOnly(4, 'Sweden'), countryOnly(5, 'se')] })).countries).toEqual([]);
+  });
+
+  it('marks a country highlighted or selected when one of its Hops is, and faint until the Trace is ready', () => {
+    const hops = [countryOnly(4, 'SE'), countryOnly(5, 'DE')];
+    const { countries } = toGlobeRoute(input({ phase: 'enriching', hops, highlightedHop: 4, selectedHop: 5 }));
+    expect(countries.map(({ country, highlighted, selected, faint }) => ({ country, highlighted, selected, faint }))).toEqual([
+      { country: 'SE', highlighted: true, selected: false, faint: true },
+      { country: 'DE', highlighted: false, selected: true, faint: true },
+    ]);
+  });
+});

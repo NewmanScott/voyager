@@ -7,7 +7,9 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import type { CountryCode } from '@voyager/contracts';
 import { HealthWarmup } from './core/health-warmup';
+import { isPopupOnGlobe } from './globe/country-shading';
 import { GlobeFallback } from './globe/globe-fallback';
 import { type GlobeMarker, selectionOf, toGlobeRoute } from './globe/globe-route';
 import { GlobeViewComponent, type HopFocus } from './globe/globe-view';
@@ -66,12 +68,15 @@ export class App {
 
   /** globe.gl could not be loaded, so, as without WebGL, every popup opens in the hop list (FR-27). */
   protected readonly globeFailed = signal(false);
+  /** The countries the globe has a shape for, once it has loaded them (#45). */
+  protected readonly countriesWithShapes = signal<ReadonlySet<CountryCode>>(new Set());
   /**
-   * Whether the open popup sits on the globe, at its marker (FR-17). A Hop with no marker (Unplaced,
-   * Silent or Internal) has its popup under its row in the hop list instead, as without WebGL (FR-27).
+   * Whether the open popup sits on the globe (FR-17): at its marker, or at its country when it is
+   * located only to a country the globe shades (#45). Any other Hop (Unplaced, Silent or Internal)
+   * has its popup under its row in the hop list instead, as without WebGL (FR-27).
    */
   protected readonly popupOnGlobe = computed(
-    () => this.webGl && !this.globeFailed() && this.globeRoute().markers.some((marker) => marker.selected),
+    () => this.webGl && !this.globeFailed() && isPopupOnGlobe(this.globeRoute(), this.countriesWithShapes()),
   );
 
   /** The camera turns to a Hop each time the Viewer opens its popup, even the one already open (FR-14). */

@@ -23,6 +23,7 @@ import {
   enrichHop,
   ipmapAnswer,
   referenceFor,
+  type CountryEdges,
   type GeoDatabase,
   type Ipmap,
   type IpmapAnswer,
@@ -52,6 +53,8 @@ export interface TracesOptions {
   traceSource: TraceSource;
   /** GeoLite2 City and ASN, for Enrichment. */
   geo: GeoDatabase;
+  /** The country shapes a country-only Hop's nearest edge is checked against (#45). */
+  countries: CountryEdges;
   /** RIPE IPmap, the first placement source (ADR-0006); `noIpmap` when switched off. */
   ipmap: Ipmap;
   now: () => Date;
@@ -417,7 +420,7 @@ export class Traces {
   private enrich(current: () => Trace, ipmap: IpmapLookup, destinationIp: AllowedIp, record: RecordEvent, log: FastifyBaseLogger): void {
     // Each Hop's IPmap answer is read once, so the Origin check and placement see the same one.
     const answered = current().hops.flatMap((hop) => (hop.kind === 'responding' ? [{ hop, answer: ipmapAnswer(ipmap, hop.ip) }] : []));
-    const context = { reference: this.referenceForTrace(current, answered, record, log), destinationIp };
+    const context = { reference: this.referenceForTrace(current, answered, record, log), destinationIp, countries: this.options.countries };
     for (const { hop, answer } of answered) {
       const enriched = enrichHop(hop, this.options.geo, answer, context);
       const hops = current().hops.map((known) => (known.index === hop.index ? enriched : known));

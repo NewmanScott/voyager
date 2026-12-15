@@ -117,3 +117,54 @@ app-globe-view {
   transform: translateX(-50%);
 }
 
+
+/* A shaded country's list of its Hops (#45), above where it was clicked, like the popup. */
+.globe-country-list {
+  pointer-events: auto;
+}
+
+.globe-popup-anchor .globe-country-list {
+  position: absolute;
+  left: 0;
+  bottom: 8px;
+  width: max-content;
+  max-width: 18rem;
+  transform: translateX(-50%);
+}
+
+.globe-country-list-box {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  background: #fff;
+  color: #111;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+  font-size: 0.85rem;
+  text-align: left;
+}
+
+.globe-country-list-box p {
+  margin: 0 0 0.25rem;
+  font-weight: 600;
+}
+
+.globe-country-list-box ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.globe-country-list-box button {
+  width: 100%;
+  padding: 0.125rem 0.25rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.globe-country-list-box button:hover,
+.globe-country-list-box button:focus-visible {
+  background: #ffe4c7;
+}

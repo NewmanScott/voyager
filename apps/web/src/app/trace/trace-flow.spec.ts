@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { render, screen, within } from '@testing-library/angular';
-import type { DnsResult, Hop, HttpCheck, Origin, Trace, TraceSummary } from '@voyager/contracts';
+import { CountryCode, type CountryShape, type DnsResult, type Hop, type HttpCheck, type Origin, type Trace, type TraceSummary } from '@voyager/contracts';
 import { App } from '../app';
 import { EVENT_SOURCE_FACTORY, type EventSourceLike } from '../core/trace-stream';
 import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
@@ -796,7 +796,12 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
      * Stands in for globe.gl, which needs WebGL: it puts the HTML elements it is given (the markers)
      * in its container, where the Viewer can click them.
      */
-    function fakeGlobeLibrary(): GlobeLibrary {
+    /** Where globe.gl would report a click on a polygon: the land or a shaded country. */
+    let clickPolygon: (polygon: object, event: MouseEvent, at: { lat: number; lng: number }) => void = () => undefined;
+    /** The polygons last given to the globe. */
+    let polygons: object[] = [];
+
+    function fakeGlobeLibrary(countries: CountryShape[] = []): GlobeLibrary {
       function Globe(container: HTMLElement): object {
         let toElement: (datum: object) => HTMLElement = () => document.createElement('span');
         const globe: object = new Proxy(
@@ -808,6 +813,8 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
                 const [arg] = args;
                 if (method === 'htmlElement' && typeof arg === 'function') toElement = arg as typeof toElement;
                 if (method === 'htmlElementsData' && Array.isArray(arg)) container.replaceChildren(...arg.map(toElement));
+                if (method === 'onPolygonClick' && typeof arg === 'function') clickPolygon = arg as typeof clickPolygon;
+                if (method === 'polygonsData' && Array.isArray(arg)) polygons = arg as object[];
                 if (method === 'pointOfView' && args.length === 0) return { lat: 0, lng: 0, altitude: 2 };
                 return globe;
               };
@@ -816,7 +823,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
         );
         return globe;
       }
-      return { Globe: Globe as unknown as GlobeLibrary['Globe'], land: [] };
+      return { Globe: Globe as unknown as GlobeLibrary['Globe'], land: [], countries: () => Promise.resolve(countries) };
     }
 
     /** Spies on the test setup's stub: jsdom has no scrollIntoView. */
@@ -824,8 +831,8 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     const globeView = () => document.querySelector('app-globe-view');
     const globeScrolls = () => scrolled().mock.contexts.filter((element) => element === globeView()).length;
 
-    async function placedRoute() {
-      const view = await renderApp({ webGl: true, globe: () => Promise.resolve(fakeGlobeLibrary()) });
+    async function placedRoute(countries: CountryShape[] = []) {
+      const view = await renderApp({ webGl: true, globe: () => Promise.resolve(fakeGlobeLibrary(countries)) });
       await new Promise((resolve) => setTimeout(resolve, 0));
       const stream = await submit(view);
       send(view, stream, 'phase', { phase: 'tracing', at: AT });
@@ -833,8 +840,43 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
       send(view, stream, 'hop', { index: 1, kind: 'silent', enriched: false, lossPercent: 100 });
       send(view, stream, 'hop', UNPLACED);
       send(view, stream, 'hop', PLACED);
+      // The country shapes load once a country-only Hop arrives.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      view.detectChanges();
       return view;
     }
+
+    /** The United States, where Hop 2 is located only to its country (#45). */
+    const UNITED_STATES: CountryShape = {
+      country: CountryCode.parse('US'),
+      interiorPoint: { lat: 39.5, lng: -98.5 },
+      geometry: { type: 'Polygon', coordinates: [] },
+    };
+
+    it("opens the popup of a country-only Hop picked in the hop list at its shaded country, and scrolls the globe into view (#45)", async () => {
+      const view = await placedRoute([UNITED_STATES]);
+
+      hopButton('Hop 2').click();
+      view.detectChanges();
+
+      expect(screen.getByRole('dialog', { name: 'Hop 2' }).closest('.globe-view')).not.toBeNull();
+      expect(globeScrolls()).toBe(1);
+    });
+
+    it("opens a Hop's popup on the globe when it is picked from its shaded country's list (#45)", async () => {
+      const view = await placedRoute([UNITED_STATES]);
+      const [unitedStates] = polygons;
+      if (unitedStates === undefined) throw new Error('No shaded country');
+
+      clickPolygon(unitedStates, new MouseEvent('click'), { lat: 40, lng: -100 });
+      view.detectChanges();
+      screen.getByRole('button', { name: 'Hop 2: 52.93.28.155' }).click();
+      view.detectChanges();
+
+      expect(screen.getByRole('dialog', { name: 'Hop 2' }).closest('.globe-view')).not.toBeNull();
+      expect(screen.queryByRole('dialog', { name: /somewhere in United States/ })).toBeNull();
+      expect(globeScrolls()).toBe(0);
+    });
 
     it('scrolls the globe into view when a Placed Hop is picked from the hop list, again on each pick, leaving focus on its button', async () => {
       const view = await placedRoute();

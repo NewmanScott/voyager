@@ -36,12 +36,15 @@
       [markers]="globeRoute().markers"
       [arcs]="globeRoute().arcs"
       [labels]="globeRoute().labels"
+      [countries]="globeRoute().countries"
       [focusedHopId]="focusedHopId()"
       (markerClick)="onMarkerClick($event)"
+      (countryHopPick)="select($event)"
+      (countryShapesLoad)="countriesWithShapes.set($event)"
       (markerHover)="onMarkerHover($event)"
       (loadFailure)="globeFailed.set(true)"
     >
-      <!-- FR-17: attached to the selected marker. A Hop with no marker has its popup in the hop list. -->
+      <!-- FR-17: attached to the selected marker or shaded country (#45). Any other Hop has its popup in the hop list. -->
       @if (popupOnGlobe() && popupDetails(); as details) {
         <app-hop-popup [details]="details" (closed)="select(null)" />
       }

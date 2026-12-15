@@ -51,6 +51,8 @@ COPY --from=build /repo/packages/contracts/dist packages/contracts/dist
 COPY --from=build /repo/apps/api/dist apps/api/dist
 # Only the two databases: GEOLITE2_CITY_PATH and GEOLITE2_ASN_PATH default to these paths.
 COPY --from=geolite /geolite/GeoLite2-City.mmdb /geolite/GeoLite2-ASN.mmdb /data/
+# The country shapes, one copy shared with the web app (#45): enrichment reads them from here.
+COPY apps/web/public/geo/ne_110m_admin_0_countries.geojson apps/web/public/geo/
 USER node
 WORKDIR /app/apps/api
 EXPOSE 10000

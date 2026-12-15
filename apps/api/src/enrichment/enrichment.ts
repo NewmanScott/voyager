@@ -1,8 +1,10 @@
 import type { Destination, Hop } from '@voyager/contracts';
+import type { CountryEdges } from './countries.js';
 import type { GeoDatabase } from './geolite.js';
 import { hostnameLocation } from './hostname.js';
 import { placeHop, type IpmapAnswer, type Reference } from './placement.js';
 
+export { loadCountryEdges, noCountryEdges, type CountryEdges } from './countries.js';
 export { GeoLiteUnavailable, noGeoLite, openGeoLite, type GeoDatabase } from './geolite.js';
 export { createIpmap, ipmapAnswer, noIpmap, type Ipmap, type IpmapLookup } from './ipmap.js';
 export { referenceFor, type CheckedOrigin, type IpmapAnswer, type IpmapEvidence, type Reference } from './placement.js';
@@ -22,6 +24,8 @@ export interface TraceContext {
    * §3.1), so it cannot take `ip-policy`'s `AllowedIp`.
    */
   destinationIp: string;
+  /** The country shapes a country-only location's nearest edge is checked against (#45). */
+  countries: CountryEdges;
 }
 
 /**
@@ -31,10 +35,10 @@ export interface TraceContext {
  * the only one that can be anycast (#49). Silent and Internal Hops are never enriched, so only a
  * Responding Hop is accepted.
  */
-export function enrichHop(hop: RespondingHop, geo: GeoDatabase, ipmap: IpmapAnswer, { reference, destinationIp }: TraceContext): RespondingHop {
+export function enrichHop(hop: RespondingHop, geo: GeoDatabase, ipmap: IpmapAnswer, { reference, destinationIp, countries }: TraceContext): RespondingHop {
   const { network, location: geolite } = geo.locate(hop.ip);
   const answers = { ipmap, hostname: hostnameLocation(hop.hostname), geolite };
-  const { location, placement } = placeHop(answers, { rttMinMs: hop.rtt.minMs, isDestinationHop: hop.ip === destinationIp }, reference);
+  const { location, placement } = placeHop(answers, { rttMinMs: hop.rtt.minMs, isDestinationHop: hop.ip === destinationIp }, reference, countries);
   return { ...hop, enriched: true, network, location, placement };
 }
 

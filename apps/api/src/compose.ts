@@ -1,7 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import type { Config } from './config/config.js';
 import { createDns, type DnsClient } from './dns/dns.js';
-import { createIpmap, GeoLiteUnavailable, noGeoLite, noIpmap, openGeoLite, type GeoDatabase, type Ipmap } from './enrichment/enrichment.js';
+import {
+  createIpmap,
+  GeoLiteUnavailable,
+  loadCountryEdges,
+  noGeoLite,
+  noIpmap,
+  openGeoLite,
+  type GeoDatabase,
+  type Ipmap,
+} from './enrichment/enrichment.js';
 import { loadIpmapRecording, recordedIpmapFetch } from './enrichment/fake-ipmap.js';
 import { buildApp } from './http/app.js';
 import { TraceStore } from './store/store.js';
@@ -91,6 +100,7 @@ export async function composeApp(config: Config, options: ComposeOptions = {}): 
   const traceSource = options.traceSource ?? (await configuredTraceSource(config, options.globalpingFetch));
   const { geo, missing } = await geoLite(config);
   const ipmap = options.ipmap ?? (await configuredIpmap(config));
+  const countries = await loadCountryEdges();
 
   const app = await buildApp(config, {
     ...(options.logStream ? { logStream: options.logStream } : {}),
@@ -102,6 +112,7 @@ export async function composeApp(config: Config, options: ComposeOptions = {}): 
         dns,
         traceSource,
         geo,
+        countries,
         ipmap,
         now,
         traceTimeoutMs: config.traceTimeoutMs,
