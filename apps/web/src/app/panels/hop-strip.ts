@@ -47,7 +47,6 @@ const SCROLL_MARGIN_PX = 32;
             [class.origin]="chip.selection === 'origin'"
             [class.selected]="selectedHop() === chip.selection"
             [class.highlighted]="highlightedHop() === chip.selection"
-            [attr.aria-label]="chip.name"
             [attr.aria-expanded]="selectedHop() === chip.selection"
             [tabIndex]="i === tabStop() ? 0 : -1"
             (click)="selectedHopChange.emit(chip.selection)"
@@ -57,15 +56,11 @@ const SCROLL_MARGIN_PX = 32;
             (focusin)="focus(i, chip.selection)"
             (focusout)="focus(null, null)"
           >
-            <span class="label">
-              {{ chip.label }}
-              @if (chip.destination) {
-                <span class="mark">Destination</span>
-              }
-            </span>
-            <span class="place">{{ chip.place }}</span>
+            <!-- Named by its own text (WCAG 2.5.3): the hidden commas and words only make it read as a sentence. -->
+            <span class="label">{{ chip.label }}@if (chip.destination) {<span class="visually-hidden">, </span><span class="mark">Destination</span>}</span>
+            <span class="visually-hidden">, </span><span class="place">{{ chip.place }}</span>
             @if (chip.rtt; as rtt) {
-              <span class="rtt">{{ rtt }}</span>
+              <span class="visually-hidden">, </span><span class="rtt">{{ rtt }}<span class="visually-hidden"> average round trip</span></span>
             }
           </button>
         </li>
@@ -117,6 +112,8 @@ const SCROLL_MARGIN_PX = 32;
       background: var(--edge);
     }
     .chip {
+      /* Holds its visually hidden words, so they never widen the strip's scroll. */
+      position: relative;
       display: grid;
       align-content: start;
       gap: 0.0625rem;

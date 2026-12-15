@@ -406,7 +406,15 @@ describe('The Hop strip (#70)', () => {
   const strip = () => screen.getByRole('list', { name: 'The Route, Hop by Hop' });
   const chips = () => within(strip()).getAllByRole('button');
   const chip = (name: string | RegExp) => within(strip()).getByRole('button', { name });
-  const chipNames = () => chips().map((c) => c.getAttribute('aria-label'));
+  /**
+   * What a screen reader reads for each chip: its own text, with no `aria-label` over it, so the name
+   * always holds the visible text (WCAG 2.5.3, axe's label-content-name-mismatch).
+   */
+  const chipNames = () =>
+    chips().map((c) => {
+      expect(c.hasAttribute('aria-label')).toBe(false);
+      return c.textContent.replace(/\s+/g, ' ').trim();
+    });
 
   /** The Recording's Hops once enriched: Hop 3 placed in Ashburn, the Destination anycast, Hop 5 with no location. */
   const ENRICHED: Hop[] = HOPS.map((hop): Hop => {
@@ -454,7 +462,7 @@ describe('The Hop strip (#70)', () => {
     expect(chips()).toHaveLength(2);
 
     for (const hop of HOPS.slice(2)) send('hop', hop);
-    expect(chips().map((c) => c.getAttribute('aria-label')?.split(',')[0])).toEqual(['Hop 1', 'Hop 2', 'Hop 3', 'Hop 4', 'Hop 5', 'Hop 6']);
+    expect(chipNames().map((name) => name.split(',')[0])).toEqual(['Hop 1', 'Hop 2', 'Hop 3', 'Hop 4', 'Hop 5', 'Hop 6']);
   });
 
   it('names each chip by its Hop number, place or quiet label and average round-trip time, the Destination marked', async () => {
@@ -469,9 +477,6 @@ describe('The Hop strip (#70)', () => {
       'Hop 5, No location, 3.4 ms average round trip',
       'Hop 6, Destination, Anycast, 3.6 ms average round trip',
     ]);
-    // What a sighted Viewer reads on the Destination's chip.
-    expect(chip(/^Hop 6/).textContent).toMatch(/^\s*Hop 6\s*Destination\s*Anycast\s*3\.6 ms\s*$/);
-    expect(chip(/^Hop 4/).textContent).toMatch(/^\s*Hop 4\s*No response\s*$/);
   });
 
   it('selects a Hop on a click, as its hop-list row does, and follows a selection made in the Hops tab', async () => {

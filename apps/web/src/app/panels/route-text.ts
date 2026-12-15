@@ -236,8 +236,6 @@ export interface RouteChip {
   rtt: string | null;
   quiet: boolean;
   destination: boolean;
-  /** Its accessible name, which begins with what the chip shows (WCAG 2.5.3). */
-  name: string;
 }
 
 /** City and country, short: the chip has no room for "(approximate)", which the globe's caption says. */
@@ -259,29 +257,20 @@ function chipPlace(hop: Hop): string {
   }
 }
 
-function chipName(parts: readonly (string | null)[]): string {
-  return parts.filter((part) => part !== null).join(', ');
-}
-
 /** The Origin's chip: the Probe's place. */
 export function originChip({ location }: Origin): RouteChip {
   const place = shortPlace(location) ?? 'No location';
-  return { selection: 'origin', label: 'Origin', place, rtt: null, quiet: false, destination: false, name: chipName(['Origin', place]) };
+  return { selection: 'origin', label: 'Origin', place, rtt: null, quiet: false, destination: false };
 }
 
 /** A Hop's chip: its number, place or quiet label, and average RTT; the Destination marked. */
 export function hopChip(hop: Hop, destinationIp: string | null): RouteChip {
-  const label = `Hop ${hop.index}`;
-  const place = chipPlace(hop);
-  const rtt = hop.kind === 'silent' || hop.rtt === null ? null : formatMs(hop.rtt.avgMs);
-  const destination = hop.kind === 'responding' && hop.ip === destinationIp;
   return {
     selection: hop.index,
-    label,
-    place,
-    rtt,
+    label: `Hop ${hop.index}`,
+    place: chipPlace(hop),
+    rtt: hop.kind === 'silent' || hop.rtt === null ? null : formatMs(hop.rtt.avgMs),
     quiet: hop.kind !== 'responding',
-    destination,
-    name: chipName([label, destination ? 'Destination' : null, place, rtt === null ? null : `${rtt} average round trip`]),
+    destination: hop.kind === 'responding' && hop.ip === destinationIp,
   };
 }
