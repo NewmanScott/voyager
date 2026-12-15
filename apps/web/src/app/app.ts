@@ -20,6 +20,7 @@ import { GlobeViewComponent, type HopFocus } from './globe/globe-view';
 import { replayPacket, replaySegments } from './globe/replay';
 import { ReplayPlayer } from './globe/replay-player';
 import { WEBGL_AVAILABLE } from './globe/webgl';
+import { AboutDialog } from './panels/about-dialog';
 import { DnsPanel } from './panels/dns-panel';
 import { FailureNotice } from './panels/failure-notice';
 import { HopList } from './panels/hop-list';
@@ -48,6 +49,7 @@ import { hopExplanations } from './walkthrough/hop-explanations';
   styleUrl: './app.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AboutDialog,
     PhaseIndicator,
     DnsPanel,
     FailureNotice,

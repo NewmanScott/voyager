@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { render, screen } from '@testing-library/angular';
+import { fireEvent, render, screen, within } from '@testing-library/angular';
 import { App } from './app';
 import { HEALTH_RETRY_DELAY_MS } from './core/health-warmup';
 import { RUNTIME_CONFIG } from './core/runtime-config';
@@ -98,5 +98,87 @@ describe('Credits (#41)', () => {
     expect(credits.textContent).toContain('GeoLite2');
     expect(credits.textContent).toContain('OurAirports');
     expect(screen.getByRole('link', { name: 'RIPE IPmap' }).getAttribute('href')).toBe('https://ipmap.ripe.net/');
+  });
+});
+
+describe('About & privacy (FR-29, #74)', () => {
+  const opener = () => screen.getByRole('button', { name: 'About & privacy' });
+  const dialog = () => screen.getByRole('dialog', { name: 'About & privacy' });
+
+  async function openAbout() {
+    const view = await renderApp();
+    opener().click();
+    view.detectChanges();
+    return view;
+  }
+
+  it('is closed until the Viewer asks for it', async () => {
+    await renderApp();
+
+    expect(screen.queryByRole('dialog', { name: 'About & privacy' })).toBeNull();
+  });
+
+  it('opens a modal dialog with its heading from the panel header', async () => {
+    await openAbout();
+
+    expect(within(dialog()).getByRole('heading', { name: 'About & privacy' })).toBeTruthy();
+  });
+
+  it('says the Route is measured from a Probe, and the animation is a Replay of measured round-trip times', async () => {
+    await openAbout();
+
+    const text = dialog().textContent;
+    expect(text).toContain('The Route is measured from a Globalping Probe, not from your device.');
+    expect(text).toContain('The animation is a Replay of the measured round-trip times, not live packets.');
+  });
+
+  it('says locations are approximate and Globalping measurement results are public', async () => {
+    await openAbout();
+
+    const text = dialog().textContent;
+    expect(text).toContain('Locations are approximate.');
+    expect(text).toContain('Globalping measurement results are public.');
+  });
+
+  it('credits RIPE IPmap, OurAirports and MaxMind GeoLite2, in MaxMind’s wording', async () => {
+    await openAbout();
+
+    const about = within(dialog());
+    expect(dialog().textContent.replace(/\s+/g, ' ')).toContain(
+      'This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com.',
+    );
+    expect(about.getByRole('link', { name: 'https://www.maxmind.com' }).getAttribute('href')).toBe('https://www.maxmind.com');
+    expect(about.getByRole('link', { name: 'RIPE IPmap' }).getAttribute('href')).toBe('https://ipmap.ripe.net/');
+    expect(about.getByRole('link', { name: 'OurAirports' }).getAttribute('href')).toBe('https://ourairports.com/');
+  });
+
+  it('closes with its Close button and gives the focus back to the header button', async () => {
+    const { detectChanges } = await openAbout();
+
+    within(dialog()).getByRole('button', { name: 'Close' }).click();
+    detectChanges();
+
+    expect(screen.queryByRole('dialog', { name: 'About & privacy' })).toBeNull();
+    expect(document.activeElement).toBe(opener());
+  });
+
+  it('closes on Escape and gives the focus back to the header button', async () => {
+    const { detectChanges } = await openAbout();
+
+    within(dialog()).getByRole('button', { name: 'Close' }).focus();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    detectChanges();
+
+    expect(screen.queryByRole('dialog', { name: 'About & privacy' })).toBeNull();
+    expect(document.activeElement).toBe(opener());
+  });
+
+  it('keeps the short credits line at the panel’s foot', async () => {
+    await openAbout();
+
+    const credits = screen.getByRole('contentinfo');
+    expect(credits.textContent).toContain('RIPE IPmap');
+    expect(credits.textContent).toContain('OurAirports');
+    expect(credits.textContent).toContain('GeoLite2');
   });
 });

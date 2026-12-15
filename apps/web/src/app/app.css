@@ -37,9 +37,21 @@ h1 {
   letter-spacing: -0.01em;
 }
 
+/* A button (it opens a dialog) that reads as a quiet link, with room enough to tap (WCAG 2.5.8). */
 .about-link {
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--muted);
   font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.about-link:hover {
+  color: #fff;
 }
 
 .tagline {
