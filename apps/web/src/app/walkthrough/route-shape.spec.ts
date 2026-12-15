@@ -63,7 +63,7 @@ describe('the Silent hops Lesson', () => {
     expect(lesson).toMatchObject({
       status: 'ready',
       title: 'Silent hops',
-      measuredBy: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
+      byline: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
       focusHop: 1,
     });
     expect(textOf(lesson)).toContain('Of the 5 Hops the Probe found, 2 were Silent and 1 was Internal.');
@@ -180,7 +180,7 @@ describe('the Networks Lesson', () => {
     expect(lesson).toMatchObject({
       status: 'ready',
       title: 'Networks',
-      measuredBy: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
+      byline: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
       networks: [
         { hop: 2, name: 'Hetzner Online GmbH (AS24940)' },
         { hop: 5, name: 'Arelion Sweden AB (AS1299)' },

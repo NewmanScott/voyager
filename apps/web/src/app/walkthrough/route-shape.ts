@@ -41,7 +41,7 @@ export function silentHopsLesson(trace: WalkthroughTrace): SilentHopsLesson | Wa
     title: 'Silent hops',
     heading: SILENT_HEADING,
     status: 'ready',
-    measuredBy: measurer.line,
+    byline: measurer.line,
     whatHappened: [
       discovering
         ? `Of the ${counted(hops.length, 'Hop', 'Hops')} ${measurer.name} has found so far, ${counts}.`
@@ -158,7 +158,7 @@ export function networksLesson(trace: WalkthroughTrace): NetworksLesson | Waitin
     title: 'Networks',
     heading: NETWORKS_HEADING,
     status: 'ready',
-    measuredBy: routeMeasurer(trace.origin).line,
+    byline: routeMeasurer(trace.origin).line,
     whatHappened: [
       crossings.length === 0
         ? `Every answering Hop with a known network belonged to one network: ${first.name}.`

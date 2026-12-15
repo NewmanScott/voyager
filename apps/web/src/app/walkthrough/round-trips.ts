@@ -161,7 +161,7 @@ export function roundTripsLesson(trace: WalkthroughTrace): RoundTripsLesson | Wa
     title: 'Round trips',
     heading: ROUND_TRIPS_HEADING,
     status: 'ready',
-    measuredBy: measurer.line,
+    byline: measurer.line,
     measurer: measurer.name,
     whatHappened,
     howItWorks: ROUND_TRIPS_HOW_IT_WORKS,

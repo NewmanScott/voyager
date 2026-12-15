@@ -91,7 +91,7 @@ describe('when the Round trips Lesson is ready', () => {
     const lessons = walkthrough(trace());
 
     expect(lessons.map(({ id }) => id)).toEqual(['url', 'path', 'round-trips', 'silent-hops', 'limits']);
-    expect(readyRoundTrips(trace()).measuredBy).toBe('Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)');
+    expect(readyRoundTrips(trace()).byline).toBe('Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)');
   });
 
   it('is left out of a ready Trace with no Responding Hop, and of a failed one', () => {
@@ -275,7 +275,7 @@ describe('who measured the round trips', () => {
     const server: Origin = { ...ORIGIN, kind: 'server', label: 'Voyager API (local)' };
     const lesson = readyRoundTrips(trace({ origin: server }));
 
-    expect(lesson.measuredBy).toBe('Measured by the Voyager server: Voyager API (local)');
+    expect(lesson.byline).toBe('Measured by the Voyager server: Voyager API (local)');
     expect(lesson.measurer).toBe('the Voyager server');
     expect(lesson.whatHappened.join(' ')).toContain('Hop 5, the Destination, answered the Voyager server 3 times');
     expect(lesson.whatHappened.join(' ')).not.toContain('Probe');

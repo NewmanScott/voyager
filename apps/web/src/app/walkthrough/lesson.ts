@@ -37,8 +37,11 @@ export interface LessonBase {
 /** What every ready Lesson has, whatever it is about. */
 export interface ReadyLessonBase extends LessonBase {
   status: 'ready';
-  /** Who measured its numbers; `null` when it has none, or before the Origin is known. */
-  measuredBy: string | null;
+  /**
+   * The line under the heading: who measured its numbers (`null` until the Origin is known), or, for
+   * a Lesson about the Trace as a whole, that it is; `null` for a Lesson with no measurement.
+   */
+  byline: string | null;
   whatHappened: string[];
   howItWorks: string[];
 }

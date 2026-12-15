@@ -43,7 +43,7 @@ export function limitsLesson(trace: WalkthroughTrace): LimitsLesson | WaitingLes
     title: LIMITS_TITLE,
     heading: LIMITS_HEADING,
     status: 'ready',
-    measuredBy: null,
+    byline: null,
     whatHappened,
     howItWorks: LIMITS_HOW_IT_WORKS,
   };

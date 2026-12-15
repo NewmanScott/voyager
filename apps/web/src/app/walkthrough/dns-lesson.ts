@@ -131,7 +131,7 @@ export function dnsLesson(trace: WalkthroughTrace): DnsLesson | WaitingLesson | 
     title: DNS_TITLE,
     heading: DNS_HEADING,
     status: 'ready',
-    measuredBy: lookedUpBy(dns.resolver),
+    byline: lookedUpBy(dns.resolver),
     whatHappened,
     howItWorks: DNS_HOW_IT_WORKS,
     records: dnsRows(target.hostname, dns),

@@ -71,7 +71,7 @@ function urlLesson(target: Target, destination: DestinationView | null, origin: 
     title: 'URL',
     heading: 'What the URL asks for',
     status: 'ready',
-    measuredBy: null,
+    byline: null,
     whatHappened: [lookup, `The path, ${path}, is sent only once a connection is open, inside the HTTP request. DNS never sees it.`],
     howItWorks: URL_HOW_IT_WORKS,
     parts: [
@@ -118,7 +118,7 @@ function pathLesson(trace: WalkthroughTrace): PathLesson | WaitingLesson | null 
     title: 'Path',
     heading: PATH_HEADING,
     status: 'ready',
-    measuredBy: measurer.line,
+    byline: measurer.line,
     whatHappened: [ending === null ? found : `${found} ${ending}`],
     howItWorks: PATH_HOW_IT_WORKS,
     focusHop: destinationHop?.index ?? null,

@@ -63,8 +63,8 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
 
       <div class="lesson">
         <h3 #heading tabindex="-1">{{ lesson().heading }}</h3>
-        @if (lesson().measuredBy; as measuredBy) {
-          <p class="measured-by">{{ measuredBy }}</p>
+        @if (lesson().byline; as byline) {
+          <p class="byline">{{ byline }}</p>
         }
         <!-- Each Lesson's own figure comes first, then what happened in words. -->
         @let current = lesson();
@@ -230,7 +230,7 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
       outline: 2px solid #ca8a04;
       outline-offset: 2px;
     }
-    .measured-by {
+    .byline {
       margin: 0 0 0.75rem;
       color: #555;
       font-size: 0.9em;

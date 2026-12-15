@@ -42,7 +42,7 @@ describe('the URL Lesson', () => {
       id: 'url',
       title: 'URL',
       status: 'ready',
-      measuredBy: null,
+      byline: null,
       parts: [
         { label: 'Scheme', value: 'https' },
         { label: 'Hostname', value: 'example.com' },
@@ -140,7 +140,7 @@ describe('the Path Lesson', () => {
 
     expect(path).toMatchObject({
       status: 'ready',
-      measuredBy: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
+      byline: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
       focusHop: null,
     });
     expect(textOf(path)).toContain('So far the Probe has found 2 Hops on the way to 93.184.215.14.');
@@ -201,12 +201,12 @@ describe('the Path Lesson', () => {
 
     const path = pathOf(trace({ phase: 'tracing', origin: server, hops: ROUTE }));
 
-    expect(path).toMatchObject({ measuredBy: 'Measured by the Voyager server: Voyager API (local)' });
+    expect(path).toMatchObject({ byline: 'Measured by the Voyager server: Voyager API (local)' });
     expect(path?.status === 'ready' && path.whatHappened.join(' ')).toContain('So far the Voyager server has found 4 Hops');
   });
 
   it('claims no measurer until the Origin is known', () => {
-    expect(pathOf(trace({ phase: 'tracing', hops: ROUTE }))).toMatchObject({ status: 'ready', measuredBy: null });
+    expect(pathOf(trace({ phase: 'tracing', hops: ROUTE }))).toMatchObject({ status: 'ready', byline: null });
   });
 
   it('explains how raising the TTL reveals each Hop', () => {
@@ -269,7 +269,7 @@ describe('the DNS Lesson', () => {
   it('is looked up by the Voyager server, named by the resolver label, before the Origin is known', () => {
     expect(dnsOf(trace({ ...RESOLVED }))).toMatchObject({
       status: 'ready',
-      measuredBy: 'Looked up by the Voyager server: Voyager API (us-east)',
+      byline: 'Looked up by the Voyager server: Voyager API (us-east)',
     });
   });
 
@@ -377,7 +377,7 @@ describe('the four Recordings', () => {
     // The Recordings carry no ASNs, as Enrichment adds them: no Networks Lesson here (#63).
     expect(lessons.map(({ id, status }) => `${id}:${status}`)).toEqual(['url:ready', 'dns:ready', 'path:ready', 'round-trips:ready', 'silent-hops:ready', 'limits:ready']);
     const path = lessons.find((lesson) => lesson.id === 'path');
-    expect(path).toMatchObject({ measuredBy: `Measured by the Probe: ${probe}`, focusHop });
+    expect(path).toMatchObject({ byline: `Measured by the Probe: ${probe}`, focusHop });
     expect(textOf(path)).toBe(text);
   });
 });
@@ -461,7 +461,7 @@ describe('the HTTP Lesson', () => {
 
     expect(http).toMatchObject({
       status: 'ready',
-      measuredBy: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
+      byline: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
     });
     expect(http?.status === 'ready' && lessonHop(http)).toBeNull();
   });

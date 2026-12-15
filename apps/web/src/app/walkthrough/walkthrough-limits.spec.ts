@@ -47,7 +47,7 @@ describe('the Limits Lesson', () => {
     const lessons = walkthrough(trace());
     const limits = lessons.at(-1);
 
-    expect(limits).toMatchObject({ id: 'limits', title: 'Limits', status: 'ready', measuredBy: null });
+    expect(limits).toMatchObject({ id: 'limits', title: 'Limits', status: 'ready', byline: null });
     expect(limits?.status === 'ready' && lessonHop(limits)).toBeNull();
   });
 
@@ -104,7 +104,7 @@ describe('the Walkthrough of a failed Trace', () => {
       title: 'DNS',
       heading: 'Why the name has no address',
       status: 'ready',
-      measuredBy: 'Looked up by the Voyager server',
+      byline: 'Looked up by the Voyager server',
     });
     expect(lesson?.status === 'ready' && lessonHop(lesson)).toBeNull();
     expect(textOf(lesson)).toContain(
@@ -132,7 +132,7 @@ describe('the Walkthrough of a failed Trace', () => {
     expect(lesson).toMatchObject({
       title: 'IPv4 and IPv6',
       heading: 'Why there was no address to trace',
-      measuredBy: 'Looked up by the Voyager server',
+      byline: 'Looked up by the Voyager server',
     });
     expect(lesson?.status === 'ready' && lessonHop(lesson)).toBeNull();
     expect(textOf(lesson)).toContain(

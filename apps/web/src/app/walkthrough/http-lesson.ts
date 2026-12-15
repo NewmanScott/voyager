@@ -65,7 +65,7 @@ export function httpLesson(trace: WalkthroughTrace): HttpLesson | WaitingLesson 
       : null;
   }
   const measurer = routeMeasurer(trace.origin);
-  const lesson = { id: 'http', title: 'HTTP', heading: HTTP_HEADING, status: 'ready', measuredBy: measurer.line } as const;
+  const lesson = { id: 'http', title: 'HTTP', heading: HTTP_HEADING, status: 'ready', byline: measurer.line } as const;
   if (check.outcome !== 'ok') {
     return {
       ...lesson,
