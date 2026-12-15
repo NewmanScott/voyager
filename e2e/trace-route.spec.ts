@@ -429,7 +429,8 @@ test.describe('the docked panel at 1100 px (#69)', () => {
     const strip = page.getByRole('list', { name: 'The Route, Hop by Hop' });
     const chips = strip.getByRole('button');
     await expect(chips).toHaveCount(1 + 6);
-    await expect(chips.last()).toHaveAccessibleName(/^Hop 6, Destination, Anycast, 3\.6 ms average round trip$/);
+    // Chrome puts a space between the chip's block-level parts, before each comma.
+    await expect(chips.last()).toHaveAccessibleName(/^Hop 6\s?, Destination\s?, Anycast\s?, 3\.6 ms average round trip$/);
 
     // Under the globe, reaching the bottom of the screen, with the zoom controls above it.
     const globe = page.locator('app-globe-view, app-globe-fallback');
