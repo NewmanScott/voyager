@@ -79,9 +79,8 @@ export const GLOBE_LIBRARY = new InjectionToken<() => Promise<GlobeLibrary>>('GL
  * place: a marker under the pointer is never replaced when its highlight changes.
  */
 interface GlobeElement {
-  point: GeoPoint;
-  /** In globe radii; 0 on the ground. */
-  altitude: number;
+  /** Its altitude is 0, on the ground, for all but the packet. */
+  point: PacketPoint;
   readonly element: HTMLElement;
 }
 
@@ -403,7 +402,7 @@ export class GlobeViewComponent {
       })
       .htmlLat(ofElement((placed) => placed.point.lat))
       .htmlLng(ofElement((placed) => placed.point.lng))
-      .htmlAltitude(ofElement((placed) => placed.altitude))
+      .htmlAltitude(ofElement((placed) => placed.point.altitude))
       .htmlElement(ofElement((placed) => placed.element))
       // Elements go straight to their points: a tween would trail the packet behind its own.
       .htmlTransitionDuration(0)
@@ -440,27 +439,27 @@ export class GlobeViewComponent {
     this.view().nativeElement.appendChild(element);
   }
 
-  /** The element kept under `key`, made by `make` the first time, moved to `point`. */
-  private place(key: string, point: GeoPoint, make: () => HTMLElement, altitude = 0): GlobeElement {
+  /** The element kept under `key`, made by `make` the first time, moved to `at`: on the ground, or above it. */
+  private place(key: string, at: GeoPoint | PacketPoint, make: () => HTMLElement): GlobeElement {
+    const point: PacketPoint = { altitude: 0, ...at };
     let placed = this.placed.get(key);
     if (placed === undefined) {
-      placed = { point, altitude, element: make() };
+      placed = { point, element: make() };
       this.placed.set(key, placed);
     }
     placed.point = point;
-    placed.altitude = altitude;
     return placed;
   }
 
   /** The Replay's packet: decoration, as the hop list carries the same Route (NFR-4). */
-  private packetElement({ lat, lng, altitude }: PacketPoint): GlobeElement {
+  private packetElement(packet: PacketPoint): GlobeElement {
     const make = () => {
       const packet = document.createElement('span');
       packet.className = 'globe-packet';
       packet.setAttribute('aria-hidden', 'true');
       return packet;
     };
-    return this.place('packet', { lat, lng }, make, altitude);
+    return this.place('packet', packet, make);
   }
 
   /** An anchor at a point on the globe holding `content`, so it turns with the globe. */

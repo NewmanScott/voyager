@@ -1,5 +1,5 @@
 import type { GeoPoint, Hop } from '@voyager/contracts';
-import type { GlobeMarker } from './globe-route';
+import type { GlobeMarker, GlobeRoute } from './globe-route';
 
 /**
  * The Replay engine (FR-19 to FR-21): pure, so it reads no clock. The page's clock advances by
@@ -38,8 +38,8 @@ export function advance(clock: ReplayClock, dtMs: number): ReplayClock {
 }
 
 /**
- * One leg of the Replay: a drawn arc, from one marker to the next in Route order. A dashed arc over
- * Unplaced Hops is one segment.
+ * One segment of the Replay: a drawn arc, from one marker to the next in Route order. A dashed arc
+ * over Unplaced Hops is one segment.
  */
 export interface ReplaySegment {
   /** The id of the arc it follows. */
@@ -58,26 +58,21 @@ export type ReplayPosition =
   | { kind: 'at-destination' };
 
 /** The minimum RTT at a marker: the least noisy, as placement uses (architecture §3.4). */
-function minRttMs(marker: GlobeMarker, hops: readonly Hop[]): number {
-  if (marker.hopIndex === null) return 0;
+function minRttMs(marker: GlobeMarker | undefined, hops: readonly Hop[]): number {
+  if (marker === undefined || marker.hopIndex === null) return 0;
   const hop = hops.find(({ index }) => index === marker.hopIndex);
   return hop?.kind === 'responding' ? hop.rtt.minMs : 0;
 }
 
-/** The Replay's segments: one per drawn arc, joining the markers in Route order. */
-export function replaySegments(markers: readonly GlobeMarker[], hops: readonly Hop[]): ReplaySegment[] {
-  return markers.slice(1).flatMap((to, i) => {
-    const from = markers[i];
-    if (from === undefined) return [];
-    return [
-      {
-        id: `${from.id}-${to.id}`,
-        start: { lat: from.lat, lng: from.lng },
-        end: { lat: to.lat, lng: to.lng },
-        deltaRttMs: minRttMs(to, hops) - minRttMs(from, hops),
-      },
-    ];
-  });
+/** The Replay's segments: the Route's drawn arcs, in Route order. */
+export function replaySegments({ markers, arcs }: GlobeRoute, hops: readonly Hop[]): ReplaySegment[] {
+  const marker = (id: string) => markers.find((candidate) => candidate.id === id);
+  return arcs.map((arc) => ({
+    id: arc.id,
+    start: { lat: arc.startLat, lng: arc.startLng },
+    end: { lat: arc.endLat, lng: arc.endLng },
+    deltaRttMs: minRttMs(marker(arc.toId), hops) - minRttMs(marker(arc.fromId), hops),
+  }));
 }
 
 /** How long a segment takes on screen at 1×. Negative ΔRTT is clamped to the floor (FR-20). */
@@ -88,12 +83,12 @@ function durationMs({ deltaRttMs }: ReplaySegment): number {
 /** Where the packet is after `elapsedMs` of Replay time; `null` when there is no Replay. */
 export function packetAt(segments: readonly ReplaySegment[], elapsedMs: number): ReplayPosition | null {
   if (segments.length === 0) return null;
-  const loopMs = segments.reduce((sum, leg) => sum + durationMs(leg), DESTINATION_PAUSE_MS);
+  const loopMs = segments.reduce((total, segment) => total + durationMs(segment), DESTINATION_PAUSE_MS);
   const intoLoop = elapsedMs % loopMs;
   let start = 0;
-  for (const [segment, leg] of segments.entries()) {
-    const duration = durationMs(leg);
-    if (intoLoop < start + duration) return { kind: 'travelling', segment, fraction: (intoLoop - start) / duration };
+  for (const [index, segment] of segments.entries()) {
+    const duration = durationMs(segment);
+    if (intoLoop < start + duration) return { kind: 'travelling', segment: index, fraction: (intoLoop - start) / duration };
     start += duration;
   }
   return { kind: 'at-destination' };
@@ -105,16 +100,18 @@ export function packetAt(segments: readonly ReplaySegment[], elapsedMs: number):
  */
 export const ARC_ALTITUDE_AUTO_SCALE = 0.5;
 
+/** globe.gl puts a raised arc's Bézier control points at this many times the arc's altitude. */
+const CONTROL_POINT_ALTITUDE_FACTOR = 1.5;
+
 /** A point above the globe; `altitude` is in globe radii. */
-export interface PacketPoint {
-  lat: number;
-  lng: number;
-  altitude: number;
-}
+export type PacketPoint = GeoPoint & { altitude: number };
 
 type Vector = readonly [x: number, y: number, z: number];
 
 const RADIANS = Math.PI / 180;
+
+/** Keeps a cosine rounded just past ±1 inside `Math.acos`'s domain. */
+const clampUnit = (cosine: number): number => Math.min(1, Math.max(-1, cosine));
 
 /** globe.gl's axes, with the globe's radius as 1. */
 function toVector({ lat, lng }: GeoPoint, altitude: number): Vector {
@@ -128,7 +125,7 @@ function toPacketPoint([x, y, z]: Vector): PacketPoint {
   const r = Math.hypot(x, y, z);
   const lng = 90 - Math.atan2(z, x) / RADIANS;
   return {
-    lat: 90 - Math.acos(Math.min(1, Math.max(-1, y / r))) / RADIANS,
+    lat: 90 - Math.acos(clampUnit(y / r)) / RADIANS,
     lng: ((((lng + 180) % 360) + 360) % 360) - 180,
     altitude: r - 1,
   };
@@ -141,15 +138,16 @@ const sum = (...vectors: Vector[]): Vector =>
 /**
  * Where the packet is, `fraction` of the way along a segment's arc. globe.gl draws a raised arc as a
  * cubic Bézier curve: from the ground at each end, with control points a quarter and three quarters
- * of the way along the great circle, at 1.5 times the arc's altitude. This follows the same curve.
+ * of the way along the great circle, at `CONTROL_POINT_ALTITUDE_FACTOR` times the arc's altitude.
+ * This follows the same curve.
  */
 export function packetPoint({ start, end }: ReplaySegment, fraction: number): PacketPoint {
   const [a, b] = [toVector(start, 0), toVector(end, 0)];
-  const angle = Math.acos(Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
+  const angle = Math.acos(clampUnit(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
   if (angle === 0) return { ...start, altitude: 0 };
   const alongGreatCircle = (t: number): Vector =>
     scaled(sum(scaled(a, Math.sin((1 - t) * angle)), scaled(b, Math.sin(t * angle))), 1 / Math.sin(angle));
-  const controlRadius = 1 + 1.5 * ((angle / 2) * ARC_ALTITUDE_AUTO_SCALE);
+  const controlRadius = 1 + CONTROL_POINT_ALTITUDE_FACTOR * ((angle / 2) * ARC_ALTITUDE_AUTO_SCALE);
   const [p1, p2] = [scaled(alongGreatCircle(0.25), controlRadius), scaled(alongGreatCircle(0.75), controlRadius)];
   const t = fraction;
   const u = 1 - t;

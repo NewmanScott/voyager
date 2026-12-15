@@ -32,8 +32,6 @@ export class ReplayPlayer {
   private readonly frames = inject(ANIMATION_FRAMES);
   private readonly prefersReducedMotion = inject(PREFERS_REDUCED_MOTION);
   private readonly state = signal<ReplayClock | null>(null);
-  /** The Viewer's speed, kept from one Replay to the next. */
-  private speed: ReplaySpeed = 1;
   private frame: number | null = null;
   /** The time of the last frame counted; `null` until the first frame since playing. */
   private lastFrameMs: number | null = null;
@@ -47,9 +45,9 @@ export class ReplayPlayer {
     });
   }
 
-  /** Starts a Replay from the Origin: paused when reduced motion is preferred (FR-23). */
+  /** Starts a Replay from the Origin at 1×: paused when reduced motion is preferred (FR-22, FR-23). */
   start(): void {
-    this.set(startClock({ playing: !this.prefersReducedMotion(), speed: this.speed }));
+    this.set(startClock({ playing: !this.prefersReducedMotion() }));
   }
 
   /** Ends the Replay: there is no packet until the next one starts. */
@@ -58,20 +56,22 @@ export class ReplayPlayer {
   }
 
   togglePlaying(): void {
-    const clock = this.state();
-    if (clock !== null) this.set({ ...clock, playing: !clock.playing });
+    this.update((clock) => ({ ...clock, playing: !clock.playing }));
   }
 
   /** Back to the Origin, playing or paused as it was. */
   restart(): void {
-    const clock = this.state();
-    if (clock !== null) this.set({ ...clock, elapsedMs: 0 });
+    this.update((clock) => ({ ...clock, elapsedMs: 0 }));
   }
 
   setSpeed(speed: ReplaySpeed): void {
-    this.speed = speed;
+    this.update((clock) => ({ ...clock, speed }));
+  }
+
+  /** Changes the Replay's clock; with no Replay there is nothing to change. */
+  private update(change: (clock: ReplayClock) => ReplayClock): void {
     const clock = this.state();
-    if (clock !== null) this.set({ ...clock, speed });
+    if (clock !== null) this.set(change(clock));
   }
 
   private set(clock: ReplayClock | null): void {
