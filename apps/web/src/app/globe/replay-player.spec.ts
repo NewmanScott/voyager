@@ -107,7 +107,7 @@ describe('ReplayPlayer (FR-19, FR-22, FR-23)', () => {
     expect(player.clock()).toEqual({ elapsedMs: 0, speed: 1, playing: false });
   });
 
-  it('stops and forgets the Replay, keeping the speed for the next one', () => {
+  it('stops and resets the Replay, so the next one starts at 1×', () => {
     const { player, frames } = setUp();
     player.start();
     player.setSpeed(0.5);
@@ -117,6 +117,6 @@ describe('ReplayPlayer (FR-19, FR-22, FR-23)', () => {
     expect(frames.waiting).toBe(0);
 
     player.start();
-    expect(player.clock()).toEqual({ elapsedMs: 0, speed: 0.5, playing: true });
+    expect(player.clock()).toEqual({ elapsedMs: 0, speed: 1, playing: true });
   });
 });
