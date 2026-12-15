@@ -1,4 +1,5 @@
 import type { GeoLocation, GeoPoint, Placement } from '@voyager/contracts';
+import type { CountryEdges } from './countries.js';
 
 /** Light in fibre covers about 200 km per ms, roughly ⅔c (architecture.md §3.4). */
 const FIBRE_KM_PER_MS = 200;
@@ -67,13 +68,29 @@ export interface PlacedLocation {
 type Verdict = { placed: true } | Extract<Placement, { placed: false }>;
 
 /**
- * One source's location, checked: placed only with a city-level point that passes the latency vs
- * location check from the Reference; the check is skipped when the Origin has no point.
+ * Whether a Hop in `country` could have answered in `rttMinMs` (#45): the country's nearest edge is
+ * within its fibre reach of the Reference, give or take the Reference's radius. A country with no
+ * shape at 110m, such as Singapore, is not checked.
  */
-function check(location: GeoLocation, rttMinMs: number, reference: Reference | null): Verdict {
+function isCountryPlausible(country: string, rttMinMs: number, reference: Reference, countries: CountryEdges): boolean {
+  const edgeKm = countries.distanceKm(country, reference.point);
+  return edgeKm === null || edgeKm <= fibreReachKm(rttMinMs) + reference.radiusKm;
+}
+
+/**
+ * One source's location, checked: placed only with a city-level point that passes the latency vs
+ * location check from the Reference. A location with a country but no city point is country-only
+ * only when its country's nearest edge passes the check, otherwise implausible (#45). Both checks
+ * are skipped when the Origin has no point.
+ */
+function check(location: GeoLocation, rttMinMs: number, reference: Reference | null, countries: CountryEdges): Verdict {
   const { city, country, point, accuracyRadiusKm } = location;
   if (city === null || point === null) {
-    return { placed: false, reason: city !== null || country !== null ? 'country-only' : 'no-location' };
+    if (country === null) return { placed: false, reason: city !== null ? 'country-only' : 'no-location' };
+    if (reference !== null && !isCountryPlausible(country, rttMinMs, reference, countries)) {
+      return { placed: false, reason: 'implausible' };
+    }
+    return { placed: false, reason: 'country-only' };
   }
   if (reference !== null && !isPlausible(point, accuracyRadiusKm, rttMinMs, reference)) {
     return { placed: false, reason: 'implausible' };
@@ -87,22 +104,23 @@ function check(location: GeoLocation, rttMinMs: number, reference: Reference | n
  * that answer counts as no IPmap answer. Otherwise each source is tried in order, RIPE IPmap, the
  * hostname's city code, then GeoLite2, and the first location that passes the check is used. If
  * none does, the Hop keeps GeoLite2's location and is Unplaced with GeoLite2's reason. Each is
- * checked from the Trace's Reference (`referenceFor`), or not at all when the Origin has no point.
- * Pure: no I/O.
+ * checked from the Trace's Reference (`referenceFor`), or not at all when the Origin has no point; a
+ * country-only location by the nearest edge of its country in `countries` (#45). Pure: no I/O.
  */
 export function placeHop(
   { ipmap, hostname, geolite }: PlacementAnswers,
   { rttMinMs, isDestinationHop }: HopFacts,
   reference: Reference | null,
+  countries: CountryEdges,
 ): PlacedLocation {
   if (ipmap.kind === 'anycast' && isDestinationHop) return { location: geolite, placement: { placed: false, reason: 'anycast' } };
-  if (ipmap.kind === 'located' && check(ipmap.location, rttMinMs, reference).placed) {
+  if (ipmap.kind === 'located' && check(ipmap.location, rttMinMs, reference, countries).placed) {
     return { location: ipmap.location, placement: { placed: true, source: 'ipmap' } };
   }
-  if (hostname !== null && check(hostname, rttMinMs, reference).placed) {
+  if (hostname !== null && check(hostname, rttMinMs, reference, countries).placed) {
     return { location: hostname, placement: { placed: true, source: 'hostname' } };
   }
-  const verdict = check(geolite, rttMinMs, reference);
+  const verdict = check(geolite, rttMinMs, reference, countries);
   return { location: geolite, placement: verdict.placed ? { placed: true, source: 'geolite2' } : verdict };
 }
 

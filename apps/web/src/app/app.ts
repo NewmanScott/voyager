@@ -67,12 +67,16 @@ export class App {
   /** globe.gl could not be loaded, so, as without WebGL, every popup opens in the hop list (FR-27). */
   protected readonly globeFailed = signal(false);
   /**
-   * Whether the open popup sits on the globe, at its marker (FR-17). A Hop with no marker (Unplaced,
-   * Silent or Internal) has its popup under its row in the hop list instead, as without WebGL (FR-27).
+   * Whether the open popup sits on the globe (FR-17): at its marker, or at its country when it is
+   * located only to a country the globe shades (#45). Any other Hop (Unplaced, Silent or Internal)
+   * has its popup under its row in the hop list instead, as without WebGL (FR-27).
    */
-  protected readonly popupOnGlobe = computed(
-    () => this.webGl && !this.globeFailed() && this.globeRoute().markers.some((marker) => marker.selected),
-  );
+  protected readonly popupOnGlobe = computed(() => {
+    if (!this.webGl || this.globeFailed()) return false;
+    const { markers, countries } = this.globeRoute();
+    const shaded = this.globe()?.shadedCountries() ?? new Set<string>();
+    return markers.some((marker) => marker.selected) || countries.some((country) => country.selected && shaded.has(country.country));
+  });
 
   /** The camera turns to a Hop each time the Viewer opens its popup, even the one already open (FR-14). */
   protected readonly focusedHopId = signal<HopFocus | null>(null);

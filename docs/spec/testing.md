@@ -19,7 +19,7 @@
 - **`target`:** every URL rule, the punycode case, adding a scheme to a bare host, and rejected suffixes.
 - **`dns` selection:** mixed allowed and blocked records, AAAA only, CNAME chains, a timeout.
 - **Parsers:** Globalping `mtr` result → `RawHop[]`, including `*` hops and hops redacted as internal. Globalping's `mtr` JSON has one address per TTL, and the raw mtr output in every recorded run shows one line per TTL, so there are no other responders to list. Several responders at one TTL (load balancing) are therefore not represented in Globalping's data, and the "several IPs at one TTL" case cannot be tested from it; which responder Globalping keeps in that case has not been observed. Local `traceroute` lines, if that source is built.
-- **Enrichment:** placement decisions for each reason, and the plausibility check (a boundary just inside and just outside the allowed distance, and an Origin without a point).
+- **Enrichment:** placement decisions for each reason, and the plausibility check (a boundary just inside and just outside the allowed distance, and an Origin without a point), and the edge check of a country-only location (its country's nearest edge just within and just beyond reach, and a country with no shape) (#45).
 - **Phase state machine:** every allowed transition, illegal transitions throw, timeout before and after the first Hop, cancellation.
 - **Limits:** windows, concurrency release on every terminal path (including errors and aborts), and `Retry-After` values.
 - **Replay engine (web):** segment durations with negative ΔRTT, speed changes partway through, pause and resume, looping.

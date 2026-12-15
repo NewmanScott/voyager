@@ -19,6 +19,8 @@ services:
     buildFilter:
       paths:
         - apps/api/**
+        # The country shapes the API checks country-only Hops against (#45).
+        - apps/web/public/geo/ne_110m_admin_0_countries.geojson
         - packages/contracts/**
         - package.json
         - package-lock.json

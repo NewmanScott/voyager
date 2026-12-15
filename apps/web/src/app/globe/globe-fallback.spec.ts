@@ -22,6 +22,7 @@ const ROUTE: GlobeRoute = {
     },
   ],
   labels: [{ id: 'origin-hop-4', text: '3 hops not shown', lat: 50, lng: -40, faint: false }],
+  countries: [],
 };
 
 describe('GlobeFallback (FR-27)', () => {
@@ -35,7 +36,7 @@ describe('GlobeFallback (FR-27)', () => {
   });
 
   it('says nothing is placed yet when there is no marker', async () => {
-    await render(GlobeFallback, { inputs: { route: { markers: [], arcs: [], labels: [] } } });
+    await render(GlobeFallback, { inputs: { route: { markers: [], arcs: [], labels: [], countries: [] } } });
 
     expect(screen.getByRole('region', { name: 'Route' }).textContent).toContain('No location to show yet.');
     expect(screen.queryByRole('list')).toBeNull();
