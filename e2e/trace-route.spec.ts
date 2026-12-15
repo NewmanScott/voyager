@@ -1,6 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { API_BASE_URL } from './servers';
 
+/** Opens a tab of the docked panel by clicking it, as a Viewer would (#69). */
+async function openTab(page: Page, name: 'Trace' | 'Walkthrough' | 'Hops' | 'HTTP & DNS') {
+  const tab = page.getByRole('tab', { name: name === 'Hops' ? /^Hops/ : name, exact: name !== 'Hops' });
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+}
+
 test.beforeEach(async ({ page }) => {
   // The runtime config the static site would serve, pointing at the API started for this run.
   await page.route('**/config.json', (route) => route.fulfill({ json: { apiBaseUrl: API_BASE_URL } }));
@@ -16,6 +23,9 @@ test('submitting a Target streams its Route into the hop list until the Trace is
   await submit.click();
 
   await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
+  // The hop list lives on the panel's Hops tab, which counts the Hops arrived (#69).
+  await openTab(page, 'Hops');
+  await expect(page.getByRole('tab', { name: /^Hops/ })).toHaveText(/Hops\s*6/);
   const hops = page.getByRole('region', { name: 'Hops' });
   const rows = hops.getByRole('row');
   await expect(rows).toHaveCount(1 + 6);
@@ -32,6 +42,7 @@ test('submitting a Target streams its Route into the hop list until the Trace is
   await expect(rows.nth(5)).toContainText('Location: hostname');
   await expect(rows.nth(6)).toContainText('Anycast: served from many locations');
   await expect(rows.nth(6)).toContainText('Not placed: anycast');
+  await openTab(page, 'Trace');
   await expect(page.getByText('1 of 3 Responding Hops could not be placed on the globe')).toBeVisible();
 
   const summary = page.getByRole('region', { name: 'Summary' });
@@ -42,6 +53,7 @@ test('submitting a Target streams its Route into the hop list until the Trace is
   await expect(page.getByRole('contentinfo')).toContainText('RIPE IPmap');
 
   // From the same Probe as the Route (#20).
+  await openTab(page, 'HTTP & DNS');
   const httpCheck = page.getByRole('region', { name: 'HTTP Check' });
   await expect(httpCheck).toContainText('HTTP 200 over HTTP/2');
   await expect(httpCheck).toContainText('Waiting for first byte');
@@ -58,10 +70,12 @@ test('an enriched Hop shows its approximate location, or why it is not placed on
   await submit.click();
 
   await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
+  await openTab(page, 'Hops');
   const destination = page.getByRole('region', { name: 'Hops' }).getByRole('row').nth(6);
   await expect(destination).toContainText('London, GB (approximate)');
   await expect(destination).toContainText('Not placed: implausible location for its round-trip time');
   // FR-10: the Summary gives the Destination's approximate location too.
+  await openTab(page, 'Trace');
   await expect(page.getByRole('region', { name: 'Summary' })).toContainText(
     'Destination location: London, GB (approximate)',
   );
@@ -74,6 +88,7 @@ test('a Hop can be inspected from the hop list by keyboard, with why it is not o
   await page.getByLabel('Website URL').fill('http://1.1.1.1/');
   await submit.click();
   await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
+  await openTab(page, 'Hops');
 
   const hopButton = page.getByRole('region', { name: 'Hops' }).getByRole('button', { name: 'Hop 6' });
   await hopButton.focus();
@@ -139,9 +154,11 @@ test('picking a Placed Hop from the hop list brings the globe into view, with it
 
   const globe = page.locator('app-globe-view');
   await expect(globe.locator('canvas'), noWebGl).toBeAttached(slowGlobe);
+  await openTab(page, 'Hops');
   const hopButton = page.getByRole('region', { name: 'Hops' }).getByRole('button', { name: 'Hop 6' });
   await hopButton.scrollIntoViewIfNeeded();
-  await expect(globe).not.toBeInViewport();
+  // On a wide screen the globe stays in view beside the panel's tabs (#69).
+  await expect(globe).toBeInViewport();
   await hopButton.focus();
   await page.keyboard.press('Enter');
 
@@ -282,6 +299,8 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Pa
   await page.getByLabel('Website URL').fill('http://1.1.1.1/');
   await submit.click();
 
+  // The Walkthrough has its own tab (#69).
+  await openTab(page, 'Walkthrough');
   const entry = page.getByRole('button', { name: 'Walk through this Trace' });
   await expect(entry).toBeVisible();
   await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
@@ -300,18 +319,22 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Pa
   await expect(heading).toBeFocused();
   await expect(walkthrough).toContainText('Measured by the Probe: Globalping probe, Ashburn, US (AS14618)');
   await expect(walkthrough).toContainText('The Probe found 6 Hops on the way to 1.1.1.1. The Destination answered at Hop 6.');
-  // The Destination Hop is anycast, so its popup opens under its row.
-  await expect(page.getByRole('region', { name: 'Hops' }).getByRole('dialog', { name: 'Hop 6' })).toBeVisible();
-
-  // Opening the Lesson never scrolls away from it: the hop list is reached by the Lesson's own link.
+  // Opening the Lesson never leaves it: the hop list is reached by the Lesson's own link, which opens
+  // the Hops tab. The Destination Hop is anycast, so its popup is open under its row there.
   await expect(heading).toBeInViewport();
   await walkthrough.getByRole('button', { name: 'Show Hop 6 in the hop list' }).click();
+  await expect(page.getByRole('tab', { name: /^Hops/ })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('region', { name: 'Hops' }).getByRole('button', { name: 'Hop 6' })).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Hops' }).getByRole('dialog', { name: 'Hop 6' })).toBeVisible();
 
+  // Back on the Walkthrough tab, the Path Lesson is still open.
+  await openTab(page, 'Walkthrough');
+  await expect(heading).toHaveText('How traceroute finds the path');
   await walkthrough.getByRole('button', { name: 'Next: Round trips' }).click();
   await expect(heading).toHaveText('How far a round trip can go');
 
-  // A Silent row's own link opens the Silent hops Lesson, back up at the panel (#63).
+  // A Silent row's own link, on the Hops tab, opens the Silent hops Lesson on the Walkthrough tab (#63, #69).
+  await openTab(page, 'Hops');
   const hops = page.getByRole('region', { name: 'Hops' });
   await hops.getByRole('row').filter({ has: page.getByRole('button', { name: 'Hop 4', exact: true }) })
     .getByRole('button', { name: 'Explain Silent Hops' }).click();
@@ -352,6 +375,7 @@ test('the Round trips Lesson shows a Hop placed implausibly far for its round-tr
   await submit.click();
   await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
 
+  await openTab(page, 'Walkthrough');
   await page.getByRole('button', { name: 'Walk through this Trace' }).click();
   const walkthrough = page.getByRole('region', { name: 'Walkthrough' });
   await walkthrough.getByRole('navigation', { name: 'Lessons' }).getByRole('button', { name: 'Round trips' }).click();
@@ -360,4 +384,37 @@ test('the Round trips Lesson shows a Hop placed implausibly far for its round-tr
   const counterExample = walkthrough.getByRole('group', { name: 'Hop 6, placed in London, United Kingdom by a database' });
   await expect(counterExample).toContainText('faster than light allows');
   await expect(walkthrough).toContainText('That is physically impossible, so the location is wrong and Hop 6 is not drawn on the globe.');
+});
+
+test.describe('the docked panel at 1100 px (#69)', () => {
+  test.use({ viewport: { width: 1100, height: 800 } });
+
+  test('the page never scrolls: the panel scrolls inside itself, whatever tab is open', async ({ page }) => {
+    await page.goto('/');
+    const submit = page.getByRole('button', { name: 'Trace route' });
+    await expect(submit).toBeEnabled();
+    await page.getByLabel('Website URL').fill('http://1.1.1.1/');
+    await submit.click();
+    await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
+
+    const pageScrolls = () =>
+      // The e2e project has no DOM types: the one property read is typed.
+      page.evaluate(() => {
+        const root = (globalThis as unknown as { document: { documentElement: { scrollHeight: number; clientHeight: number; scrollWidth: number; clientWidth: number } } }).document.documentElement;
+        return root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth;
+      });
+    const globe = page.locator('app-globe-view, app-globe-fallback');
+
+    for (const name of ['Trace', 'Hops', 'HTTP & DNS', 'Walkthrough'] as const) {
+      await openTab(page, name);
+      expect(await pageScrolls(), `the page scrolls with the ${name} tab open`).toBe(false);
+      await expect(globe).toBeInViewport();
+    }
+
+    // The longest content, an open Lesson, scrolls inside the tab panel, never the page.
+    await page.getByRole('button', { name: 'Walk through this Trace' }).click();
+    await page.getByRole('region', { name: 'Walkthrough' }).getByRole('button', { name: 'Next: Path' }).click();
+    expect(await pageScrolls()).toBe(false);
+    await expect(page.getByRole('tabpanel')).toHaveCSS('overflow-y', 'auto');
+  });
 });

@@ -1,41 +1,202 @@
-<header class="masthead">
-  <h1>Voyager</h1>
-  <p>See the network route to a website, replayed on a globe.</p>
-</header>
+<!-- #69: the docked panel holds everything to read; the stage beside it holds the globe. On a wide screen the page never scrolls: the tab panel does. -->
+<div class="panel">
+  <header class="panel-head">
+    <div class="brand">
+      <h1>Voyager</h1>
+      <!-- A placeholder until the About & privacy dialog (#74): for now it leads to the credits at the panel's foot. -->
+      <a class="about-link" href="#credits">About &amp; privacy</a>
+    </div>
+    <p class="tagline">See the network route to a website, replayed on a globe.</p>
+  </header>
 
-<main>
-  <!-- novalidate: a bare hostname such as example.com is a valid Target; TraceStore checks it. -->
-  <form class="url-form" novalidate (submit)="onSubmit($event, urlInput.value)">
-    <label for="target-url">Website URL</label>
-    <input
-      #urlInput
-      id="target-url"
-      name="url"
-      type="url"
-      inputmode="url"
-      placeholder="https://example.com"
+  <main class="panel-main">
+    <div class="panel-controls">
+      <!-- novalidate: a bare hostname such as example.com is a valid Target; TraceStore checks it. -->
+      <form class="url-form" novalidate (submit)="onSubmit($event, urlInput.value)">
+        <label for="target-url">Website URL</label>
+        <div class="url-row">
+          <input
+            #urlInput
+            id="target-url"
+            name="url"
+            type="url"
+            inputmode="url"
+            placeholder="https://example.com"
+          />
+          <button type="submit" class="primary" [disabled]="!ready() || trace.running()">
+            {{ ready() ? 'Trace route' : 'Waking measurement server…' }}
+          </button>
+        </div>
+      </form>
+
+      <p class="server-status" role="status" aria-live="polite">
+        @if (version(); as version) {
+          Measurement server ready (version {{ version }})
+        } @else {
+          The measurement server sleeps when idle and can take about a minute to wake.
+        }
+      </p>
+
+      <app-phase-indicator [phase]="trace.phase()" />
+
+      <!-- FR-8, FR-30: a failed Trace says so first, with what to do next, before any tab. -->
+      @if (trace.failure(); as failure) {
+        <app-failure-notice [failure]="failure" (action)="onFailureAction($event)" />
+      }
+    </div>
+
+    <app-viewer-tabs
+      [selected]="tab()"
+      panelId="viewer-tabpanel"
+      [hopCount]="trace.hops().length"
+      (selectedChange)="onTabChange($event)"
     />
-    <button type="submit" [disabled]="!ready() || trace.running()">
-      {{ ready() ? 'Trace route' : 'Waking measurement server…' }}
-    </button>
-  </form>
 
-  <p class="server-status" role="status" aria-live="polite">
-    @if (version(); as version) {
-      Measurement server ready (version {{ version }})
-    } @else {
-      The measurement server sleeps when idle and can take about a minute to wake.
-    }
-  </p>
+    <div #tabpanel id="viewer-tabpanel" class="tabpanel" role="tabpanel" tabindex="0" [attr.aria-labelledby]="tabId()">
+      @switch (tab()) {
+        @case ('trace') {
+          <!-- FR-9: a ready Trace shows its Warnings. -->
+          @if (trace.phase() === 'ready') {
+            @for (warning of trace.warnings(); track $index) {
+              <p class="notice">{{ warning.message }}</p>
+            }
+          }
 
-  <app-phase-indicator [phase]="trace.phase()" />
+          @if (trace.summary(); as summary) {
+            <app-trace-summary
+              [summary]="summary"
+              [destination]="trace.enrichedDestination()"
+              [explainable]="readyLessons().has('path')"
+              (explain)="openWalkthrough('path')"
+            />
+          }
 
-  <!-- #59: a failed Trace says so first, with what to do next, before the globe and any Walkthrough. -->
-  @if (trace.failure(); as failure) {
-    <app-failure-notice [failure]="failure" (action)="onFailureAction($event)" />
-  }
+          <!-- The Destination IP, even for an IP-literal Target, which has no DNS panel (security.md §4). -->
+          @if (trace.destination(); as destination) {
+            <section class="destination" aria-labelledby="destination-heading">
+              <h2 id="destination-heading">Destination</h2>
+              <p>
+                <code>{{ destination.ip }}</code>
+                @if (destination.foundBy === 'ipLiteral') {
+                  — you typed an IP address, so there was no DNS lookup.
+                } @else {
+                  — picked from DNS.
+                }
+              </p>
+            </section>
+          }
 
-  <!-- FR-15: the main view. Placed markers appear as Enrichment places them, faint until ready. -->
+          @if (!trace.summary() && !trace.destination()) {
+            <p class="empty">
+              @switch (trace.phase()) {
+                @case ('idle') {
+                  Type a website above. Its Destination appears here once DNS has picked it, and the Trace summary once the Trace is ready.
+                }
+                @case ('failed') {
+                  This Trace has no Destination or summary.
+                }
+                @default {
+                  The Destination appears here once DNS has picked it, and the Trace summary once the Trace is ready.
+                }
+              }
+            </p>
+          }
+
+          <!-- FR-24: asked for only from this control; hidden where there is no globe to draw it on (FR-27). -->
+          @if (globeWorking()) {
+            <app-viewer-location-control
+              [text]="viewerLocationView().text"
+              [locating]="viewerLocationView().locating"
+              (locate)="viewerLocation.locate()"
+            />
+          }
+        }
+
+        @case ('walkthrough') {
+          <!-- #59: never opens by itself. -->
+          @if (openLesson(); as lesson) {
+            <app-walkthrough-panel
+              [lessons]="lessons()"
+              [lesson]="lesson"
+              [hopInList]="lessonHopInList()"
+              [globe]="globeWorking()"
+              [focusOnOpen]="lessonAsked()"
+              (lessonChange)="openWalkthrough($event)"
+              [failed]="trace.phase() === 'failed'"
+              (showInHopList)="showInHopList($event)"
+              (tryAnother)="onFailureAction('edit')"
+              (closed)="closeWalkthrough()"
+            />
+          } @else if (walkthroughReady()) {
+            <div class="walkthrough-entry">
+              <p id="walkthrough-lead">A Walkthrough explains this Trace Lesson by Lesson, with its own measured numbers.</p>
+              <button #walkthroughEntry type="button" class="primary" aria-describedby="walkthrough-lead" (click)="openWalkthrough()">
+                Walk through this Trace
+              </button>
+            </div>
+          } @else if (trace.phase() === 'failed') {
+            <p class="empty">This kind of failure has no Walkthrough. The message above says what to do next.</p>
+          } @else {
+            <p class="empty">A Walkthrough of the Trace appears here as soon as Voyager has accepted the website to trace.</p>
+          }
+        }
+
+        @case ('hops') {
+          <!-- FR-6: Hops appear as they are discovered, during tracing. -->
+          @if (trace.hops().length > 0) {
+            <!-- FR-14: linked to the globe both ways. A Hop with no marker, or any Hop without WebGL (FR-27), has its popup under its row. -->
+            <app-hop-list
+              [hops]="trace.hops()"
+              [destinationIp]="destinationIp()"
+              [(highlightedHop)]="highlightedHop"
+              [selectedHop]="selectedHop()"
+              (selectedHopChange)="onListSelect($event)"
+              [inlinePopup]="!popupOnGlobe()"
+              [revealPopup]="!pickedByLesson()"
+              [explanations]="hopExplanations()"
+              (explain)="openWalkthrough($event.lesson, $event.hop)"
+            />
+          } @else if (trace.running() || trace.phase() === 'idle') {
+            <p class="empty">Hops appear here one by one as the Route is traced.</p>
+          } @else {
+            <p class="empty">This Trace found no Hops.</p>
+          }
+        }
+
+        @case ('http-dns') {
+          <!-- FR-10: from the same Probe as the Route (ADR-0003). -->
+          @if (trace.httpCheck(); as httpCheck) {
+            <app-http-check-panel [check]="httpCheck" [explainable]="readyLessons().has('http')" (explain)="openWalkthrough('http')" />
+          }
+          @if (trace.dns(); as dns) {
+            <app-dns-panel [dns]="dns" [explainable]="readyLessons().has('dns')" (explain)="openWalkthrough('dns')" />
+          }
+          @if (!trace.httpCheck() && !trace.dns()) {
+            <p class="empty">
+              @if (trace.running() || trace.phase() === 'idle') {
+                DNS appears here once the lookup is done, and the HTTP Check once it has been made.
+              } @else {
+                This Trace has no DNS answer or HTTP Check.
+              }
+            </p>
+          }
+        }
+      }
+    </div>
+  </main>
+
+  <!-- Hop locations come from these sources (#41, #44); MaxMind's attribution wording. OurAirports is public domain: credited, not required. -->
+  <footer id="credits" class="credits">
+    <p>
+      Hop locations from <a href="https://ipmap.ripe.net/">RIPE IPmap</a>, airport codes from
+      <a href="https://ourairports.com/">OurAirports</a>, and GeoLite2 data created by MaxMind,
+      available from <a href="https://www.maxmind.com">https://www.maxmind.com</a>.
+    </p>
+  </footer>
+</div>
+
+<!-- FR-15: the main view, filling the rest of the screen. Without WebGL the 2D route summary takes its place (FR-27). -->
+<section class="stage" aria-label="Route map">
   @if (webGl) {
     <app-globe-view
       [markers]="globeRoute().markers"
@@ -58,113 +219,16 @@
     </app-globe-view>
     <!-- FR-22: hidden until there is a Replay, and without WebGL (FR-27). -->
     @if (replayable() && replay.clock(); as clock) {
-      <app-replay-controls
-        [clock]="clock"
-        (togglePlaying)="replay.togglePlaying()"
-        (restart)="replay.restart()"
-        (speedChange)="replay.setSpeed($event)"
-      />
-    }
-    <ng-container [ngTemplateOutlet]="walkthroughSlot" />
-    <!-- FR-24: asked for only from this control; hidden where there is no globe to draw it on (FR-27). After the Replay, so the Route's controls stay together. -->
-    @if (globeWorking()) {
-      <app-viewer-location-control
-        [text]="viewerLocationView().text"
-        [locating]="viewerLocationView().locating"
-        (locate)="viewerLocation.locate()"
-      />
+      <div class="stage-replay">
+        <app-replay-controls
+          [clock]="clock"
+          (togglePlaying)="replay.togglePlaying()"
+          (restart)="replay.restart()"
+          (speedChange)="replay.setSpeed($event)"
+        />
+      </div>
     }
   } @else {
     <app-globe-fallback [route]="globeRoute()" />
-    <ng-container [ngTemplateOutlet]="walkthroughSlot" />
   }
-
-  <!-- #59: directly under the globe and the Replay, so a Lesson and the Hop it is about are seen together. Never opens by itself. -->
-  <ng-template #walkthroughSlot>
-    @if (openLesson(); as lesson) {
-      <app-walkthrough-panel
-        [lessons]="lessons()"
-        [lesson]="lesson"
-        [hopInList]="lessonHopInList()"
-        [globe]="globeWorking()"
-        (lessonChange)="openWalkthrough($event)"
-        [failed]="trace.phase() === 'failed'"
-        (showInHopList)="showInHopList($event)"
-        (tryAnother)="onFailureAction('edit')"
-        (closed)="closeWalkthrough()"
-      />
-    } @else if (walkthroughReady()) {
-      <div class="walkthrough-entry">
-        <p id="walkthrough-lead">A Walkthrough explains this Trace Lesson by Lesson, with its own measured numbers.</p>
-        <button #walkthroughEntry type="button" aria-describedby="walkthrough-lead" (click)="openWalkthrough()">
-          Walk through this Trace
-        </button>
-      </div>
-    }
-  </ng-template>
-
-  <!-- FR-9: a ready Trace shows its Warnings. -->
-  @if (trace.phase() === 'ready') {
-    @for (warning of trace.warnings(); track $index) {
-      <p class="notice">{{ warning.message }}</p>
-    }
-  }
-
-  <!-- The Destination IP, even for an IP-literal Target, which has no DNS panel (security.md §4). -->
-  @if (trace.destination(); as destination) {
-    <section class="destination" aria-labelledby="destination-heading">
-      <h2 id="destination-heading">Destination</h2>
-      <p>
-        <code>{{ destination.ip }}</code>
-        @if (destination.foundBy === 'ipLiteral') {
-          — you typed an IP address, so there was no DNS lookup.
-        } @else {
-          — picked from DNS.
-        }
-      </p>
-    </section>
-  }
-
-  @if (trace.summary(); as summary) {
-    <app-trace-summary
-      [summary]="summary"
-      [destination]="trace.enrichedDestination()"
-      [explainable]="readyLessons().has('path')"
-      (explain)="openWalkthrough('path')"
-    />
-  }
-
-  <!-- FR-10: from the same Probe as the Route (ADR-0003). -->
-  @if (trace.httpCheck(); as httpCheck) {
-    <app-http-check-panel [check]="httpCheck" [explainable]="readyLessons().has('http')" (explain)="openWalkthrough('http')" />
-  }
-
-  @if (trace.dns(); as dns) {
-    <app-dns-panel [dns]="dns" [explainable]="readyLessons().has('dns')" (explain)="openWalkthrough('dns')" />
-  }
-
-  <!-- FR-6: Hops appear as they are discovered, during tracing. -->
-  @if (trace.hops().length > 0) {
-    <!-- FR-14: linked to the globe both ways. A Hop with no marker, or any Hop without WebGL (FR-27), has its popup under its row. -->
-    <app-hop-list
-      [hops]="trace.hops()"
-      [destinationIp]="destinationIp()"
-      [(highlightedHop)]="highlightedHop"
-      [selectedHop]="selectedHop()"
-      (selectedHopChange)="onListSelect($event)"
-      [inlinePopup]="!popupOnGlobe()"
-      [revealPopup]="!pickedByLesson()"
-      [explanations]="hopExplanations()"
-      (explain)="openWalkthrough($event.lesson, $event.hop)"
-    />
-  }
-</main>
-
-<!-- Hop locations come from these sources (#41, #44); MaxMind's attribution wording. OurAirports is public domain: credited, not required. -->
-<footer class="credits">
-  <p>
-    Hop locations from <a href="https://ipmap.ripe.net/">RIPE IPmap</a>, airport codes from
-    <a href="https://ourairports.com/">OurAirports</a>, and GeoLite2 data created by MaxMind,
-    available from <a href="https://www.maxmind.com">https://www.maxmind.com</a>.
-  </p>
-</footer>
+</section>

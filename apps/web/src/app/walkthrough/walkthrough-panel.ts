@@ -8,6 +8,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { PREFERS_REDUCED_MOTION } from '../globe/replay-player';
@@ -139,12 +140,9 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
     </section>
   `,
   styles: `
+    /* The Walkthrough tab is its frame (#69): no box of its own. */
     .walkthrough {
-      margin-block: 1rem;
-      padding: 0.75rem 1rem 1rem;
-      border: 1px solid #ddd;
-      border-radius: 0.5rem;
-      background: #fff;
+      margin-block: 1rem 0.5rem;
       scroll-margin-top: 1rem;
     }
     .top {
@@ -155,40 +153,33 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
     }
     h2 {
       margin: 0;
-      font-size: 1rem;
-      font-weight: 600;
-      color: #444;
     }
-    /* The panel's own controls; an "Explain"-style link inside a Lesson keeps its shared style. */
-    .rail button,
-    .moves button {
-      padding: 0.25rem 0.75rem;
-      font: inherit;
+    .rail button {
+      padding: 0.25rem 0.6rem;
     }
     /* Quiet: it leaves the Walkthrough, it is not the Lesson's action. */
     .close {
       padding: 0.25rem 0.5rem;
-      font: inherit;
       border: 0;
       border-radius: 0.25rem;
       background: none;
-      color: #555;
+      color: var(--muted);
       cursor: pointer;
     }
     .close:hover {
-      background: #f3f3f3;
-      color: #1a1a1a;
+      background: var(--raised);
+      color: var(--text);
     }
     .rail-row {
       display: flex;
       align-items: baseline;
       gap: 0.75rem;
       margin-top: 0.75rem;
-      border-bottom: 1px solid #ddd;
+      border-bottom: 1px solid var(--line);
     }
     .rail-title {
       flex: none;
-      color: #555;
+      color: var(--muted);
       font-size: 0.9em;
     }
     /* Narrow: the rail needs the whole row. The title stays for assistive technology, which names the nav by it. */
@@ -229,20 +220,23 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
       border: 1px solid transparent;
       border-radius: 0.375rem;
       background: none;
-      color: #1a1a1a;
+      color: var(--text);
       white-space: nowrap;
       cursor: pointer;
     }
     .rail button:hover:not([aria-disabled]) {
-      background: #f3f3f3;
+      border-color: transparent;
+      background: var(--raised);
     }
+    /* The current Lesson is the selection: amber. */
     .rail button[aria-current] {
-      border-color: #e7c79a;
-      background: #fff4e6;
+      border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
+      color: var(--accent);
       font-weight: 600;
     }
     .rail .waiting {
-      color: #6b6b6b;
+      color: var(--faint);
       cursor: default;
     }
     .reason {
@@ -262,12 +256,12 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
       outline: none;
     }
     h3:focus-visible {
-      outline: 2px solid #ca8a04;
+      outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
     .byline {
       margin: 0 0 0.75rem;
-      color: #555;
+      color: var(--muted);
       font-size: 0.9em;
     }
     details {
@@ -283,8 +277,8 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
       gap: 0.5rem;
       margin-top: 1.25rem;
     }
-    .moves .primary:not(:disabled) {
-      font-weight: 600;
+    .moves {
+      flex-wrap: wrap;
     }
   `,
 })
@@ -299,6 +293,11 @@ export class WalkthroughPanel {
   readonly globe = input(false);
   /** The Trace failed: the last Lesson leads back to the URL field instead of closing. */
   readonly failed = input(false);
+  /**
+   * Whether the heading takes the focus as the panel appears: yes when the Viewer asked for a Lesson,
+   * no when they only came back to its tab, where the focus stays on the tab (#69).
+   */
+  readonly focusOnOpen = input(true);
   readonly lessonChange = output<LessonId>();
   readonly tryAnother = output();
   readonly showInHopList = output<number>();
@@ -318,6 +317,7 @@ export class WalkthroughPanel {
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly lessonId = computed(() => this.lesson().id);
   private readonly prefersReducedMotion = inject(PREFERS_REDUCED_MOTION);
+  private opened = false;
 
   constructor() {
     // A new Lesson takes the focus to its heading (US-45); new numbers for the same one do not. A
@@ -325,6 +325,12 @@ export class WalkthroughPanel {
     // panel into view, so the Viewer sees where they are.
     afterRenderEffect(() => {
       this.lessonId();
+      const appearing = !this.opened;
+      this.opened = true;
+      if (appearing && !untracked(this.focusOnOpen)) {
+        this.centreCurrentLesson();
+        return;
+      }
       const heading = this.heading().nativeElement;
       const { top, bottom } = heading.getBoundingClientRect();
       if (top < 0 || bottom > window.innerHeight) {
