@@ -46,6 +46,8 @@ export interface GlobeMarker {
  */
 export interface GlobeArc {
   id: string;
+  /** The ids of the markers at its ends. */
+  fromId: string;
   toId: string;
   startLat: number;
   startLng: number;
@@ -269,6 +271,7 @@ function arcBetween(from: GlobeMarker, to: GlobeMarker, hops: readonly Hop[], fa
   const hidden = hops.filter((hop) => hop.index > ttl(from) && hop.index < ttl(to));
   return {
     id: `${from.id}-${to.id}`,
+    fromId: from.id,
     toId: to.id,
     startLat: from.lat,
     startLng: from.lng,

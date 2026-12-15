@@ -86,6 +86,7 @@ const HOP: GlobeMarker = {
 };
 const GAP: GlobeArc = {
   id: 'origin-hop-4',
+  fromId: 'origin',
   toId: 'hop-4',
   startLat: 39.04,
   startLng: -77.49,

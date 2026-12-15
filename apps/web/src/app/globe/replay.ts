@@ -1,5 +1,5 @@
 import type { GeoPoint, Hop } from '@voyager/contracts';
-import type { GlobeMarker } from './globe-route';
+import type { GlobeMarker, GlobeRoute } from './globe-route';
 
 /**
  * The Replay engine (FR-19 to FR-21): pure, so it reads no clock. The page's clock advances by
@@ -38,8 +38,8 @@ export function advance(clock: ReplayClock, dtMs: number): ReplayClock {
 }
 
 /**
- * One leg of the Replay: a drawn arc, from one marker to the next in Route order. A dashed arc over
- * Unplaced Hops is one segment.
+ * One segment of the Replay: a drawn arc, from one marker to the next in Route order. A dashed arc
+ * over Unplaced Hops is one segment.
  */
 export interface ReplaySegment {
   /** The id of the arc it follows. */
@@ -58,26 +58,21 @@ export type ReplayPosition =
   | { kind: 'at-destination' };
 
 /** The minimum RTT at a marker: the least noisy, as placement uses (architecture §3.4). */
-function minRttMs(marker: GlobeMarker, hops: readonly Hop[]): number {
-  if (marker.hopIndex === null) return 0;
+function minRttMs(marker: GlobeMarker | undefined, hops: readonly Hop[]): number {
+  if (marker === undefined || marker.hopIndex === null) return 0;
   const hop = hops.find(({ index }) => index === marker.hopIndex);
   return hop?.kind === 'responding' ? hop.rtt.minMs : 0;
 }
 
-/** The Replay's segments: one per drawn arc, joining the markers in Route order. */
-export function replaySegments(markers: readonly GlobeMarker[], hops: readonly Hop[]): ReplaySegment[] {
-  return markers.slice(1).flatMap((to, i) => {
-    const from = markers[i];
-    if (from === undefined) return [];
-    return [
-      {
-        id: `${from.id}-${to.id}`,
-        start: { lat: from.lat, lng: from.lng },
-        end: { lat: to.lat, lng: to.lng },
-        deltaRttMs: minRttMs(to, hops) - minRttMs(from, hops),
-      },
-    ];
-  });
+/** The Replay's segments: the Route's drawn arcs, in Route order. */
+export function replaySegments({ markers, arcs }: GlobeRoute, hops: readonly Hop[]): ReplaySegment[] {
+  const marker = (id: string) => markers.find((candidate) => candidate.id === id);
+  return arcs.map((arc) => ({
+    id: arc.id,
+    start: { lat: arc.startLat, lng: arc.startLng },
+    end: { lat: arc.endLat, lng: arc.endLng },
+    deltaRttMs: minRttMs(marker(arc.toId), hops) - minRttMs(marker(arc.fromId), hops),
+  }));
 }
 
 /** How long a segment takes on screen at 1×. Negative ΔRTT is clamped to the floor (FR-20). */
@@ -88,12 +83,12 @@ function durationMs({ deltaRttMs }: ReplaySegment): number {
 /** Where the packet is after `elapsedMs` of Replay time; `null` when there is no Replay. */
 export function packetAt(segments: readonly ReplaySegment[], elapsedMs: number): ReplayPosition | null {
   if (segments.length === 0) return null;
-  const loopMs = segments.reduce((sum, leg) => sum + durationMs(leg), DESTINATION_PAUSE_MS);
+  const loopMs = segments.reduce((total, segment) => total + durationMs(segment), DESTINATION_PAUSE_MS);
   const intoLoop = elapsedMs % loopMs;
   let start = 0;
-  for (const [segment, leg] of segments.entries()) {
-    const duration = durationMs(leg);
-    if (intoLoop < start + duration) return { kind: 'travelling', segment, fraction: (intoLoop - start) / duration };
+  for (const [index, segment] of segments.entries()) {
+    const duration = durationMs(segment);
+    if (intoLoop < start + duration) return { kind: 'travelling', segment: index, fraction: (intoLoop - start) / duration };
     start += duration;
   }
   return { kind: 'at-destination' };
