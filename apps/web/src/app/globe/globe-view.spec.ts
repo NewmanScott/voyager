@@ -229,7 +229,7 @@ describe('GlobeViewComponent: the Replay packet (FR-19)', () => {
 });
 
 describe('GlobeViewComponent: the Viewer Location (FR-15, #26)', () => {
-  const YOU: ViewerMarker = { lat: 53.8, lng: -1.5, label: 'You (not the trace origin)' };
+  const YOU: ViewerMarker = { point: { lat: 53.8, lng: -1.5 }, label: 'You (not the trace origin)' };
 
   /** The Viewer Location's element as globe.gl is given it, or `null`. */
   function viewerOf(fake: FakeGlobe) {
@@ -267,7 +267,22 @@ describe('GlobeViewComponent: the Viewer Location (FR-15, #26)', () => {
     expect(viewerOf(fake)).toBeNull();
   });
 
-  it('turns the camera to it once it appears', async () => {
+  it('frames the drawn Route and it together once it appears, never pushing the Route out of view', async () => {
+    const { globe, rerender, detectChanges } = await renderGlobe({ viewer: null });
+    await rerender({ partialUpdate: true, inputs: { viewer: YOU } });
+    detectChanges();
+
+    const [view, ms] = globe()?.last('pointOfView') ?? [];
+    expect(ms).toBe(600);
+    // Aimed between the Origin (-77.49) and the Viewer Location (-1.5), and raised, never lowered, from the camera's 2.
+    expect(view).toHaveProperty('altitude');
+    const { lng, altitude } = view as { lng: number; altitude: number };
+    expect(lng).toBeGreaterThan(-77.49);
+    expect(lng).toBeLessThan(-1.5);
+    expect(altitude).toBeGreaterThanOrEqual(2);
+  });
+
+  it('turns the camera to it once it appears, when there is no Route', async () => {
     const { globe, rerender, detectChanges } = await renderGlobe({ markers: [], viewer: null });
     await rerender({ partialUpdate: true, inputs: { viewer: YOU } });
     detectChanges();

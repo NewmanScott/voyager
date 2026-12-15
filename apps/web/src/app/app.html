@@ -51,14 +51,6 @@
         <app-hop-popup [details]="details" (closed)="select(null)" />
       }
     </app-globe-view>
-    <!-- FR-24: asked for only from this control; hidden where there is no globe to draw it on (FR-27). -->
-    @if (globeWorking()) {
-      <app-viewer-location-control
-        [text]="viewerLocationView().text"
-        [locating]="viewerLocation.state().status === 'locating'"
-        (locate)="viewerLocation.locate()"
-      />
-    }
     <!-- FR-22: hidden until there is a Replay, and without WebGL (FR-27). -->
     @if (replayable() && replay.clock(); as clock) {
       <app-replay-controls
@@ -66,6 +58,14 @@
         (togglePlaying)="replay.togglePlaying()"
         (restart)="replay.restart()"
         (speedChange)="replay.setSpeed($event)"
+      />
+    }
+    <!-- FR-24: asked for only from this control; hidden where there is no globe to draw it on (FR-27). After the Replay, so the Route's controls stay together. -->
+    @if (globeWorking()) {
+      <app-viewer-location-control
+        [text]="viewerLocationView().text"
+        [locating]="viewerLocationView().locating"
+        (locate)="viewerLocation.locate()"
       />
     }
   } @else {

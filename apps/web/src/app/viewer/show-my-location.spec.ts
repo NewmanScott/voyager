@@ -8,7 +8,7 @@ import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
 import { GLOBE_LIBRARY, GlobeViewComponent, type GlobeLibrary } from '../globe/globe-view';
 import { WEBGL_AVAILABLE } from '../globe/webgl';
-import { GEOLOCATION, type GeolocationLike } from './viewer-location-service';
+import { GEOLOCATION, type GeolocationLike, ViewerLocationService } from './viewer-location-service';
 
 const API = 'https://api.test';
 const VIEWER_LOCATION_URL = `${API}/api/v1/viewer-location`;
@@ -21,14 +21,15 @@ class FakeGeolocation implements GeolocationLike {
     this.requests.push({ success, error, options });
   }
 
-  answer(latitude: number, longitude: number, accuracy = 50): void {
+  /** Answers a request: the latest unless `request` names an earlier one. */
+  answer(latitude: number, longitude: number, accuracy = 50, request = -1): void {
     const coords = { latitude, longitude, accuracy } as GeolocationCoordinates;
-    this.requests.at(-1)?.success({ coords, timestamp: 0 } as GeolocationPosition);
+    this.requests.at(request)?.success({ coords, timestamp: 0 } as GeolocationPosition);
   }
 
   /** 1 is PERMISSION_DENIED, 2 POSITION_UNAVAILABLE, 3 TIMEOUT. */
-  fail(code: 1 | 2 | 3): void {
-    this.requests.at(-1)?.error?.({ code, message: 'no' } as GeolocationPositionError);
+  fail(code: 1 | 2 | 3, request = -1): void {
+    this.requests.at(request)?.error?.({ code, message: 'no' } as GeolocationPositionError);
   }
 }
 
@@ -82,8 +83,8 @@ describe('Showing the Viewer Location (FR-24 to FR-27)', () => {
     geolocation?.answer(53.80081, -1.54912);
     detectChanges();
 
-    expect(viewerMarker()).toEqual({ lat: 53.8, lng: -1.5, label: 'You (not the trace origin)' });
-    expect(status()).toBe('You (not the trace origin): shown on the globe, from your browser, to about 10 km.');
+    expect(viewerMarker()).toEqual({ point: { lat: 53.8, lng: -1.5 }, label: 'You (not the trace origin)' });
+    expect(status()).toBe('Shown as the blue ring, from your browser, to about 10 km.');
     // FR-26: the coordinates never reach the API.
     http.verify();
   });
@@ -102,8 +103,8 @@ describe('Showing the Viewer Location (FR-24 to FR-27)', () => {
       .flush({ source: 'ip', city: 'London', country: 'GB', point: { lat: 51.5, lng: -0.1 }, accuracyRadiusKm: 10 });
     detectChanges();
 
-    expect(viewerMarker()).toEqual({ lat: 51.5, lng: -0.1, label: 'You (not the trace origin)' });
-    expect(status()).toBe('You (not the trace origin): near London, GB, from your IP address (approximate).');
+    expect(viewerMarker()).toEqual({ point: { lat: 51.5, lng: -0.1 }, label: 'You (not the trace origin)' });
+    expect(status()).toBe('Shown as the blue ring, near London, GB, from your IP address (approximate).');
   });
 
   it('falls back to the IP when the browser has no geolocation at all', async () => {
@@ -113,7 +114,7 @@ describe('Showing the Viewer Location (FR-24 to FR-27)', () => {
     http.expectOne(VIEWER_LOCATION_URL).flush({ source: 'ip', city: null, country: 'BT', point: null, accuracyRadiusKm: null });
     detectChanges();
 
-    expect(status()).toBe('You: somewhere in Bhutan');
+    expect(status()).toBe('You (not the trace origin): somewhere in Bhutan');
   });
 
   it('names the country, with no marker, when the IP is known only to a country', async () => {
@@ -125,7 +126,7 @@ describe('Showing the Viewer Location (FR-24 to FR-27)', () => {
     detectChanges();
 
     expect(viewerMarker()).toBeNull();
-    expect(status()).toBe('You: somewhere in Bhutan');
+    expect(status()).toBe('You (not the trace origin): somewhere in Bhutan');
   });
 
   it('says "Location unavailable" when neither knows, and the page carries on', async () => {
@@ -155,6 +156,43 @@ describe('Showing the Viewer Location (FR-24 to FR-27)', () => {
     http.expectOne(VIEWER_LOCATION_URL).flush({ lat: 1, lng: 2 });
     detectChanges();
     expect(status()).toBe('Location unavailable');
+  });
+
+  /** Asks again while still looking: the button waits, so only the service can be asked twice. */
+  const locateAgain = () => {
+    TestBed.inject(ViewerLocationService).locate();
+  };
+
+  it('ignores the answer to an earlier request once it has been asked again', async () => {
+    const { geolocation, http, viewerMarker, showMyLocation, detectChanges } = await renderPage();
+
+    showMyLocation();
+    locateAgain();
+    geolocation?.answer(10, 20, 50, 0);
+    geolocation?.fail(1, 0);
+    detectChanges();
+
+    expect(viewerMarker()).toBeNull();
+    expect(status()).toBe('Finding your location…');
+    http.expectNone(VIEWER_LOCATION_URL);
+
+    geolocation?.answer(53.80081, -1.54912);
+    detectChanges();
+    expect(viewerMarker()).toEqual({ point: { lat: 53.8, lng: -1.5 }, label: 'You (not the trace origin)' });
+  });
+
+  it('drops the fallback of an earlier request once it has been asked again', async () => {
+    const { geolocation, http, viewerMarker, showMyLocation, detectChanges } = await renderPage();
+
+    showMyLocation();
+    geolocation?.fail(1);
+    const stale = http.expectOne(VIEWER_LOCATION_URL);
+    locateAgain();
+    geolocation?.answer(53.80081, -1.54912);
+    detectChanges();
+
+    expect(stale.cancelled).toBe(true);
+    expect(viewerMarker()).toEqual({ point: { lat: 53.8, lng: -1.5 }, label: 'You (not the trace origin)' });
   });
 
   it('is hidden without WebGL, where there is nowhere to draw it (FR-27)', async () => {
