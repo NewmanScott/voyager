@@ -9,3 +9,10 @@ export function isRunning(phase: ClientPhase): boolean {
 }
 
 const RUNNING: readonly ClientPhase[] = ['submitting', 'resolving', 'tracing', 'enriching'];
+
+/** Hops may still arrive: the Route is not complete yet. */
+export function isDiscovering(phase: ClientPhase): boolean {
+  return DISCOVERING.includes(phase);
+}
+
+const DISCOVERING: readonly ClientPhase[] = ['submitting', 'resolving', 'tracing'];

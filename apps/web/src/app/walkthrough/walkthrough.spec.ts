@@ -84,6 +84,8 @@ describe('which Lessons a Trace has', () => {
       expect(lessons.map(({ id, status }) => ({ id, status }))).toEqual([
         { id: 'url', status: 'ready' },
         { id: 'path', status: 'waiting' },
+        { id: 'silent-hops', status: 'waiting' },
+        { id: 'networks', status: 'waiting' },
       ]);
       expect(lessons[1]).toMatchObject({ title: 'Path', reason: 'waiting for the Route' });
     },
@@ -233,10 +235,11 @@ describe('the four Recordings', () => {
     ['mostly-silent', mostlySilent, 'Globalping probe, London, GB (AS20473)', 'The Probe found 6 Hops on the way to 198.51.100.7. The Destination answered at Hop 6.', 6],
     ['not-reached', notReached, 'Globalping probe, Frankfurt, DE (AS24940)', 'The Probe found 6 Hops on the way to 203.0.113.80. The Destination did not answer, so the Route ends at Hop 6, short of it.', null],
     ['origin-doubtful', originDoubtful, 'Globalping probe, Los Angeles, US (AS36352)', 'The Probe found 10 Hops on the way to 104.20.23.154. The Destination answered at Hop 10.', 10],
-  ])('%s gives a URL and a Path Lesson with its own Hop count and Destination', (_name, json, probe, text, focusHop) => {
+  ])('%s gives a URL and a Path Lesson with its own Hop count and Destination, and a Silent hops Lesson', (_name, json, probe, text, focusHop) => {
     const lessons = walkthrough(recorded(json));
 
-    expect(lessons.map(({ id, status }) => `${id}:${status}`)).toEqual(['url:ready', 'path:ready']);
+    // The Recordings carry no ASNs, as Enrichment adds them: no Networks Lesson here (#63).
+    expect(lessons.map(({ id, status }) => `${id}:${status}`)).toEqual(['url:ready', 'path:ready', 'silent-hops:ready']);
     const path = lessons[1];
     expect(path).toMatchObject({ measuredBy: `Measured by the Probe: ${probe}`, focusHop });
     expect(textOf(path)).toBe(text);
@@ -267,7 +270,8 @@ describe('moving between Lessons', () => {
     const ready = walkthrough(trace({ phase: 'tracing', hops: ROUTE }));
 
     expect(adjacentReadyLesson(ready, 'url', 1)?.id).toBe('path');
-    expect(adjacentReadyLesson(ready, 'path', 1)).toBeNull();
+    expect(adjacentReadyLesson(ready, 'path', 1)?.id).toBe('silent-hops');
+    expect(adjacentReadyLesson(ready, 'silent-hops', 1)).toBeNull();
     expect(adjacentReadyLesson(ready, 'path', -1)?.id).toBe('url');
   });
 

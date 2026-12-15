@@ -75,6 +75,17 @@ import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, what
         @for (paragraph of lesson().whatHappened; track $index) {
           <p>{{ paragraph }}</p>
         }
+        @if (networks(); as networks) {
+          <ol class="networks" aria-label="Networks on the Route">
+            @for (network of networks; track network.hop) {
+              <li>
+                <!-- The space inside keeps "Hop 2" and the name apart when read aloud. -->
+                <span class="network-hop">Hop {{ network.hop }} </span>
+                <span>{{ network.name }}</span>
+              </li>
+            }
+          </ol>
+        }
         <!-- #60: the Hop's popup opened in the hop list, which a Lesson never scrolls to by itself. -->
         @if (hopInList(); as hop) {
           <p class="hop-elsewhere">
@@ -233,6 +244,22 @@ import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, what
       margin: 0;
       overflow-wrap: anywhere;
     }
+    /* Each network where the Route enters it, in Route order: the hand-offs read top to bottom. */
+    .networks {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: 0.375rem 0.75rem;
+      margin: 0 0 0.75rem;
+      padding: 0;
+      list-style: none;
+    }
+    .networks li {
+      display: contents;
+    }
+    .network-hop {
+      color: #555;
+      font-variant-numeric: tabular-nums;
+    }
     .note {
       display: block;
       color: #555;
@@ -287,6 +314,10 @@ export class WalkthroughPanel {
   protected readonly urlParts = computed(() => {
     const lesson = this.lesson();
     return lesson.id === 'url' ? lesson.parts : null;
+  });
+  protected readonly networks = computed(() => {
+    const lesson = this.lesson();
+    return lesson.id === 'networks' ? lesson.networks : null;
   });
 
   private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');

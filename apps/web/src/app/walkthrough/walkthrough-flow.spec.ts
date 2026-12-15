@@ -205,6 +205,8 @@ describe('The rail of Lessons (#60)', () => {
     expect(buttons.map((button) => button.textContent.trim().replace(/\s+/g, ' '))).toEqual([
       'URL',
       'Path waiting for the Route',
+      'Silent hops waiting for the Route',
+      'Networks waiting for network names',
     ]);
     expect(railButton('URL').getAttribute('aria-current')).toBe('step');
     expect(railButton('Path').getAttribute('aria-disabled')).toBe('true');
@@ -259,7 +261,8 @@ describe('Moving through the Walkthrough (#60)', () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
-    send('completed', readyTrace());
+    // Every Hop answered and none has a known network, so Path is the last Lesson.
+    send('completed', readyTrace({ hops: [HOPS[1], HOPS[3]].filter((hop) => hop !== undefined) }));
     click(entryPoint());
     click(within(panel()).getByRole('button', { name: 'Next: Path' }));
 
@@ -464,5 +467,79 @@ describe('No Walkthrough without an accepted Target (#60)', () => {
 
     expect(screen.getByRole('alert')).toBeTruthy();
     expect(queryEntryPoint()).toBeNull();
+  });
+});
+
+/** A Route over two networks: Hop 2 in Amazon's, Hop 4 (the Destination) in Edgecast's. */
+const NETWORK_HOPS: Hop[] = HOPS.map((hop) => {
+  if (hop.kind !== 'responding') return hop;
+  const network = hop.index === 2 ? { asn: 16509, organisation: 'Amazon.com, Inc.' } : { asn: 15133, organisation: 'Edgecast Inc.' };
+  return { ...hop, enriched: true, network, placement: { placed: false, reason: 'no-location' } };
+});
+
+describe('"Explain" on hop rows (#63)', () => {
+  const hopRow = (hop: number) => {
+    const row = within(screen.getByRole('region', { name: 'Hops' })).getByRole('button', { name: `Hop ${hop}` }).closest('tr');
+    if (row === null) throw new Error(`no row for Hop ${hop}`);
+    return row;
+  };
+  const explainIn = (row: HTMLElement) => within(row).queryAllByRole('button', { name: /^Explain/ });
+
+  it('appears only on Silent and Internal rows and where the ASN changes', async () => {
+    const { submit } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ hops: NETWORK_HOPS }));
+
+    expect(explainIn(hopRow(1)).map((button) => button.textContent.trim())).toEqual(['Explain internal hops']);
+    expect(explainIn(hopRow(2))).toEqual([]);
+    expect(explainIn(hopRow(3)).map((button) => button.textContent.trim())).toEqual(['Explain silent hops']);
+    expect(explainIn(hopRow(4)).map((button) => button.textContent.trim())).toEqual(['Explain the network change']);
+  });
+
+  it('opens the Silent hops Lesson at its first quiet Hop, without opening the clicked row', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ hops: NETWORK_HOPS }));
+
+    const [explain] = explainIn(hopRow(3));
+    if (explain === undefined) throw new Error('no Explain link on Hop 3');
+    click(explain);
+
+    expect(lessonHeading().textContent).toBe('Why some Hops stay quiet');
+    expect(document.activeElement).toBe(lessonHeading());
+    expect(railButton('Silent hops').getAttribute('aria-current')).toBe('step');
+    expect(panel().textContent).toContain('Of the 4 Hops the Probe found, 1 was Silent and 1 was Internal.');
+    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Hop 1']);
+  });
+
+  it('opens the Networks Lesson, listing the networks the Route crossed', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ hops: NETWORK_HOPS }));
+
+    const [explain] = explainIn(hopRow(4));
+    if (explain === undefined) throw new Error('no Explain link on Hop 4');
+    click(explain);
+
+    expect(lessonHeading().textContent).toBe('A network of networks');
+    const networks = within(panel()).getByRole('list', { name: 'Networks on the Route' });
+    expect(within(networks).getAllByRole('listitem').map((item) => item.textContent.trim().replace(/\s+/g, ' '))).toEqual([
+      'Hop 2 Amazon.com, Inc. (AS16509)',
+      'Hop 4 Edgecast Inc. (AS15133)',
+    ]);
+    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Hop 4']);
+  });
+
+  it('offers no link to Networks while the Trace is still running', async () => {
+    const { submit } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'tracing', at: AT });
+    for (const hop of NETWORK_HOPS) send('hop', hop);
+
+    expect(explainIn(hopRow(3)).map((button) => button.textContent.trim())).toEqual(['Explain silent hops']);
+    expect(explainIn(hopRow(4))).toEqual([]);
   });
 });

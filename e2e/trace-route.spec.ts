@@ -273,7 +273,7 @@ test.describe('the Viewer Location (#26)', () => {
   });
 });
 
-test('the Walkthrough opens on a Trace, moves from the URL Lesson to the Path Lesson, and ends with Done (#60)', async ({ page }) => {
+test('the Walkthrough opens on a Trace, moves from the URL Lesson to the Path Lesson, opens Silent hops from a hop row, and ends with Done (#60, #63)', async ({ page }) => {
   await page.goto('/');
   const submit = page.getByRole('button', { name: 'Trace route' });
   await expect(submit).toBeEnabled();
@@ -306,7 +306,17 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson to the Path Le
   await walkthrough.getByRole('button', { name: 'Show Hop 6 in the hop list' }).click();
   await expect(page.getByRole('region', { name: 'Hops' }).getByRole('button', { name: 'Hop 6' })).toBeFocused();
 
-  // Nothing follows the Path Lesson, so Next is Done, which closes the Walkthrough.
+  // A Silent row's own link opens the Silent hops Lesson, back up at the panel (#63).
+  const hops = page.getByRole('region', { name: 'Hops' });
+  await hops.getByRole('row').filter({ has: page.getByRole('button', { name: 'Hop 4', exact: true }) })
+    .getByRole('button', { name: 'Explain silent hops' }).click();
+  await expect(heading).toHaveText('Why some Hops stay quiet');
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  await expect(walkthrough).toContainText('Of the 6 Hops the Probe found, 1 was Silent and 2 were Internal.');
+  await expect(walkthrough).toContainText('Hop 4 never answered, yet Hop 5 beyond it did');
+
+  // Nothing follows, so Next is Done, which closes the Walkthrough.
   await walkthrough.getByRole('button', { name: 'Done' }).click();
   await expect(walkthrough).toHaveCount(0);
   await expect(entry).toBeFocused();
