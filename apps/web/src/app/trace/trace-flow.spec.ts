@@ -175,14 +175,14 @@ describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
 
     // The traced IP is known from the dns event, before the Trace completes.
     const tracedEarly = within(panel).getByText('93.184.215.14').closest('tr');
-    expect(tracedEarly?.textContent).toContain('Traced');
+    expect(tracedEarly?.textContent).toContain('Destination');
 
     send(view, stream, 'phase', { phase: 'ready', at: AT });
     send(view, stream, 'completed', readyTrace());
 
     const traced = within(panel).getByText('93.184.215.14').closest('tr');
-    expect(traced?.textContent).toContain('Traced');
-    expect(within(panel).getByText('93.184.215.15').closest('tr')?.textContent).not.toContain('Traced');
+    expect(traced?.textContent).toContain('Destination');
+    expect(within(panel).getByText('93.184.215.15').closest('tr')?.textContent).not.toContain('Destination');
     expect(stream.closed).toBe(true);
   });
 

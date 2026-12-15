@@ -498,7 +498,8 @@ describe('The DNS Lesson (#61)', () => {
     expect(more).toEqual([]);
     if (name === undefined || address === undefined) throw new Error('the DNS answer has no rows');
     for (const text of ['Name', 'example.com', 'The hostname from the URL.']) expect(within(name).getByText(text)).toBeTruthy();
-    for (const text of ['A', '93.184.215.14', 'IPv4 address, TTL 300 s. The Destination: the address traced.']) {
+    // The same mark and word as the DNS panel's (#59).
+    for (const text of ['A', '93.184.215.14', 'IPv4 address, TTL 300 s.', 'Destination']) {
       expect(within(address).getByText(text)).toBeTruthy();
     }
   });
@@ -796,6 +797,19 @@ describe('The Walkthrough of a failed Trace (#65)', () => {
     expect(lessonHeading().textContent).toBe('Why the name has no address');
     expect(panel().textContent).toContain('Looked up by the Voyager server');
     expect(panel().textContent).toContain('The Voyager server asked DNS for example.com, and the answer held no address to trace');
+  });
+
+  it('puts the error box first, before the Walkthrough, which ends with "Try another URL", focusing the URL field', async () => {
+    const { click } = await failWith('DNS_NO_RESULT');
+
+    expect(screen.getByRole('alert').compareDocumentPosition(entryPoint()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    click(entryPoint());
+    click(within(panel()).getByRole('button', { name: 'Next: DNS' }));
+    expect(within(panel()).queryByRole('button', { name: 'Done' })).toBeNull();
+
+    click(within(panel()).getByRole('button', { name: 'Try another URL' }));
+
+    expect(document.activeElement).toBe(screen.getByLabelText('Website URL'));
   });
 
   it('explains IPv4 and IPv6 for a name with only IPv6 addresses (NO_IPV4)', async () => {

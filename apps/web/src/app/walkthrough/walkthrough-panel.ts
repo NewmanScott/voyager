@@ -7,6 +7,7 @@ import {
   inject,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import { PREFERS_REDUCED_MOTION } from '../globe/replay-player';
@@ -29,7 +30,7 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [UrlPartsFigure, DnsRecordsFigure, RoundTripsFigure, NetworksFigure, WaterfallFigure],
   // A Lesson opens its Hop's popup: a click here must not close it again.
-  host: { [KEEPS_POPUP]: '' },
+  host: { [KEEPS_POPUP]: '', '(window:resize)': 'measureRail()' },
   template: `
     <section #panel class="walkthrough" aria-labelledby="walkthrough-heading">
       <div class="top">
@@ -39,7 +40,14 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
       <div class="rail-row">
         <span id="walkthrough-lessons" class="rail-title">Lessons</span>
         <nav aria-labelledby="walkthrough-lessons">
-          <ol class="rail">
+          <!-- #59: on a narrow screen the rail scrolls; its edges fade where more Lessons lie past them. -->
+          <ol
+            #rail
+            class="rail"
+            [class.fade-start]="railFades().start"
+            [class.fade-end]="railFades().end"
+            (scroll)="measureRail()"
+          >
             @for (item of lessons(); track item.id) {
               <li>
                 @if (item.status === 'ready') {
@@ -113,7 +121,12 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
         </button>
         @switch (following().to) {
           @case ('end') {
-            <button type="button" class="primary" (click)="closed.emit()">Done</button>
+            <!-- #59: a failed Trace ends on what the Viewer can do next, not a dead end. -->
+            @if (failed()) {
+              <button type="button" class="primary" (click)="tryAnother.emit()">Try another URL</button>
+            } @else {
+              <button type="button" class="primary" (click)="closed.emit()">Done</button>
+            }
           }
           @case ('waiting') {
             <button type="button" class="primary" disabled>Next</button>
@@ -178,17 +191,39 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
       color: #555;
       font-size: 0.9em;
     }
+    /* Narrow: the rail needs the whole row. The title stays for assistive technology, which names the nav by it. */
+    @media (max-width: 40rem) {
+      .rail-title {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
     nav {
       min-width: 0;
     }
     /* A row that scrolls sideways when the Lessons don't fit (US-46). */
     .rail {
+      position: relative;
       display: flex;
       gap: 0.25rem;
       margin: 0;
       padding: 0 0 0.25rem;
       list-style: none;
       overflow-x: auto;
+      scrollbar-width: thin;
+    }
+    .rail.fade-start {
+      mask-image: linear-gradient(to right, transparent, #000 2rem);
+    }
+    .rail.fade-end {
+      mask-image: linear-gradient(to left, transparent, #000 2rem);
+    }
+    .rail.fade-start.fade-end {
+      mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
     }
     .rail button {
       border: 1px solid transparent;
@@ -262,7 +297,10 @@ export class WalkthroughPanel {
   readonly hopInList = input<number | null>(null);
   /** Whether there is a globe, so the Lesson can say the Hop is not on it. */
   readonly globe = input(false);
+  /** The Trace failed: the last Lesson leads back to the URL field instead of closing. */
+  readonly failed = input(false);
   readonly lessonChange = output<LessonId>();
+  readonly tryAnother = output();
   readonly showInHopList = output<number>();
   readonly closed = output();
 
@@ -272,6 +310,10 @@ export class WalkthroughPanel {
     const following = this.following();
     return following.to === 'lesson' ? following.lesson : null;
   });
+  /** Whether Lessons lie past the rail's start or end, out of view, so that edge fades. */
+  protected readonly railFades = signal({ start: false, end: false });
+
+  private readonly rail = viewChild.required<ElementRef<HTMLElement>>('rail');
   private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly lessonId = computed(() => this.lesson().id);
@@ -290,7 +332,24 @@ export class WalkthroughPanel {
         this.panel().nativeElement.scrollIntoView({ block: 'start', behavior });
       }
       heading.focus({ preventScroll: true });
+      this.centreCurrentLesson();
     });
+  }
+
+  /** Scrolls the rail sideways, never the page, so the current Lesson sits in its centre. */
+  private centreCurrentLesson(): void {
+    const rail = this.rail().nativeElement;
+    const current = rail.querySelector<HTMLElement>('[aria-current]');
+    if (current !== null && rail.scrollWidth > rail.clientWidth) {
+      const left = current.offsetLeft - (rail.clientWidth - current.offsetWidth) / 2;
+      rail.scrollTo({ left, behavior: this.prefersReducedMotion() ? 'auto' : 'smooth' });
+    }
+    this.measureRail();
+  }
+
+  protected measureRail(): void {
+    const { scrollLeft, clientWidth, scrollWidth } = this.rail().nativeElement;
+    this.railFades.set({ start: scrollLeft > 1, end: scrollLeft + clientWidth < scrollWidth - 1 });
   }
 
   protected go(lesson: ReadyLesson | null): void {

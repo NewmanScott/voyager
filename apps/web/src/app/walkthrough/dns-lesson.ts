@@ -55,7 +55,7 @@ function dnsRows(hostname: string, dns: DnsResult): DnsRow[] {
       alias = record.value;
     } else if (record.type === 'A') {
       const destination = record.value === dns.destinationIp;
-      const note = `IPv4 address${ttlNote(record.ttl)}.${destination ? ' The Destination: the address traced.' : ''}`;
+      const note = `IPv4 address${ttlNote(record.ttl)}.`;
       rows.push({ label: 'A', value: record.value, note, destination });
     } else {
       const note = `IPv6 address${ttlNote(record.ttl)}. Not traced: Voyager traces IPv4 only.`;

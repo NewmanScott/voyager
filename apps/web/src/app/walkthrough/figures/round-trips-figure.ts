@@ -57,11 +57,12 @@ import { type RoundTripsLesson, roundTripsView } from '../round-trips';
       block-size: 0.5rem;
       border-radius: 0.25rem;
     }
+    /* Data colours, at least 3:1 against the panel: grey for the limit light sets, blue for the measurement. Amber stays for selection. */
     .floor {
-      background: #9a9384;
+      background: #857e70;
     }
     .measured {
-      background: #ca8a04;
+      background: #2f66a9;
     }
     .impossible .measured {
       background: #b42318;

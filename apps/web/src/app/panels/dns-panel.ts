@@ -30,7 +30,7 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
               <td>
                 <code>{{ record.value }}</code>
                 @if (isTraced(record)) {
-                  <span class="badge">Traced</span>
+                  <span class="destination-badge">Destination</span>
                 }
               </td>
               <td>{{ record.ttl === null ? '—' : record.ttl + ' s' }}</td>
@@ -53,14 +53,6 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
     }
     .traced {
       background: #eef6ff;
-    }
-    .badge {
-      margin-left: 0.5rem;
-      padding: 0 0.4rem;
-      border-radius: 0.25rem;
-      background: #1d4ed8;
-      color: #fff;
-      font-size: 0.8em;
     }
     .resolver {
       color: #555;

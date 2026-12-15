@@ -250,7 +250,7 @@ describe('the DNS Lesson', () => {
         { label: 'Name', value: 'example.com', destination: false },
         { label: 'CNAME', value: 'www.example.com.cdn.example.net', note: 'example.com is an alias for this name.', destination: false },
         { label: 'CNAME', value: 'edge-7.cdn.example.net', note: 'www.example.com.cdn.example.net is an alias for this name.', destination: false },
-        { label: 'A', value: '104.18.32.7', note: 'IPv4 address, TTL 300 s. The Destination: the address traced.', destination: true },
+        { label: 'A', value: '104.18.32.7', note: 'IPv4 address, TTL 300 s.', destination: true },
         { label: 'A', value: '104.18.33.7', note: 'IPv4 address, TTL 300 s.', destination: false },
         { label: 'AAAA', value: '2606:4700::6812:2007', note: 'IPv6 address, TTL 60 s. Not traced: Voyager traces IPv4 only.', destination: false },
       ],
@@ -292,7 +292,7 @@ describe('the DNS Lesson', () => {
 
     expect(dnsText(lesson)).toContain('had the answer in under 1\u00a0ms.');
     expect(dnsText(lesson)).not.toContain('TTL');
-    expect(lesson).toMatchObject({ records: [{ label: 'Name' }, { label: 'A', note: 'IPv4 address. The Destination: the address traced.' }] });
+    expect(lesson).toMatchObject({ records: [{ label: 'Name' }, { label: 'A', note: 'IPv4 address.', destination: true }] });
   });
 
   it('says one second, not one seconds', () => {

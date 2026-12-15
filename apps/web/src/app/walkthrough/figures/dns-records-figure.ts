@@ -12,6 +12,9 @@ import type { DnsRow } from '../dns-lesson';
           <span class="record-type">{{ record.label }}</span>
           <span class="record-value">
             <code>{{ record.value }}</code>
+            @if (record.destination) {
+              <span class="destination-badge">Destination</span>
+            }
             <span class="note">{{ record.note }}</span>
           </span>
         </li>
@@ -35,10 +38,9 @@ import type { DnsRow } from '../dns-lesson';
       border: 1px solid transparent;
       border-radius: 0.375rem;
     }
-    /* The A record that became the Destination: the same mark as the current Lesson on the rail. */
+    /* The A record that became the Destination: the DNS panel's tint and badge, not the selection amber. */
     .destination {
-      border-color: #e7c79a;
-      background: #fff4e6;
+      background: #eef6ff;
     }
     .record-type {
       font-weight: 600;

@@ -46,12 +46,15 @@ import type { Waterfall } from '../http-lesson';
     </ul>
   `,
   styles: `
-    /* One warm ramp, light to dark, as the request moves on through its parts. */
+    /*
+     * Data, not selection: amber marks what is selected and focused, so the parts take one blue ramp,
+     * light to dark as the request moves on. Each is at least 3:1 against the track and the panel.
+     */
     :host {
-      --segment-0: #f1c983;
-      --segment-1: #e8a94b;
-      --segment-2: #c27a17;
-      --segment-3: #7c4a0b;
+      --segment-0: #4f86c6;
+      --segment-1: #2f66a9;
+      --segment-2: #1d4780;
+      --segment-3: #102a4f;
       display: block;
       margin: 0 0 1rem;
     }
@@ -89,13 +92,14 @@ import type { Waterfall } from '../http-lesson';
     [data-segment='3'] {
       background: var(--segment-3);
     }
-    /* The average round trip, measured from the start of the bar; it overhangs the bar so it reads over any part. */
+    /* The average round trip, measured from the start of the bar; it overhangs the bar, edged in white, so it reads over any part. */
     .tick {
       position: absolute;
       inset-block: -0.3125rem;
       width: 2px;
       margin-left: -1px;
       background: #1a1a1a;
+      box-shadow: 0 0 0 1px #fff;
     }
     .axis {
       display: flex;
