@@ -60,6 +60,7 @@
         (speedChange)="replay.setSpeed($event)"
       />
     }
+    <ng-container [ngTemplateOutlet]="walkthroughSlot" />
     <!-- FR-24: asked for only from this control; hidden where there is no globe to draw it on (FR-27). After the Replay, so the Route's controls stay together. -->
     @if (globeWorking()) {
       <app-viewer-location-control
@@ -70,7 +71,24 @@
     }
   } @else {
     <app-globe-fallback [route]="globeRoute()" />
+    <ng-container [ngTemplateOutlet]="walkthroughSlot" />
   }
+
+  <!-- #59: directly under the globe and the Replay, so a Lesson and the Hop it is about are seen together. Never opens by itself. -->
+  <ng-template #walkthroughSlot>
+    @if (openLesson(); as lesson) {
+      <app-walkthrough-panel
+        [lessons]="lessons()"
+        [lesson]="lesson"
+        (lessonChange)="openWalkthrough($event)"
+        (closed)="closeWalkthrough()"
+      />
+    } @else if (walkthroughReady()) {
+      <button #walkthroughEntry type="button" class="walkthrough-entry" (click)="openWalkthrough()">
+        Walk through this Trace
+      </button>
+    }
+  </ng-template>
 
   @if (trace.failure(); as failure) {
     <app-failure-notice [failure]="failure" (action)="onFailureAction($event)" />
@@ -99,7 +117,12 @@
   }
 
   @if (trace.summary(); as summary) {
-    <app-trace-summary [summary]="summary" [destination]="trace.enrichedDestination()" />
+    <app-trace-summary
+      [summary]="summary"
+      [destination]="trace.enrichedDestination()"
+      [explainable]="pathReady()"
+      (explain)="openWalkthrough('path')"
+    />
   }
 
   <!-- FR-10: from the same Probe as the Route (ADR-0003). -->

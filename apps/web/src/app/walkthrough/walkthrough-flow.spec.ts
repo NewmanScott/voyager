@@ -1,0 +1,367 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { render, screen, within } from '@testing-library/angular';
+import type { DnsResult, Hop, Origin, Trace } from '@voyager/contracts';
+import { App } from '../app';
+import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
+import { RUNTIME_CONFIG } from '../core/runtime-config';
+import { EVENT_SOURCE_FACTORY, type EventSourceLike } from '../core/trace-stream';
+import { GLOBE_LIBRARY } from '../globe/globe-view';
+import { ANIMATION_FRAMES, PREFERS_REDUCED_MOTION } from '../globe/replay-player';
+import { WEBGL_AVAILABLE } from '../globe/webgl';
+
+const API = 'https://api.test';
+const TRACE_ID = '6f1c2c1e-8a8c-4a4b-9b1a-0d0c1b2a3f4e';
+const AT = '2026-12-13T10:00:00.000Z';
+
+/** Stands in for the browser's EventSource, which jsdom lacks (as in trace-flow.spec.ts). */
+class FakeEventSource implements EventSourceLike {
+  static readonly instances: FakeEventSource[] = [];
+  readonly listeners = new Map<string, ((event: MessageEvent<string>) => void)[]>();
+  onerror: (() => void) | null = null;
+  readyState = 1;
+
+  constructor(readonly url: string) {
+    FakeEventSource.instances.push(this);
+  }
+
+  addEventListener(type: string, listener: (event: MessageEvent<string>) => void): void {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+  }
+
+  close(): void {
+    this.readyState = 2;
+  }
+
+  emit(type: string, data: unknown): void {
+    const event = new MessageEvent<string>(type, { data: JSON.stringify(data) });
+    for (const listener of this.listeners.get(type) ?? []) listener(event);
+  }
+}
+
+const DNS: DnsResult = {
+  resolver: 'Voyager API (us-east)',
+  destinationIp: '93.184.215.14',
+  durationMs: 14,
+  records: [{ type: 'A', value: '93.184.215.14', ttl: 300 }],
+};
+const ORIGIN: Origin = {
+  kind: 'probe',
+  label: 'Globalping probe, Ashburn, US (AS14618)',
+  network: { asn: 14618, organisation: 'Amazon.com, Inc.' },
+  location: { city: 'Ashburn', country: 'US', point: { lat: 39.04, lng: -77.49 }, accuracyRadiusKm: 20 },
+};
+const RTT = (avgMs: number) => ({ minMs: avgMs - 0.2, avgMs, maxMs: avgMs + 0.3, samples: 3 });
+const NO_NETWORK = { asn: null, organisation: null };
+const NO_LOCATION = { city: null, country: null, point: null, accuracyRadiusKm: null };
+const HOPS: Hop[] = [
+  { index: 1, kind: 'internal', enriched: false, rtt: RTT(0.5) },
+  {
+    index: 2, kind: 'responding', enriched: false, ip: '52.93.28.155', hostname: null, rtt: RTT(2.1),
+    lossPercent: 0, network: NO_NETWORK, location: NO_LOCATION, placement: { placed: false, reason: 'pending' },
+  },
+  { index: 3, kind: 'silent', enriched: false, lossPercent: 100 },
+  {
+    index: 4, kind: 'responding', enriched: false, ip: '93.184.215.14', hostname: null, rtt: RTT(3.6),
+    lossPercent: 0, network: NO_NETWORK, location: NO_LOCATION, placement: { placed: false, reason: 'pending' },
+  },
+];
+/** The Destination Hop, placed in Washington, so it has a marker on the globe. */
+const PLACED_DESTINATION: Hop = {
+  index: 4, kind: 'responding', enriched: true, ip: '93.184.215.14', hostname: null, rtt: RTT(3.6),
+  lossPercent: 0, network: NO_NETWORK,
+  location: { city: 'Washington', country: 'US', point: { lat: 38.9, lng: -77.04 }, accuracyRadiusKm: 20 },
+  placement: { placed: true, source: 'geolite2' },
+};
+
+function readyTrace(overrides: Partial<Trace> = {}): Trace {
+  return {
+    id: TRACE_ID,
+    target: { url: 'https://example.com/', hostname: 'example.com', scheme: 'https' },
+    phase: 'ready',
+    createdAt: AT,
+    finishedAt: AT,
+    expiresAt: '2026-12-13T10:10:00.000Z',
+    source: null,
+    dns: DNS,
+    destination: { ip: '93.184.215.14', network: NO_NETWORK, location: NO_LOCATION, anycast: false },
+    origin: ORIGIN,
+    hops: HOPS,
+    httpCheck: null,
+    summary: {
+      hopCount: { total: 4, responding: 2, silent: 1, internal: 1, placed: 0 },
+      destinationReached: true,
+      totalRttMs: 3.6,
+    },
+    warnings: [],
+    failure: null,
+    ...overrides,
+  };
+}
+
+/** Renders the page. Without WebGL by default, as jsdom has none (FR-27). */
+async function renderApp({ webGl = false }: { webGl?: boolean } = {}) {
+  FakeEventSource.instances.length = 0;
+  const view = await render(App, {
+    providers: [
+      { provide: WEBGL_AVAILABLE, useValue: webGl },
+      { provide: GLOBE_LIBRARY, useValue: () => new Promise<never>(() => undefined) },
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: API } },
+      { provide: HEALTH_RETRY_DELAY_MS, useValue: 0 },
+      { provide: EVENT_SOURCE_FACTORY, useValue: (url: string) => new FakeEventSource(url) },
+      { provide: ANIMATION_FRAMES, useValue: { request: () => 1, cancel: () => undefined } },
+      { provide: PREFERS_REDUCED_MOTION, useValue: () => false },
+    ],
+  });
+  const http = TestBed.inject(HttpTestingController);
+  http.expectOne(`${API}/api/v1/health`).flush({ status: 'ok', version: 'abc1234' });
+  view.detectChanges();
+
+  /** Submits `url`, answers the POST with 202, and returns a sender for the Trace's events. */
+  const submit = (url = 'https://example.com/') => {
+    const input = screen.getByLabelText('Website URL');
+    (input as HTMLInputElement).value = url;
+    screen.getByRole('button', { name: 'Trace route' }).click();
+    http.expectOne(`${API}/api/v1/traces`).flush({
+      traceId: TRACE_ID,
+      phase: 'resolving',
+      links: { self: `/api/v1/traces/${TRACE_ID}`, events: `/api/v1/traces/${TRACE_ID}/events` },
+    });
+    view.detectChanges();
+    const stream = FakeEventSource.instances.at(-1);
+    if (!stream) throw new Error('no event stream was opened');
+    return (type: string, data: unknown) => {
+      stream.emit(type, data);
+      view.detectChanges();
+    };
+  };
+  const click = (element: HTMLElement) => {
+    element.click();
+    view.detectChanges();
+  };
+  return { ...view, http, submit, click };
+}
+
+const queryEntryPoint = () => screen.queryByRole('button', { name: 'Walk through this Trace' });
+const entryPoint = () => screen.getByRole('button', { name: 'Walk through this Trace' });
+const panel = () => screen.getByRole('region', { name: 'Walkthrough' });
+const rail = () => within(panel()).getByRole('navigation', { name: 'Lessons' });
+const railButton = (name: string) => within(rail()).getByRole('button', { name: new RegExp(`^${name}`) });
+const lessonHeading = () => within(panel()).getByRole('heading', { level: 3 });
+
+describe('Opening the Walkthrough (#60)', () => {
+  it('offers "Walk through this Trace" once the API accepts the Target, and never opens it by itself', async () => {
+    const { submit } = await renderApp();
+    expect(queryEntryPoint()).toBeNull();
+
+    const send = submit();
+    expect(queryEntryPoint()).not.toBeNull();
+
+    send('phase', { phase: 'tracing', at: AT });
+    send('hop', HOPS[0]);
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+    expect(screen.queryByRole('region', { name: 'Walkthrough' })).toBeNull();
+    expect(queryEntryPoint()).not.toBeNull();
+  });
+
+  it('opens at the first ready Lesson, under the entry point, with focus on its heading', async () => {
+    const { submit, click } = await renderApp();
+    submit();
+
+    click(entryPoint());
+
+    expect(queryEntryPoint()).toBeNull();
+    expect(lessonHeading().textContent).toBe('What the URL asks for');
+    expect(document.activeElement).toBe(lessonHeading());
+    expect(within(panel()).getByText('example.com')).toBeTruthy();
+  });
+});
+
+describe('The rail of Lessons (#60)', () => {
+  it('lists the Lessons in order, marks the current one, and dims a waiting one with its reason, not selectable', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'tracing', at: AT });
+    click(entryPoint());
+
+    const buttons = within(rail()).getAllByRole('button');
+    expect(buttons.map((button) => button.textContent.trim().replace(/\s+/g, ' '))).toEqual([
+      'URL',
+      'Path waiting for the Route',
+    ]);
+    expect(railButton('URL').getAttribute('aria-current')).toBe('step');
+    expect(railButton('Path').getAttribute('aria-disabled')).toBe('true');
+
+    click(railButton('Path'));
+    expect(lessonHeading().textContent).toBe('What the URL asks for');
+    expect(within(panel()).getByRole('button', { name: /^Next/ })).toHaveProperty('disabled', true);
+  });
+
+  it('lets the Viewer jump to a ready Lesson, moving focus to its heading', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'tracing', at: AT });
+    click(entryPoint());
+    send('hop', HOPS[0]);
+
+    click(railButton('Path'));
+
+    expect(lessonHeading().textContent).toBe('How traceroute finds the path');
+    expect(document.activeElement).toBe(lessonHeading());
+    expect(railButton('Path').getAttribute('aria-current')).toBe('step');
+    expect(railButton('URL').hasAttribute('aria-current')).toBe(false);
+  });
+});
+
+describe('Stepping through the Walkthrough (#60)', () => {
+  it('steps with Next and Back, and the Path Lesson fills in as Hops arrive', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'tracing', at: AT });
+    send('dns', DNS);
+    send('origin', ORIGIN);
+    send('hop', HOPS[0]);
+    click(entryPoint());
+
+    click(within(panel()).getByRole('button', { name: 'Next: Path' }));
+    expect(lessonHeading().textContent).toBe('How traceroute finds the path');
+    expect(document.activeElement).toBe(lessonHeading());
+    expect(panel().textContent).toContain('Measured by the Probe: Globalping probe, Ashburn, US (AS14618)');
+    expect(panel().textContent).toContain('So far the Probe has found 1 Hop on the way to 93.184.215.14.');
+
+    send('hop', HOPS[1]);
+    expect(panel().textContent).toContain('So far the Probe has found 2 Hops on the way to 93.184.215.14.');
+
+    click(within(panel()).getByRole('button', { name: 'Back: URL' }));
+    expect(lessonHeading().textContent).toBe('What the URL asks for');
+  });
+
+  it('keeps "how it works" closed until the Viewer opens it', async () => {
+    const { submit, click } = await renderApp();
+    submit();
+    click(entryPoint());
+
+    const details = panel().querySelector('details');
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector('summary')?.textContent).toContain('How it works');
+  });
+
+  it('closes back to the entry point, which takes the focus', async () => {
+    const { submit, click } = await renderApp();
+    submit();
+    click(entryPoint());
+
+    click(within(panel()).getByRole('button', { name: 'Close the Walkthrough' }));
+
+    expect(screen.queryByRole('region', { name: 'Walkthrough' })).toBeNull();
+    expect(document.activeElement).toBe(entryPoint());
+  });
+
+  it('closes and resets when a new Trace starts', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'tracing', at: AT });
+    send('hop', HOPS[0]);
+    click(entryPoint());
+    click(railButton('Path'));
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+
+    submit('https://example.org/');
+
+    expect(screen.queryByRole('region', { name: 'Walkthrough' })).toBeNull();
+    click(entryPoint());
+    expect(lessonHeading().textContent).toBe('What the URL asks for');
+    expect(panel().textContent).toContain('example.org');
+  });
+});
+
+describe('The Path Lesson focuses the Destination Hop (#60)', () => {
+  it('without WebGL, opens the Destination Hop under its row in the hop list', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+    click(entryPoint());
+
+    click(railButton('Path'));
+
+    const hops = screen.getByRole('region', { name: 'Hops' });
+    expect(within(hops).getByRole('dialog', { name: 'Hop 4' })).toBeTruthy();
+  });
+
+  it('with a globe, opens it at its marker, and leaves the Replay as it was', async () => {
+    const { submit, click } = await renderApp({ webGl: true });
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ hops: [...HOPS.slice(0, 3), PLACED_DESTINATION] }));
+    const replay = screen.getByRole('region', { name: 'Replay' });
+    click(within(replay).getByRole('button', { name: 'Pause' }));
+    click(entryPoint());
+
+    click(railButton('Path'));
+
+    // globe.gl never loads here, so the popup waits, hidden, for the anchor at its marker.
+    const dialog = screen.getByRole('dialog', { name: 'Hop 4', hidden: true });
+    expect(dialog.closest('.globe-view')).not.toBeNull();
+    expect(within(replay).getByRole('button', { name: 'Play' })).toBeTruthy();
+  });
+});
+
+describe('"Explain" on the Trace summary (#60)', () => {
+  it('opens the Walkthrough at the Path Lesson', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+
+    click(within(screen.getByRole('region', { name: 'Summary' })).getByRole('button', { name: 'Explain the Path' }));
+
+    expect(lessonHeading().textContent).toBe('How traceroute finds the path');
+    expect(document.activeElement).toBe(lessonHeading());
+  });
+
+  it('is not offered when the Trace has no Path Lesson', async () => {
+    const { submit } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ hops: [] }));
+
+    const summary = screen.getByRole('region', { name: 'Summary' });
+    expect(within(summary).queryByRole('button', { name: 'Explain the Path' })).toBeNull();
+  });
+
+  it("switches an open Hop's popup to the Destination Hop's", async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+    const hops = screen.getByRole('region', { name: 'Hops' });
+    click(within(hops).getByRole('button', { name: 'Hop 2' }));
+
+    click(within(screen.getByRole('region', { name: 'Summary' })).getByRole('button', { name: 'Explain the Path' }));
+
+    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Hop 4']);
+  });
+});
+
+describe('No Walkthrough without an accepted Target (#60)', () => {
+  it('offers none for a Target refused before its Trace starts', async () => {
+    const { http, detectChanges } = await renderApp();
+    const input = screen.getByLabelText('Website URL');
+    (input as HTMLInputElement).value = 'http://10.0.0.1/';
+    screen.getByRole('button', { name: 'Trace route' }).click();
+    http.expectOne(`${API}/api/v1/traces`).flush(
+      { type: 'about:blank', title: 'Blocked destination', status: 422, code: 'BLOCKED_DESTINATION', detail: 'private' },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+    detectChanges();
+
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(queryEntryPoint()).toBeNull();
+  });
+});

@@ -272,3 +272,36 @@ test.describe('the Viewer Location (#26)', () => {
     await expect(page.getByRole('button', { name: 'Trace route' })).toBeEnabled();
   });
 });
+
+test('the Walkthrough opens on a Trace and steps from the URL Lesson to the Path Lesson (#60)', async ({ page }) => {
+  await page.goto('/');
+  const submit = page.getByRole('button', { name: 'Trace route' });
+  await expect(submit).toBeEnabled();
+  await page.getByLabel('Website URL').fill('http://1.1.1.1/');
+  await submit.click();
+
+  const entry = page.getByRole('button', { name: 'Walk through this Trace' });
+  await expect(entry).toBeVisible();
+  await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
+  // It never opens by itself.
+  await expect(page.getByRole('region', { name: 'Walkthrough' })).toHaveCount(0);
+
+  await entry.click();
+  const walkthrough = page.getByRole('region', { name: 'Walkthrough' });
+  const heading = walkthrough.getByRole('heading', { level: 3 });
+  await expect(heading).toHaveText('What the URL asks for');
+  await expect(heading).toBeFocused();
+  await expect(walkthrough).toContainText('1.1.1.1 is already an IP address, so no DNS lookup was needed');
+
+  await walkthrough.getByRole('button', { name: 'Next: Path' }).click();
+  await expect(heading).toHaveText('How traceroute finds the path');
+  await expect(heading).toBeFocused();
+  await expect(walkthrough).toContainText('Measured by the Probe: Globalping probe, Ashburn, US (AS14618)');
+  await expect(walkthrough).toContainText('The Probe found 6 Hops on the way to 1.1.1.1. The Destination answered at Hop 6.');
+  // The Destination Hop is anycast, so its popup opens under its row.
+  await expect(page.getByRole('region', { name: 'Hops' }).getByRole('dialog', { name: 'Hop 6' })).toBeVisible();
+
+  await walkthrough.getByRole('button', { name: 'Close the Walkthrough' }).click();
+  await expect(walkthrough).toHaveCount(0);
+  await expect(entry).toBeFocused();
+});

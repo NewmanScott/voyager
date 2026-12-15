@@ -46,3 +46,10 @@
   font-size: 0.8rem;
   color: #555;
 }
+
+/* #59: the way into the Walkthrough, under the globe and the Replay. */
+.walkthrough-entry {
+  display: block;
+  margin-block: 1rem;
+  padding: 0.5rem 1rem;
+}
