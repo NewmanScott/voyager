@@ -1,6 +1,6 @@
 import type { Hop, Origin } from '@voyager/contracts';
 import { toGlobeRoute } from './globe-route';
-import { advance, packetAt, replaySegments, startClock } from './replay';
+import { advance, packetAt, packetPoint, replaySegments, startClock, type ReplaySegment } from './replay';
 
 const ASHBURN: Origin = {
   kind: 'probe',
@@ -141,5 +141,39 @@ describe('the Replay clock (FR-22)', () => {
 
   it('starts paused at the Origin when asked to', () => {
     expect(advance(startClock({ playing: false }), 1000)).toEqual({ elapsedMs: 0, speed: 1, playing: false });
+  });
+});
+
+describe('packetPoint: the packet sits on the drawn arc', () => {
+  // A quarter of the way round the equator.
+  const QUARTER: ReplaySegment = { id: 'a-b', start: { lat: 0, lng: 0 }, end: { lat: 0, lng: 90 }, deltaRttMs: 10 };
+
+  it('is on the ground at either end', () => {
+    expect(packetPoint(QUARTER, 0)).toEqual({ lat: 0, lng: 0, altitude: 0 });
+    const end = packetPoint(QUARTER, 1);
+    expect(end.lat).toBeCloseTo(0, 6);
+    expect(end.lng).toBeCloseTo(90, 6);
+    expect(end.altitude).toBeCloseTo(0, 6);
+  });
+
+  it('follows the raised arc halfway, at its peak', () => {
+    // globe.gl raises an arc to half its angle (π/4) × 0.5, with Bézier control points 1.5 times as
+    // high at a quarter and three quarters of the way: halfway, the curve is (1 + 3·1.589·cos 22.5°)
+    // × 2 cos 45° / 8 = 1.2779 globe radii from the centre.
+    const middle = packetPoint(QUARTER, 0.5);
+    expect(middle.lat).toBeCloseTo(0, 6);
+    expect(middle.lng).toBeCloseTo(45, 6);
+    expect(middle.altitude).toBeCloseTo(0.2779, 3);
+  });
+
+  it('crosses the antimeridian the short way', () => {
+    const point = packetPoint({ ...QUARTER, start: { lat: 10, lng: 170 }, end: { lat: 10, lng: -170 } }, 0.5);
+    expect(Math.abs(point.lng)).toBeCloseTo(180, 4);
+    expect(point.lat).toBeGreaterThan(10);
+  });
+
+  it('stays put on a segment that starts where it ends', () => {
+    const point = packetPoint({ ...QUARTER, end: QUARTER.start }, 0.5);
+    expect(point).toEqual({ lat: 0, lng: 0, altitude: 0 });
   });
 });

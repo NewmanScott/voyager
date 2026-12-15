@@ -98,3 +98,60 @@ export function packetAt(segments: readonly ReplaySegment[], elapsedMs: number):
   }
   return { kind: 'at-destination' };
 }
+
+/**
+ * How high globe.gl raises an arc, per radian of great-circle angle between its ends. The globe sets
+ * it on globe.gl, so the packet's path and the drawn arc can't drift apart.
+ */
+export const ARC_ALTITUDE_AUTO_SCALE = 0.5;
+
+/** A point above the globe; `altitude` is in globe radii. */
+export interface PacketPoint {
+  lat: number;
+  lng: number;
+  altitude: number;
+}
+
+type Vector = readonly [x: number, y: number, z: number];
+
+const RADIANS = Math.PI / 180;
+
+/** globe.gl's axes, with the globe's radius as 1. */
+function toVector({ lat, lng }: GeoPoint, altitude: number): Vector {
+  const phi = (90 - lat) * RADIANS;
+  const theta = (90 - lng) * RADIANS;
+  const r = 1 + altitude;
+  return [r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta)];
+}
+
+function toPacketPoint([x, y, z]: Vector): PacketPoint {
+  const r = Math.hypot(x, y, z);
+  const lng = 90 - Math.atan2(z, x) / RADIANS;
+  return {
+    lat: 90 - Math.acos(Math.min(1, Math.max(-1, y / r))) / RADIANS,
+    lng: ((((lng + 180) % 360) + 360) % 360) - 180,
+    altitude: r - 1,
+  };
+}
+
+const scaled = (v: Vector, by: number): Vector => [v[0] * by, v[1] * by, v[2] * by];
+const sum = (...vectors: Vector[]): Vector =>
+  vectors.reduce<Vector>((total, v) => [total[0] + v[0], total[1] + v[1], total[2] + v[2]], [0, 0, 0]);
+
+/**
+ * Where the packet is, `fraction` of the way along a segment's arc. globe.gl draws a raised arc as a
+ * cubic Bézier curve: from the ground at each end, with control points a quarter and three quarters
+ * of the way along the great circle, at 1.5 times the arc's altitude. This follows the same curve.
+ */
+export function packetPoint({ start, end }: ReplaySegment, fraction: number): PacketPoint {
+  const [a, b] = [toVector(start, 0), toVector(end, 0)];
+  const angle = Math.acos(Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
+  if (angle === 0) return { ...start, altitude: 0 };
+  const alongGreatCircle = (t: number): Vector =>
+    scaled(sum(scaled(a, Math.sin((1 - t) * angle)), scaled(b, Math.sin(t * angle))), 1 / Math.sin(angle));
+  const controlRadius = 1 + 1.5 * ((angle / 2) * ARC_ALTITUDE_AUTO_SCALE);
+  const [p1, p2] = [scaled(alongGreatCircle(0.25), controlRadius), scaled(alongGreatCircle(0.75), controlRadius)];
+  const t = fraction;
+  const u = 1 - t;
+  return toPacketPoint(sum(scaled(a, u ** 3), scaled(p1, 3 * u ** 2 * t), scaled(p2, 3 * u * t ** 2), scaled(b, t ** 3)));
+}
