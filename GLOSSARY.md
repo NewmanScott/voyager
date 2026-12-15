@@ -115,3 +115,13 @@ _Avoid_: User location, origin, home
 **Replay**:
 The animation that moves packet markers along a completed Route's drawn arcs, each arc taking time in proportion to the round-trip time it adds, then loops. It can be paused, restarted and sped up or slowed down.
 _Avoid_: Packet capture, live view, simulation
+
+## Learning
+
+**Walkthrough**:
+The ordered explanation of one real Trace, following what happens when the Target is opened: the URL, DNS, the path the packets travel, then the HTTP request and response. It is made of Lessons, and each one names who measured it: the Voyager server or the Probe. It explains the Trace the Viewer ran, whatever Trace Source measured it: there is no prepared example Walkthrough.
+_Avoid_: Tutorial, tour, guide, steps
+
+**Lesson**:
+One concept in a Walkthrough, explained with that Trace's own measured numbers, such as how traceroute finds Hops or what the HTTP Check's TLS time means. A Lesson whose data the Trace lacks is left out, and none claims more than was measured.
+_Avoid_: Step, tip, explanation card

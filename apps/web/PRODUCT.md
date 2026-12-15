@@ -15,7 +15,9 @@ web
 
 ## Product Purpose
 
-Voyager is a visualization tool. A Viewer submits a public website URL. Voyager measures the network Route from an Origin (a Globalping Probe) to that site, and shows it on an interactive 3D globe together with DNS, latency, network ownership and an HTTP Check. Success means a visitor leaves understanding something true about the path their traffic takes, and as many Hops as honestly possible are drawn on the globe.
+Voyager is a visualization and learning tool. A Viewer submits a public website URL. Voyager measures the network Route from an Origin (a Globalping Probe) to that site, and shows it on an interactive 3D globe together with DNS, latency, network ownership and an HTTP Check. A Walkthrough then explains, Lesson by Lesson, what happens when that site is opened (the URL, DNS, the path the packets travel, then the HTTP request and response), using this Trace's own measured numbers. Success means a visitor leaves understanding something true about the path their traffic takes and why the numbers are what they are, and as many Hops as honestly possible are drawn on the globe.
+
+(Learning goal confirmed 2026-12-14 in the Walkthrough grilling.)
 
 ## Positioning
 
@@ -24,6 +26,7 @@ A live, real measurement, not an illustration. Every Hop, location and timing co
 ## Operating Context
 
 - A single page: URL entry, live progress over SSE (`resolving` → `tracing` → `enriching` → `ready`), the globe with Replay, a Trace summary panel and a hop list.
+- The Walkthrough is reached from a "Walk through this Trace" entry point, shown as soon as its first Lesson has data (during `tracing`), and from "Explain" links on the DNS panel, the HTTP Check panel, the Trace summary, Silent and Internal hop rows and hop rows where the ASN changes. It never opens itself. Lessons fill in progressively while the Trace runs; the wait is when most teaching happens.
 - The API runs on Render's free tier, so the first visit may wait about a minute for a cold start, and this is always shown ("Waking measurement server…").
 - A typical Trace takes 10–40 s and never more than 60 s.
 
@@ -35,7 +38,8 @@ A live, real measurement, not an illustration. Every Hop, location and timing co
 - **Dark theme only.** A light theme is out of scope.
 - **Desktop first.** On narrow screens the globe stays full screen and the panels become a bottom sheet. A fully designed mobile layout is out of scope.
 - Without WebGL, the globe is replaced by the hop list and a static 2D route summary.
-- Domain terms come from `GLOSSARY.md` at the repo root (Hop, Route, Origin, Probe, Destination, Placed and Unplaced, Replay, Viewer, and so on). Copy uses them. "Router" is avoided.
+- The Walkthrough explains the Trace the Viewer ran, whatever Trace Source measured it (a failed Trace gets the Lessons for what did happen); there is no prepared example Walkthrough. Lesson text is hand-written and filled with the Trace's numbers; nothing is generated, and nothing is explained that the Trace did not measure (for example, no TLS version, which is not kept). Each Lesson names who measured it: DNS is resolved by the Voyager server, the Route and the HTTP Check by the Probe.
+- Domain terms come from `GLOSSARY.md` at the repo root (Hop, Route, Origin, Probe, Destination, Placed and Unplaced, Replay, Viewer, Walkthrough, Lesson, and so on). Copy uses them. "Router" is avoided.
 
 ## Brand Commitments
 
@@ -54,10 +58,12 @@ A live, real measurement, not an illustration. Every Hop, location and timing co
 2. **Name the vantage point.** Every Trace states its Origin. Viewer Location is never presented as, or connected to, the Origin.
 3. **Replay, not capture.** The animation is a Replay of measured data and is labelled that way.
 4. **Fail softly.** A Trace fails only when there is nothing honest to show. Everything else is a Warning.
-5. **The globe is the hero.** The globe stays the centre of the page, and the panels support it.
+5. **The globe is the hero.** The globe stays the centre of the page, and the panels support it. The Walkthrough is a supporting panel, not a separate page.
+6. **Teach with this Trace's numbers.** Every explanation is anchored in what this Trace measured ("the TCP handshake took 4 ms, about one round trip"), never generic text. A Lesson whose data is missing is left out.
 
 ## Accessibility & Inclusion
 
 - WCAG 2.2 AA for everything outside the globe. The hop list carries the same information as the globe, and is fully usable by keyboard.
 - Phase changes are announced to assistive technology.
 - When reduced motion is preferred, Replay starts paused.
+- The Walkthrough works without WebGL: a Lesson's focus lands on the hop list row instead of the globe.

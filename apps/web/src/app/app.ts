@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   type ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -9,6 +11,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import type { CountryCode } from '@voyager/contracts';
 import { HealthWarmup } from './core/health-warmup';
 import { isPopupOnGlobe } from './globe/country-shading';
@@ -33,6 +36,8 @@ import type { HopSelection } from './trace/selection';
 import { TraceStore } from './trace/trace-store';
 import { viewerLocationView } from './viewer/viewer-location';
 import { ViewerLocationService } from './viewer/viewer-location-service';
+import { type LessonId, firstReadyLesson, lessonHop, readyLesson, walkthrough } from './walkthrough/walkthrough';
+import { WalkthroughPanel } from './walkthrough/walkthrough-panel';
 
 @Component({
   selector: 'app-root',
@@ -51,6 +56,8 @@ import { ViewerLocationService } from './viewer/viewer-location-service';
     GlobeFallback,
     ReplayControls,
     ViewerLocationControl,
+    WalkthroughPanel,
+    NgTemplateOutlet,
   ],
 })
 export class App {
@@ -123,6 +130,43 @@ export class App {
     }),
   );
 
+  /** The Lessons of this Trace's Walkthrough, filled in as the Trace runs (#59). */
+  protected readonly lessons = computed(() =>
+    walkthrough({
+      phase: this.trace.phase(),
+      target: this.trace.target(),
+      dns: this.trace.dns(),
+      destination: this.trace.destination(),
+      origin: this.trace.origin(),
+      hops: this.trace.hops(),
+      summary: this.trace.summary(),
+    }),
+  );
+  /** The entry point shows once a Lesson is ready; it never opens the Walkthrough by itself. */
+  protected readonly walkthroughReady = computed(() => firstReadyLesson(this.lessons()) !== null);
+  /** Which Lesson the Viewer has open, or none. */
+  private readonly openLessonId = signal<LessonId | null>(null);
+  protected readonly openLesson = computed(() => {
+    const id = this.openLessonId();
+    return id === null ? null : readyLesson(this.lessons(), id);
+  });
+  /** Whether the Path Lesson is ready, so "Explain the Path" on the Trace summary can open it. */
+  protected readonly pathReady = computed(() => readyLesson(this.lessons(), 'path') !== null);
+  /**
+   * The open Lesson's Hop when its popup is in the hop list rather than on the globe: the Lesson then
+   * offers to show it there, as opening the Lesson never scrolls away from it (#60).
+   */
+  protected readonly lessonHopInList = computed(() => {
+    const lesson = this.openLesson();
+    const hop = lesson === null ? null : lessonHop(lesson);
+    return hop !== null && this.selectedHop() === hop && !this.popupOnGlobe() ? hop : null;
+  });
+  /** A Hop picked by a Lesson opens its popup in the hop list where it is, without scrolling to it. */
+  protected readonly pickedByLesson = signal(false);
+  private readonly walkthroughEntry = viewChild<ElementRef<HTMLButtonElement>>('walkthroughEntry');
+  private readonly hopList = viewChild(HopList);
+  private readonly injector = inject(Injector);
+
   private readonly urlInput = viewChild.required<ElementRef<HTMLInputElement>>('urlInput');
   private readonly globe = viewChild(GlobeViewComponent);
 
@@ -147,6 +191,7 @@ export class App {
 
   /** Opens the popup of a Hop or the Origin, from the hop list or the globe, or closes it (`null`). */
   protected select(selection: HopSelection | null): void {
+    this.pickedByLesson.set(false);
     this.selectedHop.set(selection);
     if (typeof selection === 'number') this.focusedHopId.set({ hopId: selection });
   }
@@ -186,9 +231,38 @@ export class App {
     input.select();
   }
 
-  /** A new Trace has new Hops: a popup or highlight of the last one would name a Hop it doesn't have. */
+  /**
+   * Opens the Walkthrough at a Lesson: the first ready one by default. A Lesson about a Hop opens that
+   * Hop's popup the way a click on it would, on the globe or in the hop list (#59). The Replay is left as it is.
+   */
+  protected openWalkthrough(id: LessonId | null = null): void {
+    const lesson = id === null ? firstReadyLesson(this.lessons()) : readyLesson(this.lessons(), id);
+    if (lesson === null) return;
+    this.openLessonId.set(lesson.id);
+    const hop = lessonHop(lesson);
+    if (hop === null) return;
+    this.select(hop);
+    this.pickedByLesson.set(true);
+  }
+
+  /** The Lesson's "Show Hop N in the hop list": scrolls to the Hop's row and gives its button the focus. */
+  protected showInHopList(hop: number): void {
+    this.hopList()?.reveal(hop);
+  }
+
+  /** Closes the Walkthrough; its entry point, back in its place, takes the focus. */
+  protected closeWalkthrough(): void {
+    this.openLessonId.set(null);
+    afterNextRender(() => this.walkthroughEntry()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  /**
+   * A new Trace has new Hops: a popup or highlight of the last one would name a Hop it doesn't have,
+   * and the Walkthrough of the last one would mix two Traces.
+   */
   private forgetHops(): void {
     this.select(null);
     this.highlightedHop.set(null);
+    this.openLessonId.set(null);
   }
 }

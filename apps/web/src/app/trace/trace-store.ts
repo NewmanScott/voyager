@@ -12,13 +12,14 @@ import {
   type Hop,
   type HttpCheck,
   type Origin,
-  type Phase,
   type ProblemCode,
+  type Target,
   type TraceEvent,
   type TraceSummary,
   type Warning,
 } from '@voyager/contracts';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
+import { type ClientPhase, isRunning } from './client-phase';
 import { EVENT_SOURCE_FACTORY, listenToTraceStream } from '../core/trace-stream';
 import {
   CONNECTION_LOST,
@@ -29,8 +30,7 @@ import {
   type FailureExplanation,
 } from './failure-messages';
 
-/** The Phase as the client sees it: `idle` before any submission, `submitting` until the 202. */
-export type ClientPhase = 'idle' | 'submitting' | Phase;
+export type { ClientPhase } from './client-phase';
 
 /**
  * The IP being traced and how it was found: picked from DNS, or typed by the Viewer as an IPv4
@@ -46,8 +46,6 @@ function withHop(hops: readonly Hop[], hop: Hop): readonly Hop[] {
   return [...hops.filter((known) => known.index !== hop.index), hop].sort((a, b) => a.index - b.index);
 }
 
-const RUNNING: readonly ClientPhase[] = ['submitting', 'resolving', 'tracing', 'enriching'];
-
 /** The current Trace as signals. The only part of the app that talks to the Trace endpoints. */
 @Injectable({ providedIn: 'root' })
 export class TraceStore {
@@ -58,6 +56,7 @@ export class TraceStore {
   private readonly apiHostname = new URL(this.config.apiBaseUrl).hostname;
 
   private readonly phaseSignal = signal<ClientPhase>('idle');
+  private readonly targetSignal = signal<Target | null>(null);
   private readonly dnsSignal = signal<DnsResult | null>(null);
   /** The IPv4-literal Target of the followed Trace: its Destination, as no `dns` event will come. */
   private readonly literalDestinationSignal = signal<string | null>(null);
@@ -71,6 +70,8 @@ export class TraceStore {
   private readonly failureSignal = signal<FailureExplanation | null>(null);
 
   readonly phase = this.phaseSignal.asReadonly();
+  /** The normalised Target of the followed Trace: set once the API has accepted it, never for a refused one. */
+  readonly target = this.targetSignal.asReadonly();
   readonly dns = this.dnsSignal.asReadonly();
   /**
    * The Origin: the network location the Trace is measured from, a Globalping Probe or the API
@@ -92,7 +93,7 @@ export class TraceStore {
     const literal = this.literalDestinationSignal();
     return literal === null ? null : { ip: literal, foundBy: 'ipLiteral' };
   });
-  readonly running = computed(() => RUNNING.includes(this.phaseSignal()));
+  readonly running = computed(() => isRunning(this.phaseSignal()));
 
   private lastUrl: string | null = null;
   /** The pending `POST /traces`, cancelled by a new submission so a stale answer can't take over. */
@@ -113,6 +114,7 @@ export class TraceStore {
     this.stopListening();
     this.lastUrl = url;
     this.phaseSignal.set('submitting');
+    this.targetSignal.set(null);
     this.dnsSignal.set(null);
     this.literalDestinationSignal.set(null);
     this.originSignal.set(null);
@@ -133,8 +135,12 @@ export class TraceStore {
       .subscribe({
         next: (body) => {
           const created = CreateTraceResponse.safeParse(body);
-          if (created.success) this.follow(created.data.links.events, checked.ipv4Literal ? checked.hostname : null);
-          else this.fail(INVALID_RESPONSE);
+          if (!created.success) {
+            this.fail(INVALID_RESPONSE);
+            return;
+          }
+          this.targetSignal.set({ url: checked.url.href, hostname: checked.hostname, scheme: checked.scheme });
+          this.follow(created.data.links.events, checked.ipv4Literal ? checked.hostname : null);
         },
         error: (error: unknown) => {
           this.fail(this.explainRefusal(error));
@@ -187,6 +193,7 @@ export class TraceStore {
       case 'completed':
         this.stopListening();
         this.phaseSignal.set(event.data.phase);
+        this.targetSignal.set(event.data.target);
         this.dnsSignal.set(event.data.dns);
         this.originSignal.set(event.data.origin);
         this.warningsSignal.set(event.data.warnings);
