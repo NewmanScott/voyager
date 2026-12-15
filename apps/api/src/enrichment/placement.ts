@@ -1,4 +1,4 @@
-import type { GeoLocation, GeoPoint, Placement } from '@voyager/contracts';
+import { CountryCode, type GeoLocation, type GeoPoint, type Placement } from '@voyager/contracts';
 import type { CountryEdges } from './countries.js';
 
 /** Light in fibre covers about 200 km per ms, roughly ⅔c (architecture.md §3.4). */
@@ -73,7 +73,9 @@ type Verdict = { placed: true } | Extract<Placement, { placed: false }>;
  * shape at 110m, such as Singapore, is not checked.
  */
 function isCountryPlausible(country: string, rttMinMs: number, reference: Reference, countries: CountryEdges): boolean {
-  const edgeKm = countries.distanceKm(country, reference.point);
+  // A code that is not ISO 3166-1 alpha-2 has no shape either.
+  const code = CountryCode.safeParse(country);
+  const edgeKm = code.success ? countries.distanceKm(code.data, reference.point) : null;
   return edgeKm === null || edgeKm <= fibreReachKm(rttMinMs) + reference.radiusKm;
 }
 
