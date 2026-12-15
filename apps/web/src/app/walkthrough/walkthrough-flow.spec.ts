@@ -756,7 +756,7 @@ describe('"Explain" on the HTTP Check panel (#64)', () => {
 });
 
 describe('The Limits Lesson (#65)', () => {
-  it('comes last once the Trace is ready, and says an anycast Destination is served from many locations', async () => {
+  it('comes last once the Trace is ready, about the Trace as a whole, and says IPmap found an anycast Destination', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
@@ -768,8 +768,9 @@ describe('The Limits Lesson (#65)', () => {
     expect(lessonHeading().textContent).toBe('What this Trace cannot show');
     expect(within(rail()).getAllByRole('button').at(-1)?.textContent.trim()).toBe('Limits');
     expect(panel().textContent).not.toContain('Measured by');
-    expect(panel().textContent).toContain('This Trace was measured from one place: the Probe, Globalping probe, Ashburn, US (AS14618).');
-    expect(panel().textContent).toContain('The Destination, 93.184.215.14, is anycast');
+    expect(panel().textContent).toContain('About this Trace as a whole');
+    expect(panel().textContent).toContain('This Trace was measured from one place: the Globalping Probe in Ashburn, US (AS14618).');
+    expect(panel().textContent).toContain("RIPE IPmap's lookup found the Destination, 93.184.215.14, to be anycast");
     expect(within(panel()).getByRole('button', { name: 'Done' })).toBeTruthy();
   });
 });
@@ -806,14 +807,16 @@ describe('The Walkthrough of a failed Trace (#65)', () => {
     expect(lessonHeading().textContent).toBe('Why there was no address to trace');
   });
 
-  it('keeps the Lessons for what arrived when no Hop came in time (TRACE_TIMEOUT)', async () => {
+  it('keeps the Lessons for what arrived when no Hop came in time, then says in Limits there is no Route (TRACE_TIMEOUT)', async () => {
     const { click } = await failWith('TRACE_TIMEOUT', (send) => {
       send('dns', DNS);
     });
 
     click(entryPoint());
 
-    expect(within(rail()).getAllByRole('button').map((button) => button.textContent.trim())).toEqual(['URL', 'DNS']);
+    expect(within(rail()).getAllByRole('button').map((button) => button.textContent.trim())).toEqual(['URL', 'DNS', 'Limits']);
+    click(railButton('Limits'));
+    expect(panel().textContent).toContain('The Trace timed out before any Hop answered, so there is no Route to show.');
   });
 
   it.each(['TRACE_SOURCE_UNAVAILABLE', 'BLOCKED_DESTINATION', 'INTERNAL'])(

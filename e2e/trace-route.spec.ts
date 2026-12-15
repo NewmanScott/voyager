@@ -321,19 +321,19 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Pa
   await expect(walkthrough).toContainText('Of the 6 Hops the Probe found, 1 was Silent and 2 were Internal.');
   await expect(walkthrough).toContainText('Hop 4 never answered, yet Hop 5 beyond it did');
 
-  // The HTTP Lesson draws the HTTP Check's time to scale, against one round trip to the Destination (#64).
+  // The HTTP Lesson draws the HTTP Check's time to scale, against the average round trip to the Destination (#64).
   await walkthrough.getByRole('button', { name: 'Next: HTTP' }).click();
   await expect(heading).toHaveText('What the HTTP Check measured');
   await expect(heading).toBeFocused();
   await expect(walkthrough.getByRole('list', { name: 'Where the 41 ms went' })).toBeVisible();
-  await expect(walkthrough).toContainText('The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms the traceroute measured to the Destination.');
+  await expect(walkthrough).toContainText('The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms average round trip the traceroute measured to the Destination.');
 
   // The Limits Lesson closes the cycle; this Destination is anycast, so it says why it isn't placed (#65).
   await walkthrough.getByRole('button', { name: 'Next: Limits' }).click();
   await expect(heading).toHaveText('What this Trace cannot show');
   await expect(heading).toBeFocused();
-  await expect(walkthrough).toContainText('This Trace was measured from one place: the Probe, Globalping probe, Ashburn, US (AS14618).');
-  await expect(walkthrough).toContainText('The Destination, 1.1.1.1, is anycast');
+  await expect(walkthrough).toContainText('This Trace was measured from one place: the Globalping Probe in Ashburn, US (AS14618).');
+  await expect(walkthrough).toContainText("RIPE IPmap's lookup found the Destination, 1.1.1.1, to be anycast");
 
   // Nothing follows the Limits Lesson, so Next is Done, which closes the Walkthrough.
   await walkthrough.getByRole('button', { name: 'Done' }).click();

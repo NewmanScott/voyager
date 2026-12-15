@@ -42,24 +42,33 @@ function trace(overrides: Partial<WalkthroughTrace> = {}): WalkthroughTrace {
 const limitsOf = (t: WalkthroughTrace) => walkthrough(t).find((lesson) => lesson.id === 'limits');
 const textOf = (lesson: Lesson | undefined) => (lesson?.status === 'ready' ? lesson.whatHappened.join(' ') : '');
 
+/** A Placed Hop in Paris, so the Route has a second marker to replay to after the Origin's. */
+const PARIS_HOP: Hop = {
+  index: 1, kind: 'responding', enriched: true, ip: '198.51.100.1', hostname: null,
+  rtt: { minMs: 9.1, avgMs: 9.4, maxMs: 9.9, samples: 3 }, lossPercent: 0,
+  network: { asn: null, organisation: null },
+  location: { city: 'Paris', country: 'FR', point: { lat: 48.86, lng: 2.35 }, accuracyRadiusKm: 20 },
+  placement: { placed: true, source: 'ipmap' },
+};
+const DRAWN_ROUTE: Hop[] = [PARIS_HOP, ...ROUTE.map((hop) => ({ ...hop, index: hop.index + 1 }))];
+
 describe('the Limits Lesson', () => {
-  it('comes last once the Trace is ready, measured by nobody and about no one Hop', () => {
+  it('comes last once the Trace is ready, about the Trace as a whole and about no one Hop', () => {
     const lessons = walkthrough(trace());
     const limits = lessons.at(-1);
 
-    expect(limits).toMatchObject({ id: 'limits', title: 'Limits', status: 'ready', byline: null });
+    expect(limits).toMatchObject({ id: 'limits', title: 'Limits', status: 'ready', byline: 'About this Trace as a whole' });
     expect(limits?.status === 'ready' && lessonHop(limits)).toBeNull();
   });
 
-  it('says the Trace is one vantage point, the return path may differ, and the Replay is a reconstruction', () => {
+  it('says the Trace is one vantage point, named by its Probe, and the return path may differ', () => {
     const text = textOf(limitsOf(trace()));
 
     expect(text).toContain(
-      'This Trace was measured from one place: the Probe, Globalping probe, Frankfurt, DE (AS24940). From another Origin the Route, its Hops and its round trips could all be different.',
+      'This Trace was measured from one place: the Globalping Probe in Frankfurt, DE (AS24940). From another Origin the Route, its Hops and its round trips could all be different.',
     );
     expect(text).toContain('Traceroute sees only the way out.');
     expect(text).toContain('Each answer came back by a return path, which may not be the Route shown, and every round trip includes the time the way back took.');
-    expect(text).toContain('The Replay is a reconstruction');
     expect(text).not.toContain('anycast');
   });
 
@@ -69,12 +78,64 @@ describe('the Limits Lesson', () => {
     expect(text).toContain('This Trace was measured from one place: the Voyager server, Voyager API (us-east).');
   });
 
-  it('says an anycast Destination is served from many locations, which is why it is not placed', () => {
+  it('says what a Replay would be only for a Route with at least two markers, without claiming there is one', () => {
+    const sentence =
+      'Where the Route is replayed on the globe, the Replay is a reconstruction: it moves markers along the drawn Route in proportion to the measured round-trip times. No packet was captured or followed.';
+
+    expect(textOf(limitsOf(trace({ hops: DRAWN_ROUTE })))).toContain(sentence);
+    // Only the Origin has a marker: there is no Route to replay.
+    expect(textOf(limitsOf(trace()))).not.toContain('Replay');
+  });
+
+  it('says Placed Hops have approximate locations from lookups, only when a Hop was placed', () => {
+    const sentence =
+      "The Placed Hops' locations come from lookups in RIPE IPmap, Hop hostnames and GeoLite2, so they are approximate.";
+
+    expect(textOf(limitsOf(trace({ hops: DRAWN_ROUTE })))).toContain(sentence);
+    expect(textOf(limitsOf(trace()))).not.toContain('approximate');
+  });
+
+  it('says an anycast Destination is announced from many locations, as IPmap found, without claiming which one answered', () => {
     const text = textOf(limitsOf(trace({ anycast: true })));
 
     expect(text).toContain(
-      `The Destination, ${DESTINATION_IP}, is anycast: the same address is announced from many locations at once, and the Probe reached the nearest. It has no one location, so it is not placed on the globe.`,
+      `RIPE IPmap's lookup found the Destination, ${DESTINATION_IP}, to be anycast: the same address is announced from many locations at once. It has no one location, so it is not placed on the globe.`,
     );
+    expect(text).not.toContain('nearest');
+  });
+
+  it('says the same of an anycast Destination that did not answer (DESTINATION_NOT_REACHED)', () => {
+    const notReached = { code: 'DESTINATION_NOT_REACHED' as const, message: 'The Destination did not answer.', at: '2026-12-14T10:00:00.000Z' };
+    const text = textOf(limitsOf(trace({ anycast: true, hops: [PARIS_HOP], warnings: [notReached] })));
+
+    expect(text).toContain(
+      `RIPE IPmap's lookup found the Destination, ${DESTINATION_IP}, to be anycast: the same address is announced from many locations at once. It has no one location, so it is not placed on the globe.`,
+    );
+    expect(text).not.toContain('nearest');
+  });
+
+  it('says a Trace stopped early shows an incomplete Route (TRACE_TRUNCATED)', () => {
+    const truncated = { code: 'TRACE_TRUNCATED' as const, message: 'The Trace stopped early.', at: '2026-12-14T10:00:00.000Z' };
+    const lesson = limitsOf(trace({ hops: DRAWN_ROUTE, warnings: [truncated] }));
+
+    expect(lesson?.status === 'ready' && lesson.whatHappened[0]).toBe('The Trace stopped after 2 Hops, before it finished; the Route shown is incomplete.');
+  });
+
+  it('ends with one line on what this Trace did show', () => {
+    const lesson = limitsOf(trace({ hops: DRAWN_ROUTE }));
+
+    expect(lesson?.status === 'ready' && lesson.whatHappened.at(-1)).toBe(
+      'What it does show was measured: 2 Hops on the way out, and the round trips of those that answered.',
+    );
+  });
+
+  it('keeps "how it works" to what the text above does not already say', () => {
+    const lesson = limitsOf(trace());
+    const how = lesson?.status === 'ready' ? lesson.howItWorks.join(' ') : '';
+
+    expect(how).toContain('chosen by each network separately');
+    expect(how).not.toContain('one Probe');
+    expect(how).not.toContain('Traceroute learns about a Hop only from the answers');
   });
 
   it.each(['submitting', 'resolving', 'tracing', 'enriching'] as const)('waits for the Trace to finish while %s', (phase) => {
@@ -141,12 +202,27 @@ describe('the Walkthrough of a failed Trace', () => {
     expect(lesson?.status === 'ready' && lesson.howItWorks.join(' ')).toContain('IPv6 addresses are 128 bits long');
   });
 
-  it('keeps the Lessons for what arrived when no Hop came in time (TRACE_TIMEOUT)', () => {
+  it('keeps the Lessons for what arrived when no Hop came in time, then Limits (TRACE_TIMEOUT)', () => {
     expect(idsOf(failed('TRACE_TIMEOUT', { dns: DNS, destination: { ip: DESTINATION_IP, foundBy: 'dns' } }))).toEqual([
       'url:ready',
       'dns:ready',
+      'limits:ready',
     ]);
-    expect(idsOf(failed('TRACE_TIMEOUT'))).toEqual(['url:ready']);
+    expect(idsOf(failed('TRACE_TIMEOUT'))).toEqual(['url:ready', 'limits:ready']);
+  });
+
+  it('opens Limits on a timed-out Trace by saying there is no Route, and says only what arrived (TRACE_TIMEOUT)', () => {
+    const lesson = limitsOf(failed('TRACE_TIMEOUT', { dns: DNS, destination: { ip: DESTINATION_IP, foundBy: 'dns' }, origin: ORIGIN }));
+
+    expect(lesson?.status === 'ready' && lesson.whatHappened).toEqual([
+      'The Trace timed out before any Hop answered, so there is no Route to show.',
+      'This Trace was measured from one place: the Globalping Probe in Frankfurt, DE (AS24940). From another Origin the Route, its Hops and its round trips could all be different.',
+      'What it does show was measured before the time ran out: the DNS answer.',
+    ]);
+  });
+
+  it('names no place when the Origin never arrived (TRACE_TIMEOUT)', () => {
+    expect(textOf(limitsOf(failed('TRACE_TIMEOUT')))).not.toContain('one place');
   });
 
   it.each(['TRACE_SOURCE_UNAVAILABLE', 'BLOCKED_DESTINATION', 'INTERNAL', null] as const)(
@@ -156,7 +232,18 @@ describe('the Walkthrough of a failed Trace', () => {
     },
   );
 
-  it('gives a failed Trace no Limits Lesson', () => {
-    expect(limitsOf(failed('TRACE_TIMEOUT'))).toBeUndefined();
+  it.each(['DNS_NO_RESULT', 'DNS_FAILURE', 'NO_IPV4'] as const)('gives a Trace that failed over its name no Limits Lesson (%s)', (failure) => {
+    expect(limitsOf(failed(failure))).toBeUndefined();
+  });
+
+  it('says nothing the lookup did not measure: no cause guessed for a name with no address (DNS_NO_RESULT)', () => {
+    expect(textOf(walkthrough(failed('DNS_NO_RESULT'))[1])).not.toContain('typo');
+  });
+
+  it('says only that a name with no IPv4 address has IPv6 ones, not that the website works over IPv6 (NO_IPV4)', () => {
+    const text = textOf(walkthrough(failed('NO_IPV4'))[1]);
+
+    expect(text).toContain('So the name does exist, with IPv6 addresses; whether the website answers on them was not measured.');
+    expect(text).not.toContain('browser');
   });
 });

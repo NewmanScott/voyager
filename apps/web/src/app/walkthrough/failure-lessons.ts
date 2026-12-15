@@ -23,7 +23,7 @@ const DNS_FAILURE_HOW_IT_WORKS = [
 
 const DNS_NO_RESULT_TEXT = (hostname: string) => [
   `The Voyager server asked DNS for ${hostname}, and the answer held no address to trace: the name does not exist, has no A or AAAA record, or is an alias that leads nowhere.`,
-  'Without an IP address there is nothing to send packets to, so no Route was traced. A typo in the name is the most common cause.',
+  'Without an IP address there is nothing to send packets to, so no Route was traced.',
 ];
 
 const DNS_FAILURE_TEXT = (hostname: string) => [
@@ -58,7 +58,7 @@ function ipv4Lesson(target: Target): Ipv4Lesson {
     byline: lookedUpBy(null),
     whatHappened: [
       `DNS found only IPv6 addresses (AAAA records) for ${target.hostname}, and no IPv4 address (an A record). Voyager traces IPv4 only, so no Route was traced.`,
-      'The website may well open in a browser on a network with IPv6: the name is fine, only not reachable over IPv4.',
+      'So the name does exist, with IPv6 addresses; whether the website answers on them was not measured.',
     ],
     howItWorks: IPV4_HOW_IT_WORKS,
   };
