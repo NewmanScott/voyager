@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { KEEPS_POPUP } from '../trace/selection';
 import { hopPoint, popupPoint, shadeCountries, type PopupPoint } from './country-shading';
 import type { GlobeArc, GlobeCountry, GlobeLabel, GlobeMarker } from './globe-route';
+import { ARC_ALTITUDE_AUTO_SCALE, type PacketPoint } from './replay';
 
 /**
  * A request to point the camera at a Hop (by TTL position). Each request is a new object, so asking
@@ -72,12 +73,15 @@ export const GLOBE_LIBRARY = new InjectionToken<() => Promise<GlobeLibrary>>('GL
 
 /**
  * One HTML element on the globe, at its point: a marker, the "N hops not shown" label of a dashed
- * arc, or the anchor of the popup at the selected marker. globe.gl keeps an element for as long as it
+ * arc, the anchor of the popup at the selected marker, or the Replay's packet, the one element above
+ * the ground. globe.gl keeps an element for as long as it
  * is given the same datum, and makes a new one for a new datum, so each is kept by key and updated in
  * place: a marker under the pointer is never replaced when its highlight changes.
  */
 interface GlobeElement {
   point: GeoPoint;
+  /** In globe radii; 0 on the ground. */
+  altitude: number;
   readonly element: HTMLElement;
 }
 
@@ -202,6 +206,8 @@ export class GlobeViewComponent {
   readonly countries = input.required<readonly GlobeCountry[]>();
   /** The Hop the camera points at: each new request turns it there, even to the same Hop. */
   readonly focusedHopId = input<HopFocus | null>(null);
+  /** Where the Replay's packet is, on its arc (FR-19); `null` when there is no Replay. */
+  readonly packet = input<PacketPoint | null>(null);
   readonly markerClick = output<GlobeMarker>();
   readonly markerHover = output<GlobeMarker | null>();
   /** A Hop picked from a shaded country's list, to open its popup (FR-17). */
@@ -307,16 +313,23 @@ export class GlobeViewComponent {
       if (globe === null) return;
       const anchor = popupPoint(this.markers(), this.shaded(), this.clickedAt);
       const open = this.openShadedCountry() === null ? null : this.openCountry();
+      const packet = this.packet();
       const elements = [
         ...this.markers().map((marker) => this.markerElement(marker)),
         ...this.labels().map((gap) => this.gapLabel(gap)),
         ...(anchor === null ? [] : [this.popupAnchor(anchor)]),
         ...(open === null ? [] : [this.countryListAnchor(open)]),
+        ...(packet === null ? [] : [this.packetElement(packet)]),
       ];
       for (const [key, placed] of this.placed) if (!elements.includes(placed)) this.placed.delete(key);
       if (anchor === null) this.park(this.popup().nativeElement);
       if (open === null) this.park(this.countryList().nativeElement);
-      globe.htmlElementsData(elements).arcsData([...this.arcs()]);
+      globe.htmlElementsData(elements);
+    });
+
+    // Apart from the elements, which the packet moves every frame: globe.gl rebuilds arcs it is given.
+    effect(() => {
+      this.globe()?.arcsData([...this.arcs()]);
     });
 
     // A new Route starts out of sight as often as not: turn to its first marker once it appears.
@@ -390,7 +403,11 @@ export class GlobeViewComponent {
       })
       .htmlLat(ofElement((placed) => placed.point.lat))
       .htmlLng(ofElement((placed) => placed.point.lng))
+      .htmlAltitude(ofElement((placed) => placed.altitude))
       .htmlElement(ofElement((placed) => placed.element))
+      // Elements go straight to their points: a tween would trail the packet behind its own.
+      .htmlTransitionDuration(0)
+      .arcAltitudeAutoScale(ARC_ALTITUDE_AUTO_SCALE)
       .arcStartLat(ofArc((arc) => arc.startLat))
       .arcStartLng(ofArc((arc) => arc.startLng))
       .arcEndLat(ofArc((arc) => arc.endLat))
@@ -424,14 +441,26 @@ export class GlobeViewComponent {
   }
 
   /** The element kept under `key`, made by `make` the first time, moved to `point`. */
-  private place(key: string, point: GeoPoint, make: () => HTMLElement): GlobeElement {
+  private place(key: string, point: GeoPoint, make: () => HTMLElement, altitude = 0): GlobeElement {
     let placed = this.placed.get(key);
     if (placed === undefined) {
-      placed = { point, element: make() };
+      placed = { point, altitude, element: make() };
       this.placed.set(key, placed);
     }
     placed.point = point;
+    placed.altitude = altitude;
     return placed;
+  }
+
+  /** The Replay's packet: decoration, as the hop list carries the same Route (NFR-4). */
+  private packetElement({ lat, lng, altitude }: PacketPoint): GlobeElement {
+    const make = () => {
+      const packet = document.createElement('span');
+      packet.className = 'globe-packet';
+      packet.setAttribute('aria-hidden', 'true');
+      return packet;
+    };
+    return this.place('packet', { lat, lng }, make, altitude);
   }
 
   /** An anchor at a point on the globe holding `content`, so it turns with the globe. */

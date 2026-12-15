@@ -93,8 +93,8 @@ The goal is a polished, technically honest experience that shows frontend archit
 
 ### 5.6 Replay
 
-- **FR-19:** When the Trace reaches `ready`, Replay starts: packet markers travel the Route from the Origin to the Destination.
-- **FR-20:** Each segment's duration is proportional to `max(ΔRTT, floor)`. Negative ΔRTT is clamped to the floor.
+- **FR-19:** When the Trace reaches `ready`, Replay starts: a packet marker travels the drawn arcs of the Route from the Origin to the Destination, one per loop.
+- **FR-20:** Each segment's duration is proportional to `max(ΔRTT, floor)`, with ΔRTT taken from the minimum RTT. Negative ΔRTT is clamped to the floor.
 - **FR-21:** Arcs stay drawn after packets pass. Replay loops, with a short pause at the Destination.
 - **FR-22:** Controls: play/pause, restart, and a speed setting from 0.25× to 4×, default 1×.
 - **FR-23:** If reduced motion is preferred, Replay starts paused.

@@ -8,6 +8,7 @@ import { EVENT_SOURCE_FACTORY, type EventSourceLike } from '../core/trace-stream
 import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
 import { GLOBE_LIBRARY, type GlobeLibrary } from '../globe/globe-view';
+import { ANIMATION_FRAMES, PREFERS_REDUCED_MOTION } from '../globe/replay-player';
 import { WEBGL_AVAILABLE } from '../globe/webgl';
 import { TraceStore } from './trace-store';
 
@@ -85,7 +86,8 @@ function readyTrace(overrides: Partial<Trace> = {}): Trace {
 async function renderApp({
   webGl = false,
   globe = () => new Promise<never>(() => undefined),
-}: { webGl?: boolean; globe?: () => Promise<GlobeLibrary> } = {}) {
+  reducedMotion = false,
+}: { webGl?: boolean; globe?: () => Promise<GlobeLibrary>; reducedMotion?: boolean } = {}) {
   FakeEventSource.instances.length = 0;
   const view = await render(App, {
     providers: [
@@ -97,6 +99,9 @@ async function renderApp({
       { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: API } },
       { provide: HEALTH_RETRY_DELAY_MS, useValue: 0 },
       { provide: EVENT_SOURCE_FACTORY, useValue: (url: string) => new FakeEventSource(url) },
+      // The Replay's frames never fire here: the page tests check its controls, not its motion.
+      { provide: ANIMATION_FRAMES, useValue: { request: () => 1, cancel: () => undefined } },
+      { provide: PREFERS_REDUCED_MOTION, useValue: () => reducedMotion },
     ],
   });
   const http = TestBed.inject(HttpTestingController);
@@ -630,6 +635,90 @@ describe('The Route on the globe (FR-15, FR-27)', () => {
 
     await submit(view);
     expect(route().textContent).not.toContain('Origin');
+  });
+});
+
+describe('Replaying the Route (FR-19 to FR-23, FR-27)', () => {
+  const replay = () => screen.queryByRole('region', { name: 'Replay' });
+
+  /** Traces a Route from the Origin to one Placed Hop, up to `ready` unless told to stop sooner. */
+  async function tracedRoute(view: Awaited<ReturnType<typeof renderApp>>, { ready = true, hops = [PLACED] } = {}) {
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'tracing', at: AT });
+    send(view, stream, 'origin', ORIGIN);
+    for (const hop of hops) send(view, stream, 'hop', hop);
+    send(view, stream, 'phase', { phase: 'enriching', at: AT });
+    if (ready) {
+      send(view, stream, 'phase', { phase: 'ready', at: AT });
+      send(view, stream, 'completed', readyTrace({ origin: ORIGIN, hops }));
+    }
+    return stream;
+  }
+
+  it('starts playing once the Trace is ready, labelled a replay of measured round-trip times', async () => {
+    const view = await renderApp({ webGl: true });
+    await tracedRoute(view);
+
+    const controls = replay();
+    expect(controls?.textContent).toContain('A replay of measured round-trip times, not live packets.');
+    expect(within(controls as HTMLElement).getByRole('button', { name: 'Pause' })).toBeTruthy();
+  });
+
+  it('does not start while the Trace is tracing or enriching', async () => {
+    const view = await renderApp({ webGl: true });
+    await tracedRoute(view, { ready: false });
+
+    expect(replay()).toBeNull();
+  });
+
+  it('starts paused when reduced motion is preferred (FR-23)', async () => {
+    const view = await renderApp({ webGl: true, reducedMotion: true });
+    await tracedRoute(view);
+
+    expect(within(replay() as HTMLElement).getByRole('button', { name: 'Play' })).toBeTruthy();
+  });
+
+  it('pauses and plays again from its controls', async () => {
+    const view = await renderApp({ webGl: true });
+    await tracedRoute(view);
+
+    within(replay() as HTMLElement).getByRole('button', { name: 'Pause' }).click();
+    view.detectChanges();
+
+    expect(within(replay() as HTMLElement).getByRole('button', { name: 'Play' })).toBeTruthy();
+  });
+
+  it('stops when a new Trace starts', async () => {
+    const view = await renderApp({ webGl: true });
+    await tracedRoute(view);
+
+    await submit(view);
+
+    expect(replay()).toBeNull();
+  });
+
+  it('has nothing to replay with fewer than two markers on the globe', async () => {
+    const view = await renderApp({ webGl: true });
+    await tracedRoute(view, { hops: [{ index: 1, kind: 'silent', enriched: false, lossPercent: 100 }] });
+
+    expect(replay()).toBeNull();
+  });
+
+  it('is hidden without WebGL (FR-27)', async () => {
+    const view = await renderApp({ webGl: false });
+    await tracedRoute(view);
+
+    expect(replay()).toBeNull();
+  });
+
+  it('is hidden when the globe could not be loaded', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const view = await renderApp({ webGl: true, globe: () => Promise.reject(new Error('chunk failed')) });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await tracedRoute(view);
+
+    expect(replay()).toBeNull();
+    quiet.mockRestore();
   });
 });
 
