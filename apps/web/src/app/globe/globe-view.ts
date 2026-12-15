@@ -190,7 +190,7 @@ function asHtml(text: string): string {
         <button type="button" aria-label="Zoom out" (click)="zoom(1 / ZOOM_STEP)">−</button>
       </div>
       @if (loadFailed()) {
-        <p class="globe-status" role="status">The globe could not be loaded. The hop list below shows the whole Route.</p>
+        <p class="globe-status" role="status">The globe could not be loaded. The Hops tab shows the whole Route.</p>
       }
     </div>
     <p class="globe-caption">Locations are approximate.</p>

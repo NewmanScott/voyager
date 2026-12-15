@@ -20,8 +20,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
   // The same panel as the Replay's controls (replay-controls.ts): heading, hint, one row of controls.
   styles: `
     .hint {
-      color: #555;
-      font-size: 0.9em;
+      color: var(--muted);
     }
     .controls {
       display: flex;
@@ -29,14 +28,11 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       gap: 0.5rem 0.75rem;
       align-items: center;
     }
-    button {
-      padding: 0.25rem 0.75rem;
-    }
     button:disabled {
       cursor: progress;
     }
     .status {
-      flex: 1 1 16rem;
+      flex: 1 1 12rem;
       margin: 0;
     }
   `,

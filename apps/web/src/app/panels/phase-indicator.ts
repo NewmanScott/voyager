@@ -40,22 +40,50 @@ const SETTLED_PHASES: readonly ClientPhase[] = ['idle', 'ready', 'failed'];
     </p>
   `,
   styles: `
+    /* The steps as one line of stops: done ones in full colour, the current one bold, later ones faint. */
     .phases {
       display: flex;
-      gap: 1rem;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.75rem;
+      margin: 0.75rem 0 0;
       padding: 0;
       list-style: none;
-      color: #777;
+      color: var(--faint);
+      font-size: 0.78rem;
+    }
+    li {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    li::before {
+      content: '';
+      width: 0.4rem;
+      height: 0.4rem;
+      border: 1px solid currentColor;
+      border-radius: 50%;
     }
     .done {
-      color: #1a1a1a;
+      color: var(--muted);
+    }
+    .done::before {
+      background: currentColor;
     }
     .current {
-      color: #1a1a1a;
+      color: var(--text);
       font-weight: 600;
     }
+    .current::before {
+      border-color: var(--text);
+      background: var(--text);
+    }
     .announcement {
-      margin: 0.25rem 0;
+      margin: 0.25rem 0 0;
+      color: var(--muted);
+      font-size: 0.8125rem;
+    }
+    .announcement:empty {
+      margin: 0;
     }
   `,
 })

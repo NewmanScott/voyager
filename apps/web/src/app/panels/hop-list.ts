@@ -21,6 +21,8 @@ import { selectionDetails, toHopRow } from './route-text';
   template: `
     <section aria-labelledby="hops-heading">
       <h2 id="hops-heading">Hops</h2>
+      <!-- #69: seven columns don't fit the docked panel; the table scrolls sideways rather than squeeze. -->
+      <div class="table-scroll">
       <table>
         <thead>
           <tr>
@@ -96,48 +98,63 @@ import { selectionDetails, toHopRow } from './route-text';
           }
         </tbody>
       </table>
+      </div>
     </section>
   `,
   styles: `
+    .table-scroll {
+      overflow-x: auto;
+    }
     table {
-      border-collapse: collapse;
-      width: 100%;
+      min-width: 38rem;
+    }
+    code {
+      white-space: nowrap;
     }
     th,
     td {
       text-align: left;
-      padding: 0.25rem 0.5rem;
-      border-bottom: 1px solid #ddd;
+      vertical-align: top;
+      padding: 0.35rem 0.5rem;
+    }
+    h2 {
+      margin-inline: 0.5rem;
     }
     .source {
       display: block;
       font-size: 0.85em;
-      color: #555;
+      color: var(--muted);
     }
     .unplaced {
       display: block;
       font-size: 0.85em;
-      color: #8a4b00;
+      color: var(--warn);
     }
     .silent,
     .internal {
-      color: #555;
+      color: var(--muted);
       font-style: italic;
     }
     tbody tr {
       cursor: pointer;
     }
-    tr.highlighted,
+    /* Pointed at here or on the globe: a quiet lift. Selected (its popup open): amber, the selection colour. */
+    tr.highlighted {
+      background: var(--raised);
+    }
     tr.selected {
-      background: #fff4e6;
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
     }
     .hop-button {
+      min-height: 0;
       padding: 0;
       border: 0;
       background: none;
       font: inherit;
       color: inherit;
       text-decoration: underline dotted;
+      text-underline-offset: 0.2em;
       cursor: pointer;
       white-space: nowrap;
     }
@@ -152,7 +169,6 @@ import { selectionDetails, toHopRow } from './route-text';
       display: block;
       font-size: 0.85em;
       font-style: normal;
-      color: #1a1a1a;
       text-align: start;
     }
   `,

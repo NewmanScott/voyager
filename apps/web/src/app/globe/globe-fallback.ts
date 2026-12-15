@@ -3,7 +3,8 @@ import { routeOutline, type GlobeRoute } from './globe-route';
 
 /**
  * Takes the globe's place in a browser without WebGL (FR-27): the Route as text, from the Origin
- * through the Placed Hops to the Destination. The hop list below still shows every Hop.
+ * through the Placed Hops to the Destination, in the globe's place on the stage. The Hops tab still
+ * shows every Hop.
  */
 @Component({
   selector: 'app-globe-fallback',
@@ -24,9 +25,18 @@ import { routeOutline, type GlobeRoute } from './globe-route';
     </section>
   `,
   styles: `
+    section {
+      max-width: 40rem;
+    }
+    h2 {
+      margin-top: 0;
+    }
     .hint {
-      color: #555;
-      font-size: 0.9em;
+      color: var(--muted);
+    }
+    ol {
+      padding-inline-start: 1.25rem;
+      line-height: 1.7;
     }
   `,
 })

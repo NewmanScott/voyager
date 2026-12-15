@@ -48,14 +48,13 @@ import type { DnsRecord, DnsResult } from '@voyager/contracts';
     th,
     td {
       text-align: left;
-      padding: 0.25rem 0.5rem;
-      border-bottom: 1px solid #ddd;
+      padding: 0.3rem 0.5rem;
     }
     .traced {
-      background: #eef6ff;
+      background: color-mix(in srgb, var(--data) 12%, transparent);
     }
     .resolver {
-      color: #555;
+      color: var(--muted);
     }
   `,
 })
