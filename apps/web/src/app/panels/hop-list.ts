@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input
 import type { Hop } from '@voyager/contracts';
 import { PREFERS_REDUCED_MOTION } from '../globe/replay-player';
 import { type HopSelection, KEEPS_POPUP } from '../trace/selection';
-import type { HopExplanation } from '../walkthrough/route-shape';
+import type { HopExplanation } from '../walkthrough/hop-explanations';
 import { HopPopup } from './hop-popup';
 import { selectionDetails, toHopRow } from './route-text';
 

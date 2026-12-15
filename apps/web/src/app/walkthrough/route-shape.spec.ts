@@ -3,8 +3,9 @@ import mostlySilent from '../../../../../packages/contracts/fixtures/recordings/
 import notReached from '../../../../../packages/contracts/fixtures/recordings/not-reached.json';
 import originDoubtful from '../../../../../packages/contracts/fixtures/recordings/origin-doubtful.json';
 import reachable from '../../../../../packages/contracts/fixtures/recordings/reachable.json';
-import { hopExplanations } from './route-shape';
-import { type Lesson, type WalkthroughTrace, lessonHop, walkthrough } from './walkthrough';
+import { hopExplanations } from './hop-explanations';
+import type { WalkthroughTrace } from './lesson';
+import { type Lesson, lessonHop, walkthrough } from './walkthrough';
 
 /** The Silent hops and Networks Lessons (#63): the shape of the Route. */
 

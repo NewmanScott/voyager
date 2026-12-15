@@ -1,5 +1,6 @@
 import type { Hop, Origin } from '@voyager/contracts';
-import { type Lesson, type WalkthroughTrace, lessonHop, walkthrough } from './walkthrough';
+import type { WalkthroughTrace } from './lesson';
+import { type Lesson, lessonHop, walkthrough } from './walkthrough';
 
 const ORIGIN: Origin = {
   kind: 'probe',

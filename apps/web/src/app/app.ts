@@ -36,9 +36,10 @@ import type { HopSelection } from './trace/selection';
 import { TraceStore } from './trace/trace-store';
 import { viewerLocationView } from './viewer/viewer-location';
 import { ViewerLocationService } from './viewer/viewer-location-service';
-import { type LessonId, firstReadyLesson, lessonHop, readyLesson, walkthrough } from './walkthrough/walkthrough';
+import type { LessonId } from './walkthrough/lesson';
+import { firstReadyLesson, lessonHop, readyLesson, walkthrough } from './walkthrough/walkthrough';
 import { WalkthroughPanel } from './walkthrough/walkthrough-panel';
-import { hopExplanations } from './walkthrough/route-shape';
+import { hopExplanations } from './walkthrough/hop-explanations';
 
 @Component({
   selector: 'app-root',

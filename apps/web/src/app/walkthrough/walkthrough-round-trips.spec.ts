@@ -1,5 +1,7 @@
 import type { GeoPoint, Hop, Origin, Placement } from '@voyager/contracts';
-import { type WalkthroughTrace, lessonHop, roundTripsView, walkthrough } from './walkthrough';
+import type { WalkthroughTrace } from './lesson';
+import { roundTripsView } from './round-trips';
+import { lessonHop, walkthrough } from './walkthrough';
 
 /** Known points, for great-circle distances with published values. */
 const FRANKFURT: GeoPoint = { lat: 50.11, lng: 8.68 };

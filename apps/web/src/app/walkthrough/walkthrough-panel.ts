@@ -11,7 +11,9 @@ import {
 } from '@angular/core';
 import { PREFERS_REDUCED_MOTION } from '../globe/replay-player';
 import { KEEPS_POPUP } from '../trace/selection';
-import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, roundTripsView, whatFollows } from './walkthrough';
+import type { LessonId } from './lesson';
+import { roundTripsView } from './round-trips';
+import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from './walkthrough';
 
 /**
  * The open Walkthrough (#59): the rail of Lessons, the current Lesson with who measured it, what

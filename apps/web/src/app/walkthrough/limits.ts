@@ -1,5 +1,6 @@
 import { isRunning } from '../trace/client-phase';
-import type { ReadyLessonBase, WaitingLesson, WalkthroughTrace } from './walkthrough';
+import type { ReadyLessonBase, WaitingLesson, WalkthroughTrace } from './lesson';
+import { routeMeasurer } from './measurer';
 
 /**
  * The Limits Lesson (#65): what this Trace can't show. It closes the Walkthrough, so it is ready
@@ -26,7 +27,7 @@ export function limitsLesson(trace: WalkthroughTrace): LimitsLesson | WaitingLes
   const { origin, destination } = trace;
   const place =
     origin === null ? 'one Probe' : origin.kind === 'server' ? `the Voyager server, ${origin.label}` : `the Probe, ${origin.label}`;
-  const measurer = origin?.kind === 'server' ? 'the Voyager server' : 'the Probe';
+  const measurer = routeMeasurer(origin).name;
   const whatHappened = [
     `This Trace was measured from one place: ${place}. From another Origin the Route, its Hops and its round trips could all be different.`,
     'Traceroute sees only the way out. Each answer came back by a return path, which may not be the Route shown, and every round trip includes the time the way back took.',

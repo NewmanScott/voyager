@@ -3,9 +3,9 @@ import mostlySilent from '../../../../../packages/contracts/fixtures/recordings/
 import notReached from '../../../../../packages/contracts/fixtures/recordings/not-reached.json';
 import originDoubtful from '../../../../../packages/contracts/fixtures/recordings/origin-doubtful.json';
 import reachable from '../../../../../packages/contracts/fixtures/recordings/reachable.json';
+import type { HttpLesson } from './http-lesson';
+import type { WalkthroughTrace } from './lesson';
 import {
-  type HttpLesson,
-  type WalkthroughTrace,
   adjacentReadyLesson,
   firstReadyLesson,
   lessonHop,

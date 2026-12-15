@@ -1,10 +1,12 @@
 import type { Hop } from '@voyager/contracts';
 import { isDiscovering, isRunning } from '../trace/client-phase';
-import type { Lesson, ReadyLessonBase, WaitingLesson, WalkthroughTrace } from './walkthrough';
+import type { ReadyLessonBase, WaitingLesson, WalkthroughTrace } from './lesson';
+import { routeMeasurer } from './measurer';
+import { counted, listText } from './wording';
 
 /**
  * The Lessons about the Route's shape (#63): the Hops that stay quiet, and the networks the Route
- * crosses. Both are measured by whoever traced the Route, so the caller passes that in.
+ * crosses. Both are measured by whoever traced the Route.
  */
 
 export interface SilentHopsLesson extends ReadyLessonBase {
@@ -15,14 +17,7 @@ export interface SilentHopsLesson extends ReadyLessonBase {
 
 const SILENT_HEADING = 'Why some Hops stay quiet';
 
-function countText(count: number, kind: string): string {
-  return `${count} ${count === 1 ? 'was' : 'were'} ${kind}`;
-}
-
-export function silentHopsLesson(
-  trace: WalkthroughTrace,
-  measuredBy: string | null,
-): SilentHopsLesson | WaitingLesson | null {
+export function silentHopsLesson(trace: WalkthroughTrace): SilentHopsLesson | WaitingLesson | null {
   const { hops, phase } = trace;
   const discovering = isDiscovering(phase);
   const quiet = hops.filter((hop) => hop.kind !== 'responding');
@@ -34,7 +29,10 @@ export function silentHopsLesson(
   }
   const silent = quiet.filter((hop) => hop.kind === 'silent').length;
   const internal = quiet.length - silent;
-  const counts = [silent > 0 ? countText(silent, 'Silent') : null, internal > 0 ? countText(internal, 'Internal') : null]
+  const counts = [
+    silent > 0 ? `${counted(silent, 'was', 'were')} Silent` : null,
+    internal > 0 ? `${counted(internal, 'was', 'were')} Internal` : null,
+  ]
     .filter((part) => part !== null)
     .join(' and ');
   return {
@@ -42,11 +40,11 @@ export function silentHopsLesson(
     title: 'Silent hops',
     heading: SILENT_HEADING,
     status: 'ready',
-    measuredBy,
+    measuredBy: routeMeasurer(trace.origin).line,
     whatHappened: [
       discovering
-        ? `Of the ${hopsCount(hops)} the Probe has found so far, ${counts}.`
-        : `Of the ${hopsCount(hops)} the Probe found, ${counts}.`,
+        ? `Of the ${counted(hops.length, 'Hop', 'Hops')} the Probe has found so far, ${counts}.`
+        : `Of the ${counted(hops.length, 'Hop', 'Hops')} the Probe found, ${counts}.`,
       ...[passedThrough(hops), discovering ? null : silentTail(hops), internalText(hops)].filter((text) => text !== null),
     ],
     howItWorks: SILENT_HOW_IT_WORKS,
@@ -96,20 +94,11 @@ function internalText(hops: readonly Hop[]): string | null {
   return `Hops ${listText(indexes.map(String))} have private addresses, used only inside one network, so Voyager hides them and shows only their round-trip times.`;
 }
 
-/** "1", "1 and 2", "1, 2 and 3". */
-function listText(items: readonly string[]): string {
-  return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
-}
-
 const SILENT_HOW_IT_WORKS = [
   'A Hop answers traceroute with an ICMP "time exceeded" message, and that is extra work. Forwarding packets is done by fast dedicated hardware, but writing a reply falls to the Hop\'s much slower general-purpose processor, so many networks limit how many replies a Hop sends each second, or filter them out altogether. A Hop that is busy, rate-limited or filtered shows as Silent, or with loss, while it still forwards every packet passing through.',
   'That is why loss at one Hop in the middle of a Route usually means nothing when the Hops after it answer: the packets plainly got through. Loss matters when it starts at one Hop and carries on at every Hop after it, the Destination included.',
   'An Internal Hop has an address from a private or reserved range, such as 10.0.0.0/8, 192.168.0.0/16 or 100.64.0.0/10. These are used only inside a home, an office or a provider\'s network, and mean nothing on the public internet. Voyager hides them, and as they cannot be looked up, they are never placed on the globe.',
 ];
-
-function hopsCount(hops: readonly Hop[]): string {
-  return hops.length === 1 ? '1 Hop' : `${hops.length} Hops`;
-}
 
 /** One network on the Route: where it starts, and its name. */
 export interface RouteNetwork {
@@ -156,7 +145,7 @@ function crossingsText(crossings: readonly RouteNetwork[]): string {
   return `handed from one to the next ${times}: ${listText(crossings.map(({ hop }) => `at Hop ${hop}`))}.`;
 }
 
-export function networksLesson(trace: WalkthroughTrace, measuredBy: string | null): NetworksLesson | WaitingLesson | null {
+export function networksLesson(trace: WalkthroughTrace): NetworksLesson | WaitingLesson | null {
   if (isRunning(trace.phase)) {
     return { id: 'networks', title: 'Networks', heading: NETWORKS_HEADING, status: 'waiting', reason: 'waiting for network names' };
   }
@@ -168,7 +157,7 @@ export function networksLesson(trace: WalkthroughTrace, measuredBy: string | nul
     title: 'Networks',
     heading: NETWORKS_HEADING,
     status: 'ready',
-    measuredBy,
+    measuredBy: routeMeasurer(trace.origin).line,
     whatHappened: [
       crossings.length === 0
         ? `Every answering Hop with a known network belonged to one network: ${first.name}.`
@@ -178,32 +167,4 @@ export function networksLesson(trace: WalkthroughTrace, measuredBy: string | nul
     networks,
     focusHop: crossings[0]?.hop ?? null,
   };
-}
-
-/** An "Explain" link on a hop row: the Lesson it opens, and its text. */
-export interface HopExplanation {
-  lesson: 'silent-hops' | 'networks';
-  label: string;
-}
-
-/**
- * The hop rows with an "Explain" link, by Hop index: Silent and Internal Hops open the Silent hops
- * Lesson, and each Hop where the ASN changes opens Networks; only when that Lesson is ready. Ordinary
- * rows have none, so the hop list stays uncluttered.
- */
-export function hopExplanations(lessons: readonly Lesson[], hops: readonly Hop[]): ReadonlyMap<number, HopExplanation> {
-  const links = new Map<number, HopExplanation>();
-  if (lessons.some((lesson) => lesson.id === 'silent-hops' && lesson.status === 'ready')) {
-    for (const hop of hops) {
-      if (hop.kind === 'responding') continue;
-      links.set(hop.index, { lesson: 'silent-hops', label: `Explain ${hop.kind} hops` });
-    }
-  }
-  const networks = lessons.find((lesson): lesson is NetworksLesson => lesson.id === 'networks' && lesson.status === 'ready');
-  if (networks !== undefined) {
-    for (const { hop } of networks.networks.slice(1)) {
-      links.set(hop, { lesson: 'networks', label: 'Explain the network change' });
-    }
-  }
-  return new Map([...links].sort(([a], [b]) => a - b));
 }
