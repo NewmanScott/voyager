@@ -122,12 +122,15 @@ const FAINT_ARC_COLOUR = `rgba(${ARC_RGB}, 0.35)`;
 const BACKGROUND_COLOUR = '#0b1020';
 const LAND_COLOUR = '#24483f';
 const LAND_ALTITUDE = 0.004;
-/** A shaded country sits just above the land, in the arcs' colour, see-through. */
+/**
+ * A shaded country sits just above the land, in the arcs' colour, shaded faintly (#45): a
+ * see-through cap and a faint outline, so it reads as "somewhere in here", not as a place.
+ */
 const COUNTRY_ALTITUDE = 0.007;
-const COUNTRY_COLOUR = `rgba(${ARC_RGB}, 0.45)`;
-const HIGHLIGHTED_COUNTRY_COLOUR = `rgba(${ARC_RGB}, 0.7)`;
-const FAINT_COUNTRY_COLOUR = `rgba(${ARC_RGB}, 0.2)`;
-const COUNTRY_OUTLINE_COLOUR = ARC_COLOUR;
+const COUNTRY_COLOUR = `rgba(${ARC_RGB}, 0.2)`;
+const HIGHLIGHTED_COUNTRY_COLOUR = `rgba(${ARC_RGB}, 0.4)`;
+const FAINT_COUNTRY_COLOUR = `rgba(${ARC_RGB}, 0.1)`;
+const COUNTRY_OUTLINE_COLOUR = `rgba(${ARC_RGB}, 0.35)`;
 const LAND_OUTLINE_COLOUR = '#4f7d70';
 
 function countryColour({ highlighted, selected, faint }: GlobeCountry): string {

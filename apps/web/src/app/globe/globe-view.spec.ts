@@ -500,6 +500,17 @@ describe('GlobeViewComponent (ADR-0001)', () => {
       expect(countryShapesLoad).toHaveBeenCalledExactlyOnceWith(new Set(['SE']));
     });
 
+    it('shades a country faintly once the Trace is ready too: a see-through cap and a faint outline (#45)', async () => {
+      const { globe } = await renderGlobe({ countries: [IN_SWEDEN] });
+      const fake = globe();
+      const sweden = fake && shaded(fake)[0];
+      if (!fake || !sweden) throw new Error('Sweden is not shaded');
+      const alpha = (colour: unknown) => Number(/rgba\(.*,\s*([\d.]+)\)/.exec(String(colour))?.[1]);
+
+      expect(alpha(polygonAccessor(fake, 'polygonCapColor', sweden))).toBeLessThanOrEqual(0.25);
+      expect(alpha(polygonAccessor(fake, 'polygonStrokeColor', sweden))).toBeLessThanOrEqual(0.4);
+    });
+
     it('draws a highlighted country brighter, and a faint one fainter (FR-14)', async () => {
       const { globe, rerender, detectChanges } = await renderGlobe({ countries: [IN_SWEDEN] });
       const fake = globe();
