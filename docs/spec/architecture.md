@@ -195,7 +195,7 @@ src/app/
 ```
 
 - **State:** one signal-based `TraceStore`. Components read computed signals. Only `TraceStore` talks to the API.
-- **Globe adapter:** `GlobeViewComponent` takes `markers`, `arcs`, `replayState` and `focusedHopId` as inputs, and emits `markerClick` and `markerHover`. All mapping from the Trace to globe data happens in pure functions outside the component, so it can be tested. Popups use globe.gl's `htmlElementsData`, so they stay attached to markers as the globe rotates.
+- **Globe adapter:** `GlobeViewComponent` takes `markers`, `arcs`, `countries`, `replayState` and `focusedHopId` as inputs, and emits `markerClick`, `markerHover` and `countryHopPick`. All mapping from the Trace to globe data happens in pure functions outside the component, so it can be tested. Popups use globe.gl's `htmlElementsData`, so they stay attached to markers as the globe rotates. `countries` are the countries of country-only Hops (#45): the adapter turns each code into its Natural Earth 110m shape, loaded from `public/geo/` only once there is a country to shade, and leaves out a country with no shape.
 - **Replay engine:** a pure function of `(segments, speed, elapsedMs) → packet positions`, driven by `requestAnimationFrame`. Pause and speed only change the clock.
 - **NGXUI:** decorative only (background effect, number tickers in the summary) ([ADR-0001](../adr/0001-globe-gl-over-ngxui-globes.md)).
 - **Runtime config:** the static site's build command writes `config.json` (`apiBaseUrl`) from an environment variable, and the app loads it at startup. No URLs are baked into the bundle.
