@@ -273,8 +273,8 @@ test.describe('the Viewer Location (#26)', () => {
   });
 });
 
-test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Path and Round trips Lessons, opens Silent hops from a hop row, and ends with Done (#60, #62, #63)', async ({ page }) => {
-  // Four Lessons, three of them turning the globe to their Hop: the globe slows every move.
+test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Path and Round trips Lessons, opens Silent hops from a hop row, moves on to the HTTP Lesson, and ends with Done (#60, #62, #63, #64)', async ({ page }) => {
+  // Five Lessons, three of them turning the globe to their Hop: the globe slows every move.
   test.slow();
   await page.goto('/');
   const submit = page.getByRole('button', { name: 'Trace route' });
@@ -321,7 +321,14 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Pa
   await expect(walkthrough).toContainText('Of the 6 Hops the Probe found, 1 was Silent and 2 were Internal.');
   await expect(walkthrough).toContainText('Hop 4 never answered, yet Hop 5 beyond it did');
 
-  // Nothing follows the Silent hops Lesson, so Next is Done, which closes the Walkthrough.
+  // The HTTP Lesson draws the HTTP Check's time to scale, against one round trip to the Destination (#64).
+  await walkthrough.getByRole('button', { name: 'Next: HTTP' }).click();
+  await expect(heading).toHaveText('What the HTTP Check measured');
+  await expect(heading).toBeFocused();
+  await expect(walkthrough.getByRole('list', { name: 'Where the 41 ms went' })).toBeVisible();
+  await expect(walkthrough).toContainText('The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms the traceroute measured to the Destination.');
+
+  // Nothing follows the HTTP Lesson, so Next is Done, which closes the Walkthrough.
   await walkthrough.getByRole('button', { name: 'Done' }).click();
   await expect(walkthrough).toHaveCount(0);
   await expect(entry).toBeFocused();

@@ -141,6 +141,8 @@ export class App {
       origin: this.trace.origin(),
       hops: this.trace.hops(),
       summary: this.trace.summary(),
+      httpCheck: this.trace.httpCheck(),
+      warnings: this.trace.warnings(),
     }),
   );
   /** The entry point shows once a Lesson is ready; it never opens the Walkthrough by itself. */
@@ -157,6 +159,8 @@ export class App {
   protected readonly pathReady = computed(() => readyLesson(this.lessons(), 'path') !== null);
   /** Whether the DNS Lesson is ready, so "Explain DNS" on the DNS panel can open it (#61). */
   protected readonly dnsReady = computed(() => readyLesson(this.lessons(), 'dns') !== null);
+  /** Whether the HTTP Lesson is ready, so "Explain the HTTP Check" on its panel can open it (#64). */
+  protected readonly httpReady = computed(() => readyLesson(this.lessons(), 'http') !== null);
   /**
    * The open Lesson's Hop when its popup is in the hop list rather than on the globe: the Lesson then
    * offers to show it there, as opening the Lesson never scrolls away from it (#60).

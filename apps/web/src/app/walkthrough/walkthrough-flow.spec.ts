@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { render, screen, within } from '@testing-library/angular';
-import type { DnsResult, Hop, Origin, Trace } from '@voyager/contracts';
+import type { DnsResult, Hop, HttpCheck, Origin, Trace } from '@voyager/contracts';
 import { App } from '../app';
 import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
@@ -209,6 +209,7 @@ describe('The rail of Lessons (#60)', () => {
       'Round trips waiting for locations',
       'Silent hops waiting for the Route',
       'Networks waiting for network names',
+      'HTTP waiting for the HTTP Check',
     ]);
     expect(railButton('URL').getAttribute('aria-current')).toBe('step');
     expect(railButton('Path').getAttribute('aria-disabled')).toBe('true');
@@ -664,5 +665,90 @@ describe('"Explain" on hop rows (#63)', () => {
 
     expect(explainIn(hopRow(3)).map((button) => button.textContent.trim())).toEqual(['Explain silent hops']);
     expect(explainIn(hopRow(4))).toEqual([]);
+  });
+});
+
+/** The `reachable` Recording's HTTP Check. */
+const CHECK: HttpCheck = {
+  outcome: 'ok',
+  statusCode: 200,
+  redirectLocation: null,
+  timings: { totalMs: 41, dnsMs: null, tcpMs: 4, tlsMs: 12, firstByteMs: 21, downloadMs: 4 },
+  protocol: 'HTTP/2',
+};
+
+describe('The HTTP Lesson (#64)', () => {
+  it('waits on the rail until the HTTP Check arrives, then explains it with its waterfall', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'tracing', at: AT });
+    send('dns', DNS);
+    send('origin', ORIGIN);
+    for (const hop of HOPS) send('hop', hop);
+    click(entryPoint());
+    expect(railButton('HTTP').getAttribute('aria-disabled')).toBe('true');
+
+    send('httpCheck', CHECK);
+    click(railButton('HTTP'));
+
+    expect(lessonHeading().textContent).toBe('What the HTTP Check measured');
+    expect(document.activeElement).toBe(lessonHeading());
+    expect(panel().textContent).toContain('Measured by the Probe: Globalping probe, Ashburn, US (AS14618)');
+    expect(panel().textContent).toContain(
+      'The TCP handshake took 4 ms, about one round trip, matching the 3.6 ms the traceroute measured to the Destination.',
+    );
+  });
+
+  it('gives the waterfall a text equivalent: each part of the time in ms, and one round trip', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ httpCheck: CHECK }));
+    click(entryPoint());
+    click(railButton('HTTP'));
+
+    const times = within(panel()).getByRole('list', { name: 'Where the 41 ms went' });
+    expect(within(times).getAllByRole('listitem').map((item) => item.textContent.trim().replace(/\s+/g, ' '))).toEqual([
+      'TCP 4 ms',
+      'TLS 12 ms',
+      'Waiting for first byte 21 ms',
+      'Download 4 ms',
+      'One round trip 3.6 ms',
+    ]);
+    // The bar itself is drawn for sight only: the list says the same.
+    expect(panel().querySelector('.waterfall')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('has no waterfall for an HTTP Check that timed out', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    const timeout: HttpCheck = {
+      ...CHECK,
+      outcome: 'timeout',
+      statusCode: null,
+      protocol: null,
+      timings: { totalMs: null, dnsMs: null, tcpMs: null, tlsMs: null, firstByteMs: null, downloadMs: null },
+    };
+    send('completed', readyTrace({ httpCheck: timeout }));
+    click(entryPoint());
+    click(railButton('HTTP'));
+
+    expect(panel().textContent).toContain('No response in time: the HTTP Check timed out.');
+    expect(within(panel()).queryByRole('list', { name: /^Where the/ })).toBeNull();
+  });
+});
+
+describe('"Explain" on the HTTP Check panel (#64)', () => {
+  it('opens the Walkthrough at the HTTP Lesson, with focus on its heading', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ httpCheck: CHECK }));
+
+    click(within(screen.getByRole('region', { name: 'HTTP Check' })).getByRole('button', { name: 'Explain the HTTP Check' }));
+
+    expect(lessonHeading().textContent).toBe('What the HTTP Check measured');
+    expect(document.activeElement).toBe(lessonHeading());
   });
 });

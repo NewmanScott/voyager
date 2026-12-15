@@ -57,6 +57,8 @@ function trace(overrides: Partial<WalkthroughTrace> = {}): WalkthroughTrace {
     origin: ORIGIN,
     hops: ROUTE,
     summary: null,
+    httpCheck: null,
+    warnings: [],
     ...overrides,
   };
 }
