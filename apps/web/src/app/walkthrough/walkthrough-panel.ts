@@ -72,6 +72,20 @@ import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, what
             }
           </dl>
         }
+        <!-- #61: the name, each alias in chain order, then every address, the Destination marked. -->
+        @if (dnsRecords(); as records) {
+          <ol class="dns-records" aria-label="DNS answer">
+            @for (record of records; track $index) {
+              <li [class.destination]="record.destination">
+                <span class="record-type">{{ record.label }}</span>
+                <span class="record-value">
+                  <code>{{ record.value }}</code>
+                  <span class="note">{{ record.note }}</span>
+                </span>
+              </li>
+            }
+          </ol>
+        }
         @for (paragraph of lesson().whatHappened; track $index) {
           <p>{{ paragraph }}</p>
         }
@@ -238,6 +252,34 @@ import { type Lesson, type LessonId, type ReadyLesson, adjacentReadyLesson, what
       color: #555;
       font-size: 0.9em;
     }
+    .dns-records {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: 0.125rem 0.75rem;
+      margin: 0 0 0.75rem;
+      padding: 0;
+      list-style: none;
+    }
+    .dns-records li {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      padding: 0.25rem 0.5rem;
+      border: 1px solid transparent;
+      border-radius: 0.375rem;
+    }
+    /* The A record that became the Destination: the same mark as the current Lesson on the rail. */
+    .dns-records .destination {
+      border-color: #e7c79a;
+      background: #fff4e6;
+    }
+    .record-type {
+      font-weight: 600;
+    }
+    .record-value {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
     .link {
       padding: 0;
       border: 0;
@@ -287,6 +329,11 @@ export class WalkthroughPanel {
   protected readonly urlParts = computed(() => {
     const lesson = this.lesson();
     return lesson.id === 'url' ? lesson.parts : null;
+  });
+
+  protected readonly dnsRecords = computed(() => {
+    const lesson = this.lesson();
+    return lesson.id === 'dns' ? lesson.records : null;
   });
 
   private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');

@@ -137,7 +137,7 @@
   }
 
   @if (trace.dns(); as dns) {
-    <app-dns-panel [dns]="dns" />
+    <app-dns-panel [dns]="dns" [explainable]="dnsReady()" (explain)="openWalkthrough('dns')" />
   }
 
   <!-- FR-6: Hops appear as they are discovered, during tracing. -->
