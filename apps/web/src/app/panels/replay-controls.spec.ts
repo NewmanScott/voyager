@@ -48,7 +48,7 @@ describe('ReplayControls (FR-22)', () => {
     const speeds = screen.getByRole('radiogroup', { name: 'Speed' });
     const options = screen.getAllByRole('radio');
     expect(speeds).toBeTruthy();
-    expect(options.map((option) => option.closest('label')?.textContent?.trim())).toEqual([
+    expect(options.map((option) => option.closest('label')?.textContent.trim())).toEqual([
       '0.25×',
       '0.5×',
       '1×',

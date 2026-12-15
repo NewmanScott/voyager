@@ -3,8 +3,10 @@ import {
   Component,
   type ElementRef,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import type { CountryCode } from '@voyager/contracts';
@@ -13,6 +15,8 @@ import { isPopupOnGlobe } from './globe/country-shading';
 import { GlobeFallback } from './globe/globe-fallback';
 import { type GlobeMarker, selectionOf, toGlobeRoute } from './globe/globe-route';
 import { GlobeViewComponent, type HopFocus } from './globe/globe-view';
+import { replayPacket, replaySegments } from './globe/replay';
+import { ReplayPlayer } from './globe/replay-player';
 import { WEBGL_AVAILABLE } from './globe/webgl';
 import { DnsPanel } from './panels/dns-panel';
 import { FailureNotice } from './panels/failure-notice';
@@ -20,6 +24,7 @@ import { HopList } from './panels/hop-list';
 import { HopPopup } from './panels/hop-popup';
 import { HttpCheckPanel } from './panels/http-check-panel';
 import { PhaseIndicator } from './panels/phase-indicator';
+import { ReplayControls } from './panels/replay-controls';
 import { selectionDetails } from './panels/route-text';
 import { TraceSummaryPanel } from './panels/trace-summary';
 import type { FailureAction } from './trace/failure-messages';
@@ -41,6 +46,7 @@ import { TraceStore } from './trace/trace-store';
     HopPopup,
     GlobeViewComponent,
     GlobeFallback,
+    ReplayControls,
   ],
 })
 export class App {
@@ -79,6 +85,22 @@ export class App {
     () => this.webGl && !this.globeFailed() && isPopupOnGlobe(this.globeRoute(), this.countriesWithShapes()),
   );
 
+  protected readonly replay = inject(ReplayPlayer);
+  /** The Replay's segments: the drawn arcs, in Route order (FR-19). */
+  private readonly replaySegments = computed(() => replaySegments(this.globeRoute().markers, this.trace.hops()));
+  /**
+   * There is a Replay once the Trace is `ready`, on a globe with at least one arc. Without one (no
+   * WebGL, or globe.gl failed to load) there is nothing to animate, so its controls are hidden (FR-27).
+   */
+  protected readonly replayable = computed(
+    () => this.webGl && !this.globeFailed() && this.trace.phase() === 'ready' && this.replaySegments().length > 0,
+  );
+  /** Where the globe draws the packet; `null` with no Replay. */
+  protected readonly packet = computed(() => {
+    const clock = this.replay.clock();
+    return clock === null || !this.replayable() ? null : replayPacket(this.replaySegments(), clock.elapsedMs);
+  });
+
   /** The camera turns to a Hop each time the Viewer opens its popup, even the one already open (FR-14). */
   protected readonly focusedHopId = signal<HopFocus | null>(null);
 
@@ -103,6 +125,14 @@ export class App {
 
   constructor() {
     this.warmup.start();
+    // A Replay starts when the Trace is ready, and a new Trace stops it (FR-19).
+    effect(() => {
+      const replayable = this.replayable();
+      untracked(() => {
+        if (replayable) this.replay.start();
+        else this.replay.stop();
+      });
+    });
   }
 
   /** Opens the popup of a Hop or the Origin, from the hop list or the globe, or closes it (`null`). */
