@@ -94,10 +94,16 @@ test('a Hop can be inspected from the hop list by keyboard, with why it is not o
   await hopButton.focus();
   await page.keyboard.press('Enter');
 
-  // A Hop with no marker has its popup under its row, where the Viewer is, never on the globe.
-  const popup = page.getByRole('region', { name: 'Hops' }).getByRole('dialog', { name: 'Hop 6' });
+  // A Hop with no marker has its popup at its chip in the Hop strip, never on the globe (#72).
+  const popup = page.locator('app-hop-strip').getByRole('dialog', { name: 'Hop 6' });
   await expect(popup).toBeVisible();
   await expect(popup).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('region', { name: 'Hops' }).getByRole('dialog')).toHaveCount(0);
+  // Above the strip, starting over its chip.
+  const chip = page.getByRole('list', { name: 'The Route, Hop by Hop' }).getByRole('button', { name: /^Hop 6/ });
+  const [popupBox, chipBox] = [await popup.boundingBox(), await chip.boundingBox()];
+  expect(popupBox && chipBox && popupBox.y + popupBox.height <= chipBox.y).toBe(true);
+  expect(popupBox && chipBox && popupBox.x < chipBox.x + chipBox.width && popupBox.x + popupBox.width > chipBox.x).toBe(true);
   await expect(popup).toContainText('Destination (Hop 6)');
   await expect(popup).toContainText('Not placed: anycast');
 
@@ -319,16 +325,17 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Pa
   await expect(heading).toBeFocused();
   await expect(walkthrough).toContainText('Measured by the Probe: Globalping probe, Ashburn, US (AS14618)');
   await expect(walkthrough).toContainText('The Probe found 6 Hops on the way to 1.1.1.1. The Destination answered at Hop 6.');
-  // Opening the Lesson never leaves it: the hop list is reached by the Lesson's own link, which opens
-  // the Hops tab. The Destination Hop is anycast, so its popup is open under its row there.
+  // Opening the Lesson never leaves it. The Destination Hop is anycast, so its popup is open at its
+  // chip in the Route strip, beside the Lesson; the Lesson's own link takes the focus there (#72).
   await expect(heading).toBeInViewport();
-  await walkthrough.getByRole('button', { name: 'Show Hop 6 in the hop list' }).click();
-  await expect(page.getByRole('tab', { name: /^Hops/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('region', { name: 'Hops' }).getByRole('button', { name: 'Hop 6' })).toBeFocused();
-  await expect(page.getByRole('region', { name: 'Hops' }).getByRole('dialog', { name: 'Hop 6' })).toBeVisible();
+  const popup = page.locator('app-hop-strip').getByRole('dialog', { name: 'Hop 6' });
+  await expect(popup).toBeInViewport({ ratio: 1 });
+  await walkthrough.getByRole('button', { name: 'Show Hop 6 in the Route strip' }).click();
+  await expect(page.getByRole('list', { name: 'The Route, Hop by Hop' }).getByRole('button', { name: /^Hop 6/ })).toBeFocused();
+  await expect(popup).toBeVisible();
 
-  // Back on the Walkthrough tab, the Path Lesson is still open.
-  await openTab(page, 'Walkthrough');
+  // The Walkthrough tab is still open, at the Path Lesson.
+  await expect(page.getByRole('tab', { name: 'Walkthrough' })).toHaveAttribute('aria-selected', 'true');
   await expect(heading).toHaveText('How traceroute finds the path');
   await walkthrough.getByRole('button', { name: 'Next: Round trips' }).click();
   await expect(heading).toHaveText('How far a round trip can go');
