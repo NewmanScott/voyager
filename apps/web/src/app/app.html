@@ -118,12 +118,12 @@
             <app-walkthrough-panel
               [lessons]="lessons()"
               [lesson]="lesson"
-              [hopInList]="lessonHopInList()"
+              [hopAtChip]="lessonHopAtChip()"
               [globe]="globeWorking()"
               [focusOnOpen]="lessonAsked()"
               (lessonChange)="openWalkthrough($event)"
               [failed]="trace.phase() === 'failed'"
-              (showInHopList)="showInHopList($event)"
+              (showInStrip)="showInStrip($event)"
               (tryAnother)="onFailureAction('edit')"
               (closed)="closeWalkthrough()"
             />
@@ -144,15 +144,12 @@
         @case ('hops') {
           <!-- FR-6: Hops appear as they are discovered, during tracing. -->
           @if (trace.hops().length > 0) {
-            <!-- FR-14: linked to the globe both ways. A Hop with no marker, or any Hop without WebGL (FR-27), has its popup under its row. -->
+            <!-- FR-14: linked to the globe both ways. Popups open on the globe or at the Hop's chip in the strip (#72), never here. -->
             <app-hop-list
               [hops]="trace.hops()"
-              [destinationIp]="destinationIp()"
               [(highlightedHop)]="highlightedHop"
               [selectedHop]="selectedHop()"
               (selectedHopChange)="onListSelect($event)"
-              [inlinePopup]="!popupOnGlobe()"
-              [revealPopup]="!pickedByLesson()"
               [explanations]="hopExplanations()"
               (explain)="openWalkthrough($event.lesson, $event.hop)"
             />
@@ -215,7 +212,7 @@
         (markerHover)="onMarkerHover($event)"
         (loadFailure)="globeFailed.set(true)"
       >
-        <!-- FR-17: attached to the selected marker or shaded country (#45). Any other Hop has its popup in the hop list. -->
+        <!-- FR-17: attached to the selected marker or shaded country (#45). Any other Hop has its popup at its chip (#72). -->
         @if (popupOnGlobe() && popupDetails(); as details) {
           <app-hop-popup [details]="details" (closed)="select(null)" />
         }
@@ -246,6 +243,11 @@
       [(highlightedHop)]="highlightedHop"
       [selectedHop]="selectedHop()"
       (selectedHopChange)="select($event)"
-    />
+    >
+      <!-- #72: a Hop with no marker on the globe, and every Hop without one (FR-27), has its popup above its chip. -->
+      @if (!popupOnGlobe() && popupDetails(); as details) {
+        <app-hop-popup [details]="details" (closed)="select(null)" />
+      }
+    </app-hop-strip>
   }
 </section>

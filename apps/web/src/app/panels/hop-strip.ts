@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   type ElementRef,
+  afterEveryRender,
   afterRenderEffect,
   computed,
   input,
@@ -16,18 +17,24 @@ import { hopChip, originChip } from './route-text';
 
 /** How far past a chip the strip scrolls to bring it into view, so the edge fade never hides it. */
 const SCROLL_MARGIN_PX = 32;
+/** How far a popup at a chip keeps from the strip's ends. */
+const POPUP_INSET_PX = 8;
 
 /**
  * The Hop strip (#70, FR-43): the Route in order along the bottom of the stage, an Origin chip then
  * one chip per Hop. It shares the page's one selection and highlight (FR-14) with the globe and the
  * hop list: a click selects, a hover or the focus highlights, and a selection made elsewhere marks
  * its chip and scrolls it into view. One tab stop; the arrow keys, Home and End move between chips.
+ *
+ * The popup it is given as content (#72) opens above the selected chip and follows it as the strip
+ * scrolls, kept inside the strip's ends: the page gives it the popup of a Hop with no marker on the
+ * globe, and of every Hop without WebGL, so a selection never has to leave the tab the Viewer reads.
  */
 @Component({
   selector: 'app-hop-strip',
   changeDetection: ChangeDetectionStrategy.OnPush,
   // A click on a chip picks a Hop: it never closes the popup.
-  host: { [KEEPS_POPUP]: '', '(window:resize)': 'measureFades()' },
+  host: { [KEEPS_POPUP]: '', '(window:resize)': 'measureFades(); placePopup()' },
   template: `
     <ol
       #list
@@ -35,7 +42,7 @@ const SCROLL_MARGIN_PX = 32;
       aria-label="The Route, Hop by Hop"
       [class.fade-start]="fadeStart()"
       [class.fade-end]="fadeEnd()"
-      (scroll)="measureFades()"
+      (scroll)="measureFades(); placePopup()"
     >
       @for (chip of chips(); track chip.selection; let i = $index) {
         <li>
@@ -66,11 +73,25 @@ const SCROLL_MARGIN_PX = 32;
         </li>
       }
     </ol>
+    <!-- Outside the list, whose sideways scroll would clip it. -->
+    <div #popup class="chip-popup"><ng-content /></div>
   `,
   styles: `
     :host {
+      position: relative;
       display: block;
       min-width: 0;
+    }
+    /* Above the strip, over the globe's lower edge, at the selected chip (placed by placePopup). */
+    .chip-popup {
+      position: absolute;
+      z-index: 3;
+      bottom: calc(100% + 0.375rem);
+      left: 0;
+      max-width: calc(100% - 1rem);
+    }
+    .chip-popup:empty {
+      display: none;
     }
     .chips {
       display: flex;
@@ -189,6 +210,7 @@ export class HopStrip {
   readonly selectedHopChange = output<HopSelection | null>();
 
   private readonly list = viewChild.required<ElementRef<HTMLOListElement>>('list');
+  private readonly popup = viewChild.required<ElementRef<HTMLElement>>('popup');
 
   protected readonly chips = computed(() => {
     const origin = this.origin();
@@ -225,6 +247,32 @@ export class HopStrip {
         this.measureFades();
       });
     });
+    // The popup given as content opens at the selected chip; it may arrive, or change size, on any render.
+    afterEveryRender(() => {
+      this.placePopup();
+    });
+  }
+
+  /** Moves this chip into focus, so the Viewer is taken to the Hop there (a Lesson's "Show Hop N"). */
+  focusChip(selection: HopSelection): void {
+    const position = this.chips().findIndex((chip) => chip.selection === selection);
+    this.list().nativeElement.querySelectorAll<HTMLButtonElement>('button')[position]?.focus();
+  }
+
+  /**
+   * Lines the popup up with the selected chip's start, as the strip scrolls, without letting it run
+   * past either end of the strip.
+   */
+  protected placePopup(): void {
+    const popup = this.popup().nativeElement;
+    if (popup.childElementCount === 0) return;
+    const position = this.chips().findIndex((chip) => chip.selection === this.selectedHop());
+    const chip = this.list().nativeElement.querySelectorAll<HTMLButtonElement>('button')[position];
+    const host = popup.parentElement;
+    if (chip === undefined || host === null) return;
+    const chipStart = chip.getBoundingClientRect().left - host.getBoundingClientRect().left;
+    const latest = host.clientWidth - popup.offsetWidth - POPUP_INSET_PX;
+    popup.style.left = `${String(Math.max(POPUP_INSET_PX, Math.min(chipStart, latest)))}px`;
   }
 
   /** Fades an edge only when chips lie beyond it. */

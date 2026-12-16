@@ -154,8 +154,8 @@ function asHtml(text: string): string {
  * arcs and shaded countries it is given and reports clicks and hovers; the mapping from the Trace is
  * done in `toGlobeRoute`. The popup it is given as content is attached to the selected marker, or to
  * the shaded country of the selected Hop, so it turns with the globe (FR-17). With neither it is
- * hidden: a Hop with no marker and no shaded country has its popup in the hop list, never at a guessed
- * place on the globe. A click on a shaded country opens a list of its Hops there (#45).
+ * hidden: a Hop with no marker and no shaded country has its popup at its chip in the Hop strip
+ * (#72), never at a guessed place on the globe. A click on a shaded country opens a list of its Hops there (#45).
  */
 @Component({
   selector: 'app-globe-view',
@@ -216,7 +216,7 @@ export class GlobeViewComponent {
   readonly countryHopPick = output<number>();
   /** The country shapes have loaded: these countries can be shaded, and their Hops' popups open there. */
   readonly countryShapesLoad = output<ReadonlySet<CountryCode>>();
-  /** globe.gl could not be loaded: the page then shows every popup in the hop list (FR-27). */
+  /** globe.gl could not be loaded: the page then shows every popup at its chip in the Hop strip (FR-27, #72). */
   readonly loadFailure = output();
 
   protected readonly ZOOM_STEP = ZOOM_STEP;

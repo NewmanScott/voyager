@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output } from '@angular/core';
 import { KEEPS_POPUP } from '../trace/selection';
 import type { HopDetails } from './route-text';
 
@@ -39,10 +39,8 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]:not([contenteditable="fal
     </div>
   `,
   styles: `
-    /* A box of its own, so scrolling it into view in the hop list brings all of it (#69). */
     :host {
       display: block;
-      scroll-margin-block: 0.5rem;
     }
     .hop-popup {
       min-width: 14rem;
@@ -86,19 +84,9 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]:not([contenteditable="fal
 export class HopPopup {
   readonly details = input.required<HopDetails>();
   readonly closed = output();
-  /** Scrolls itself into view as it opens, for a popup in the hop list; focus stays where it is. */
-  readonly reveal = input(false);
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private down: { x: number; y: number } | null = null;
-
-  constructor() {
-    afterNextRender(() => {
-      const host = this.host.nativeElement;
-      // jsdom has no scrollIntoView.
-      if (this.reveal() && typeof host.scrollIntoView === 'function') host.scrollIntoView({ block: 'nearest' });
-    });
-  }
 
   /** Escape closes the popup, unless something else has handled it or it belongs to a text field. */
   protected onEscape(event: Event): void {

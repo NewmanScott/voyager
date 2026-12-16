@@ -147,6 +147,8 @@ const tabpanel = () => screen.getByRole('tabpanel');
 const selectedTab = () => within(tablist()).getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true');
 /** Whether `first` comes before `second` in the page. */
 const before = (first: Node, second: Node) => (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+/** Whether a popup is attached to the Hop strip, at its chip, rather than on the globe or in a tab (#72). */
+const atChip = (dialog: HTMLElement) => dialog.closest('app-hop-strip') !== null && !tabpanel().contains(dialog);
 
 describe('The panel above the tabs (#69)', () => {
   it('has the name, a tagline and an About & privacy button, then the URL form, the server status and the phase steps', async () => {
@@ -297,9 +299,11 @@ describe('The tabs (#69)', () => {
     click(within(tabpanel()).getByRole('button', { name: 'Hop 3' }));
 
     click(tab('Trace'));
+    // #72: the popup is at its chip on the stage, so it stays open whatever tab is open.
+    expect(atChip(screen.getByRole('dialog', { name: 'Hop 3' }))).toBe(true);
     click(tab(/^Hops/));
 
-    expect(within(tabpanel()).getByRole('dialog', { name: 'Hop 3' })).toBeTruthy();
+    expect(within(tabpanel()).getByRole('button', { name: 'Hop 3' }).getAttribute('aria-expanded')).toBe('true');
   });
 
   it('opens the Trace tab and closes the Walkthrough when a new Trace starts', async () => {
@@ -380,16 +384,20 @@ describe('The Walkthrough tab (#69)', () => {
     expect(document.activeElement).toBe(tab('Walkthrough'));
   });
 
-  it('opens Hops at the row when a Lesson asks to show its Hop in the hop list', async () => {
+  it('takes the focus to the chip, the Lesson still open, when a Lesson asks to show its Hop in the Route strip (#72)', async () => {
     const { click } = await readyApp();
     click(tab('Walkthrough'));
     click(within(tabpanel()).getByRole('button', { name: 'Walk through this Trace' }));
     click(within(tabpanel()).getByRole('button', { name: /^Path/ }));
+    expect(atChip(screen.getByRole('dialog', { name: 'Hop 6' }))).toBe(true);
 
-    click(within(tabpanel()).getByRole('button', { name: 'Show Hop 6 in the hop list' }));
+    click(within(tabpanel()).getByRole('button', { name: 'Show Hop 6 in the Route strip' }));
 
-    expect(selectedTab()).toBe(tab(/^Hops/));
-    expect(document.activeElement).toBe(within(tabpanel()).getByRole('button', { name: 'Hop 6' }));
+    const chip = within(screen.getByRole('list', { name: 'The Route, Hop by Hop' })).getByRole('button', { name: /^Hop 6/ });
+    expect(document.activeElement).toBe(chip);
+    expect(chip.getAttribute('aria-expanded')).toBe('true');
+    expect(selectedTab()).toBe(tab('Walkthrough'));
+    expect(lessonHeading().textContent).toBe('How traceroute finds the path');
   });
 });
 
@@ -486,7 +494,7 @@ describe('The Hop strip (#70)', () => {
     click(chip(/^Hop 3/));
     expect(chip(/^Hop 3/).getAttribute('aria-expanded')).toBe('true');
     expect(within(tabpanel()).getByRole('button', { name: 'Hop 3' }).getAttribute('aria-expanded')).toBe('true');
-    expect(within(tabpanel()).getByRole('dialog', { name: 'Hop 3' })).toBeTruthy();
+    expect(atChip(screen.getByRole('dialog', { name: 'Hop 3' }))).toBe(true);
 
     click(within(tabpanel()).getByRole('button', { name: 'Hop 5' }));
     expect(chip(/^Hop 5/).getAttribute('aria-expanded')).toBe('true');
@@ -520,6 +528,73 @@ describe('The Hop strip (#70)', () => {
     hop4.focus();
     click(hop4);
     expect(chips().map((c) => c.tabIndex)).toEqual([-1, -1, -1, -1, 0, -1, -1]);
+  });
+
+  it("opens a Hop's popup at its chip without WebGL, leaving the open tab as it is (#72)", async () => {
+    const { click } = await readyApp();
+
+    click(chip(/^Hop 5/));
+
+    const dialog = screen.getByRole('dialog', { name: 'Hop 5' });
+    expect(atChip(dialog)).toBe(true);
+    expect(dialog.textContent).toContain('Not placed: no location');
+    expect(selectedTab()).toBe(tab('Trace'));
+  });
+
+  it('opens the Origin’s popup at its chip without WebGL (#72)', async () => {
+    const { click } = await readyApp();
+
+    click(chip(/^Origin/));
+
+    const dialog = screen.getByRole('dialog', { name: 'Origin' });
+    expect(atChip(dialog)).toBe(true);
+    expect(dialog.textContent).toContain('Ashburn');
+  });
+
+  it('opens the popup of a Hop with no marker at its chip with WebGL, wherever it was picked (#72)', async () => {
+    const { click } = await readyApp({ webGl: true });
+    click(tab(/^Hops/));
+
+    click(within(tabpanel()).getByRole('button', { name: 'Hop 5' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Hop 5' });
+    expect(atChip(dialog)).toBe(true);
+    expect(dialog.closest('.globe-view')).toBeNull();
+  });
+
+  it('shows no popups in the Hops tab: the globe or the strip holds them (#72)', async () => {
+    const { click } = await readyApp();
+    click(tab(/^Hops/));
+
+    click(within(tabpanel()).getByRole('button', { name: 'Hop 6' }));
+
+    expect(within(tabpanel()).queryByRole('dialog')).toBeNull();
+    expect(atChip(screen.getByRole('dialog', { name: 'Hop 6' }))).toBe(true);
+    expect(within(tabpanel()).getByRole('button', { name: 'Hop 6' }).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('closes the popup at a chip on Escape, clearing the selection, the focus staying on the chip (#72)', async () => {
+    const { click, press } = await readyApp();
+    chip(/^Hop 4/).focus();
+    click(chip(/^Hop 4/));
+    expect(screen.getByRole('dialog', { name: 'Hop 4' }).textContent).toContain('Silent: did not answer');
+
+    press('Escape');
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(chip(/^Hop 4/).getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(chip(/^Hop 4/));
+  });
+
+  it('closes the popup at a chip on a click outside it and outside the strip, but not on a click in it (#72)', async () => {
+    const { click } = await readyApp();
+    click(chip(/^Hop 5/));
+
+    click(screen.getByRole('dialog', { name: 'Hop 5' }));
+    expect(screen.getByRole('dialog', { name: 'Hop 5' })).toBeTruthy();
+
+    click(document.body);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('stays on the stage beside the 2D route summary without WebGL, outside the tabs', async () => {
