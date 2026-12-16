@@ -217,6 +217,7 @@
         [focusedHopId]="focusedHopId()"
         [packet]="packet"
         [replaying]="replayable()"
+        [routeReady]="trace.phase() === 'ready'"
         [viewer]="viewerLocationView().marker"
         (markerClick)="onMarkerClick($event)"
         (countryHopPick)="select($event)"

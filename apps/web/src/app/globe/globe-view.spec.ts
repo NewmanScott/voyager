@@ -535,6 +535,38 @@ describe('GlobeViewComponent (ADR-0001)', () => {
     expect(globe()?.calls.filter(([method]) => method === 'pointOfView')).toHaveLength(1);
   });
 
+  it('frames the whole Route once it is ready, close in but no closer than a region (#68 D5)', async () => {
+    const NEAR: GlobeMarker = { ...HOP, id: 'hop-5', hopIndex: 5, lat: 38.9, lng: -77.04 };
+    const { globe, rerender, detectChanges } = await renderGlobe({ markers: [ORIGIN, NEAR] });
+    const before = globe()?.calls.filter(([method]) => method === 'pointOfView').length ?? 0;
+
+    await rerender({ partialUpdate: true, inputs: { routeReady: true } });
+    detectChanges();
+
+    const [view] = (globe()?.last('pointOfView') ?? []) as [{ lat: number; lng: number; altitude: number }];
+    expect(globe()?.calls.filter(([method]) => method === 'pointOfView')).toHaveLength(before + 1);
+    expect(view.lat).toBeCloseTo(38.97, 1);
+    expect(view.lng).toBeCloseTo(-77.27, 1);
+    // Two Hops 40 km apart: as close as a region, never down at street level.
+    expect(view.altitude).toBe(1.2);
+
+    // Ready once: Hops enriched later never pull the camera back.
+    await rerender({ partialUpdate: true, inputs: { markers: [ORIGIN, { ...NEAR, faint: false }] } });
+    detectChanges();
+    expect(globe()?.calls.filter(([method]) => method === 'pointOfView')).toHaveLength(before + 1);
+  });
+
+  it('frames a Route that spans the globe from high enough to show all of it (#68 D5)', async () => {
+    const FAR: GlobeMarker = { ...HOP, lat: -33.87, lng: 151.21 };
+    const { globe, rerender, detectChanges } = await renderGlobe({ markers: [ORIGIN, FAR] });
+
+    await rerender({ partialUpdate: true, inputs: { routeReady: true } });
+    detectChanges();
+
+    const [view] = (globe()?.last('pointOfView') ?? []) as [{ altitude: number }];
+    expect(view.altitude).toBeGreaterThan(2);
+  });
+
   it('zooms in and out with the + and − buttons (FR-16)', async () => {
     const { globe } = await renderGlobe();
 

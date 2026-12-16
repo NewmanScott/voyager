@@ -124,6 +124,11 @@ const NO_PACKET: Signal<PacketPoint | null> = signal(null).asReadonly();
 const ZOOM_STEP = 0.7;
 const MIN_ALTITUDE = 0.3;
 const CAMERA_MS = 600;
+/**
+ * How close the camera comes to frame a ready Route (#68): a region with the Earth's curve in view, so a Route in one city still
+ * shows where it is on the Earth rather than streets nobody can read off a globe.
+ */
+const ROUTE_MIN_ALTITUDE = 1.2;
 const ARC_RGB = '255, 170, 80';
 const ARC_COLOUR = `rgba(${ARC_RGB}, 0.9)`;
 const FAINT_ARC_COLOUR = `rgba(${ARC_RGB}, 0.35)`;
@@ -225,6 +230,8 @@ export class GlobeViewComponent {
    * over being checked again (#68).
    */
   readonly packet = input<Signal<PacketPoint | null>>(NO_PACKET);
+  /** The Trace is ready: the camera frames its whole Route once (#68). */
+  readonly routeReady = input(false);
   /** There is a Replay, so the caption says what it is (#68). */
   readonly replaying = input(false);
   /** The Viewer Location's marker: apart from the Route, joined to nothing (FR-15); `null` without a point. */
@@ -371,6 +378,22 @@ export class GlobeViewComponent {
       if (globe === null) return;
       if (first !== undefined && !showingRoute) globe.pointOfView({ lat: first.lat, lng: first.lng }, CAMERA_MS);
       showingRoute = first !== undefined;
+    });
+
+    // A ready Route is framed whole, once: aimed at its middle, as close as it fits (#68).
+    let framedRoute = false;
+    effect(() => {
+      const globe = this.globe();
+      const ready = this.routeReady();
+      if (globe === null) return;
+      if (!ready) {
+        framedRoute = false;
+        return;
+      }
+      const route = untracked(() => this.markers()).map(({ lat, lng }) => ({ lat, lng }));
+      if (framedRoute || route.length === 0) return;
+      framedRoute = true;
+      globe.pointOfView(framePoints(route, ROUTE_MIN_ALTITUDE), CAMERA_MS);
     });
 
     // The Viewer asked to see where they are: once it is found, turn there, or, with a Route drawn,
