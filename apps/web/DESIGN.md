@@ -130,7 +130,8 @@ Rejected on purpose: a light theme, a brand mark or logo, gradient or glowing te
 A night palette of three blue-black layers, cool grey text, one warm accent reserved for selection, and data colours kept apart from it.
 
 ### Primary
-- **Arc Amber** (#ffb357): the Route's arcs on the globe, the selected tab's underline, a selected chip or hop row, every focus ring, the caret and accent-colour. Never a button fill, never data. Text on it uses **Amber Ink** (#1b1204).
+- **Arc Amber** (#ffb357): the selected tab's underline, a selected chip or hop row, every focus ring, the caret and accent-colour. Never a button fill, never data. Text on it uses **Amber Ink** (#1b1204).
+- **Route Orange** (#ffaa50, as `rgb(255 170 80)`): on the globe only, the Route's arcs (90%, 35% when faint), the shaded countries of country-only Hops (20%; 40% highlighted or selected, 10% faint) and their outlines (35%). It is the Route itself, the one warm hue on the globe, so the packet and the panel never borrow it (#68).
 
 ### Secondary
 - **Data Blue** (#7fb0ec): measured values that need a colour of their own: average RTT on Hop chips, the DNS "Destination" badge (with Space as its ink), the round-trip and waterfall figures in Lessons.
@@ -149,7 +150,7 @@ A night palette of three blue-black layers, cool grey text, one warm accent rese
 - **Warn** (#f5c451) for Warnings and "Not placed" reasons; **Danger** (#ff8a80) for the error box.
 
 ### Named Rules
-**The Amber Means Selected Rule.** If it is amber, the Viewer selected or focused it. Measured data, buttons and decoration never use amber.
+**The Amber Means Selected Rule.** On the page, if it is amber, the Viewer selected or focused it. Measured data, buttons and decoration never use amber; on the globe only the Route itself is drawn in Route Orange.
 
 **The One Space Rule.** The page, the stage and the globe's canvas share Space (#0b1020); the globe's canvas is clear so the stars behind it and the page are one sky.
 
