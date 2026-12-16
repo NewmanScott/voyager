@@ -525,6 +525,130 @@ test.describe('the docked panel at 1100 px (#69)', () => {
   });
 });
 
+test.describe('the bottom sheet at 390 px (#73)', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  /** Whether the page itself scrolls, in either direction. */
+  const pageScrolls = (page: Page) =>
+    // The e2e project has no DOM types: the one property read is typed.
+    page.evaluate(() => {
+      const root = (globalThis as unknown as { document: { documentElement: { scrollHeight: number; clientHeight: number; scrollWidth: number; clientWidth: number } } }).document.documentElement;
+      return root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth;
+    });
+
+  async function traceToReady(page: Page) {
+    await page.goto('/');
+    const submit = page.getByRole('button', { name: 'Trace route' });
+    await expect(submit).toBeEnabled();
+    await page.getByLabel('Website URL').fill('http://1.1.1.1/');
+    await submit.click();
+    await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready', { timeout: 15_000 });
+  }
+
+  test('the globe fills the screen above the Hop strip and a collapsed sheet, and a Trace runs to its Walkthrough', async ({ page }) => {
+    test.slow();
+    await traceToReady(page);
+
+    // Collapsed: the header, the URL form and the phase steps; no tabs.
+    const handle = page.getByRole('button', { name: 'Trace details' });
+    await expect(handle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('heading', { level: 1, name: 'Voyager' })).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'About & privacy' })).toBeInViewport();
+    await expect(page.getByLabel('Website URL')).toBeInViewport();
+    await expect(page.getByTestId('phase-announcement')).toBeInViewport();
+    await expect(page.getByRole('tablist')).toBeHidden();
+    expect(await pageScrolls(page), 'the page scrolls').toBe(false);
+
+    // The globe, then the strip just above the sheet, which reaches the bottom of the screen.
+    const globe = await page.locator('app-globe-view, app-globe-fallback').boundingBox();
+    const strip = await page.getByRole('list', { name: 'The Route, Hop by Hop' }).boundingBox();
+    const sheet = await handle.boundingBox();
+    if (globe === null || strip === null || sheet === null) throw new Error('the globe, the strip or the sheet is not rendered');
+    expect(globe.width).toBe(390);
+    expect(globe.y + globe.height).toBeLessThanOrEqual(strip.y + 1);
+    expect(strip.y + strip.height).toBeLessThanOrEqual(sheet.y);
+    expect(sheet.y - (strip.y + strip.height), 'the strip sits just above the sheet').toBeLessThan(24);
+
+    // Replay is play/pause only, still saying what it plays.
+    const replay = page.getByRole('region', { name: 'Replay' });
+    if ((await replay.count()) > 0) {
+      await expect(replay.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveAccessibleDescription('A replay of measured round-trip times, not live packets.');
+      await expect(replay.getByRole('button', { name: 'Restart' })).toBeHidden();
+      await expect(replay.getByRole('radiogroup', { name: 'Speed' })).toBeHidden();
+    }
+
+    // Expanded: the tabs too, and the Walkthrough opens there; the page still never scrolls.
+    await handle.click();
+    await expect(handle).toHaveAttribute('aria-expanded', 'true');
+    await openTab(page, 'Walkthrough');
+    await page.getByRole('button', { name: 'Walk through this Trace' }).click();
+    const walkthrough = page.getByRole('region', { name: 'Walkthrough' });
+    const heading = walkthrough.getByRole('heading', { level: 3 });
+    await expect(heading).toHaveText('What the URL asks for');
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport();
+    await walkthrough.getByRole('button', { name: 'Next: Path' }).click();
+    await expect(heading).toHaveText('How traceroute finds the path');
+    await expect(heading).toBeInViewport();
+    expect(await pageScrolls(page), 'the page scrolls').toBe(false);
+    // The handle stays in reach however far the sheet is scrolled, and collapses it.
+    await expect(handle).toBeInViewport();
+    await handle.click();
+    await expect(page.getByRole('tablist')).toBeHidden();
+    await expect(page.getByLabel('Website URL')).toBeInViewport();
+  });
+
+  test('the handle expands and collapses the sheet from the keyboard and by dragging, and an Explain link expands it', async ({ page }) => {
+    test.slow();
+    await traceToReady(page);
+    const handle = page.getByRole('button', { name: 'Trace details' });
+
+    await handle.focus();
+    await page.keyboard.press('Enter');
+    await expect(handle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('tablist')).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(handle).toHaveAttribute('aria-expanded', 'false');
+
+    const drag = async (byPx: number) => {
+      const box = await handle.boundingBox();
+      if (box === null) throw new Error('the handle is not rendered');
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y - byPx / 2, { steps: 5 });
+      await page.mouse.move(x, y - byPx, { steps: 5 });
+      await page.mouse.up();
+    };
+    await drag(250);
+    await expect(handle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('tablist')).toBeVisible();
+    // A short drag lets the sheet fall back where it was.
+    await drag(-20);
+    await expect(handle).toHaveAttribute('aria-expanded', 'true');
+    await drag(-250);
+    await expect(handle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('tablist')).toBeHidden();
+
+    // Opening a tab in a sheet scrolled past the tabs goes back to them.
+    await handle.click();
+    await openTab(page, 'Hops');
+    await page.getByRole('region', { name: 'Hops' }).getByRole('row').last().scrollIntoViewIfNeeded();
+    await openTab(page, 'Trace');
+    const explain = page.getByRole('region', { name: 'Summary' }).getByRole('button', { name: 'Explain the Path' });
+    await expect(explain).toBeInViewport();
+
+    // An Explain link opens its Lesson on the Walkthrough tab, the sheet expanded.
+    await explain.click();
+    await expect(handle).toHaveAttribute('aria-expanded', 'true');
+    const heading = page.getByRole('region', { name: 'Walkthrough' }).getByRole('heading', { level: 3 });
+    await expect(heading).toHaveText('How traceroute finds the path');
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport();
+  });
+});
+
 test('About & privacy opens as a modal dialog over the page, and Escape gives the focus back to its button (#74)', async ({ page }) => {
   await page.goto('/');
   const about = page.getByRole('button', { name: 'About & privacy' });
