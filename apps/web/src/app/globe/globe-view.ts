@@ -22,7 +22,8 @@ import { z } from 'zod';
 import { KEEPS_POPUP } from '../trace/selection';
 import { hopPoint, popupPoint, shadeCountries, type PopupPoint } from './country-shading';
 import type { GlobeArc, GlobeCountry, GlobeLabel, GlobeMarker } from './globe-route';
-import { MAX_ALTITUDE, framePoints } from './framing';
+import { MAX_ALTITUDE, framePoints, isBehindGlobe } from './framing';
+import { RenderOnDemand } from './render-on-demand';
 import { ARC_ALTITUDE_AUTO_SCALE, type PacketPoint } from './replay';
 import { REPLAY_HINT } from '../panels/replay-controls';
 import type { ViewerMarker } from '../viewer/viewer-location';
@@ -102,6 +103,11 @@ function isShaded(polygon: object): polygon is ShadedPolygon {
   return 'country' in polygon;
 }
 
+/** What the view uses of globe.gl's camera controls (three.js's OrbitControls). */
+interface CameraControls {
+  addEventListener(type: 'change', listener: () => void): void;
+}
+
 /** The parts of three.js's material for the globe's sphere that the ocean sets. */
 interface OceanMaterial {
   color: { set(colour: string): unknown };
@@ -131,6 +137,16 @@ const NO_PACKET: Signal<PacketPoint | null> = signal(null).asReadonly();
 const ZOOM_STEP = 0.7;
 const MIN_ALTITUDE = 0.3;
 const CAMERA_MS = 600;
+/**
+ * How long the globe renders after each change (#77): new data, for three-globe's transitions
+ * (a second by default); a camera move, for its tween and a frame after; the pointer, for the hover check globe.gl
+ * makes every 50 ms and the damped drift of a drag or a wheel turn, which wakes it again as it goes.
+ */
+const DATA_RENDER_MS = 1100;
+const CAMERA_SETTLE_MS = 100;
+const POINTER_RENDER_MS = 300;
+/** How long the globe's box must hold its size before the globe is resized to it (#77). */
+const RESIZE_SETTLE_MS = 150;
 /**
  * How close the camera comes to frame a ready Route (#68): a region with the Earth's curve in view, so a Route in one city still
  * shows where it is on the Earth rather than streets nobody can read off a globe.
@@ -191,6 +207,10 @@ function asHtml(text: string): string {
   template: `
     <div #view class="globe-view">
       <div #canvas class="globe-canvas"></div>
+      <!-- #77: placed by the view, not globe.gl, so a Replay frame doesn't make the scene draw again. -->
+      @if (hasPacket()) {
+        <span #packetDot class="globe-packet" aria-hidden="true"></span>
+      }
       <div #popup class="globe-popup" hidden><ng-content /></div>
       <div #countryList class="globe-country-list" hidden>
         @if (openShadedCountry(); as country) {
@@ -266,8 +286,10 @@ export class GlobeViewComponent {
   private readonly view = viewChild.required<ElementRef<HTMLElement>>('view');
   private readonly popup = viewChild.required<ElementRef<HTMLElement>>('popup');
   private readonly countryList = viewChild.required<ElementRef<HTMLElement>>('countryList');
-  /** Every element on the globe but the packet, as last placed. */
-  private readonly groundElements = signal<readonly GlobeElement[]>([]);
+  private readonly packetDot = viewChild<ElementRef<HTMLElement>>('packetDot');
+  protected readonly hasPacket = computed(() => this.packet()() !== null);
+  /** globe.gl's render loop, run only while something on the globe changes (#77). */
+  private renders: RenderOnDemand | null = null;
   /** The HTML elements on the globe, by key, so each is made once and then updated. */
   private readonly placed = new Map<string, GlobeElement>();
   /** The markers as last given, by id, so a marker's events report it as it is now. */
@@ -295,6 +317,7 @@ export class GlobeViewComponent {
     inject(DestroyRef).onDestroy(() => {
       destroyed = true;
       resizeObserver?.disconnect();
+      this.renders?.stop();
       this.globe()?._destructor();
     });
 
@@ -304,10 +327,30 @@ export class GlobeViewComponent {
           if (destroyed) return;
           const element = this.canvas().nativeElement;
           this.library.set(library);
-          this.globe.set(this.create(library, element));
+          const globe = this.create(library, element);
+          this.renders = new RenderOnDemand(globe, DATA_RENDER_MS, () => {
+            this.placePacket();
+          });
+          // The camera drifts on after a drag or a wheel turn: each step of it wakes the loop again.
+          // three.js's types are not installed: the one method used of its controls is typed here.
+          (globe.controls() as unknown as CameraControls).addEventListener('change', () => this.renders?.wake(POINTER_RENDER_MS));
+          // The pointer over the globe: globe.gl finds what is under it, for hover and clicks, as it renders.
+          for (const type of ['pointermove', 'pointerdown', 'wheel']) {
+            element.addEventListener(type, () => this.renders?.wake(POINTER_RENDER_MS), { passive: true });
+          }
+          this.globe.set(globe);
           if (typeof ResizeObserver !== 'undefined') {
+            // Resized once the box holds still (#77): dragging the phone's sheet changes it on every
+            // step, and each new size would draw the whole scene again. Meanwhile the canvas keeps its
+            // size, clipped by the stage.
+            let settle: ReturnType<typeof setTimeout> | undefined;
             resizeObserver = new ResizeObserver(() => {
-              this.globe()?.width(element.clientWidth).height(element.clientHeight);
+              clearTimeout(settle);
+              settle = setTimeout(() => {
+                if (destroyed) return;
+                this.globe()?.width(element.clientWidth).height(element.clientHeight);
+                this.renders?.wake(CAMERA_SETTLE_MS);
+              }, RESIZE_SETTLE_MS);
             });
             resizeObserver.observe(element);
           }
@@ -345,38 +388,44 @@ export class GlobeViewComponent {
       const library = this.library();
       if (globe === null || library === null) return;
       globe.polygonsData([...library.land, ...this.shadedPolygons()]);
+      this.renders?.wake(DATA_RENDER_MS);
     });
 
-    // The elements on the ground change only with the Route, the popup and the Viewer Location...
+    // The elements on the globe change only with the Route, the popup and the Viewer Location, never
+    // with a Replay frame: the packet is placed apart from them (#68, #77).
     effect(() => {
-      if (this.globe() === null) return;
+      const globe = this.globe();
+      if (globe === null) return;
       const anchor = popupPoint(this.markers(), this.shaded(), this.clickedAt);
       const open = this.openShadedCountry() === null ? null : this.openCountry();
       const viewer = this.viewer();
-      this.groundElements.set([
+      const elements = [
         ...(viewer === null ? [] : [this.viewerElement(viewer)]),
         ...this.markers().map((marker) => this.markerElement(marker)),
         ...this.labels().map((gap) => this.gapLabel(gap)),
         ...(anchor === null ? [] : [this.popupAnchor(anchor)]),
         ...(open === null ? [] : [this.countryListAnchor(open)]),
-      ]);
+      ];
       if (anchor === null) this.park(this.popup().nativeElement);
       if (open === null) this.park(this.countryList().nativeElement);
-    });
-
-    // ...while the packet moves every frame of a Replay: then only it changes, nothing else (#68).
-    effect(() => {
-      const globe = this.globe();
-      if (globe === null) return;
-      const packet = this.packet()();
-      const elements = [...this.groundElements(), ...(packet === null ? [] : [this.packetElement(packet)])];
       for (const [key, placed] of this.placed) if (!elements.includes(placed)) this.placed.delete(key);
       globe.htmlElementsData(elements);
+      this.renders?.wake(DATA_RENDER_MS);
+    });
+
+    // The Replay's packet moves every frame: only its own place on screen changes (#77).
+    effect(() => {
+      this.packet()();
+      this.packetDot();
+      if (this.globe() !== null) this.placePacket();
     });
 
     // Apart from the elements, as globe.gl rebuilds the arcs it is given.
     effect(() => {
-      this.globe()?.arcsData([...this.arcs()]);
+      const globe = this.globe();
+      if (globe === null) return;
+      globe.arcsData([...this.arcs()]);
+      this.renders?.wake(DATA_RENDER_MS);
     });
 
     // A new Route starts out of sight as often as not: turn to its first marker once it appears.
@@ -385,7 +434,7 @@ export class GlobeViewComponent {
       const globe = this.globe();
       const [first] = this.markers();
       if (globe === null) return;
-      if (first !== undefined && !showingRoute) globe.pointOfView({ lat: first.lat, lng: first.lng }, CAMERA_MS);
+      if (first !== undefined && !showingRoute) this.turn(globe, { lat: first.lat, lng: first.lng });
       showingRoute = first !== undefined;
     });
 
@@ -402,7 +451,7 @@ export class GlobeViewComponent {
       const route = untracked(() => this.markers()).map(({ lat, lng }) => ({ lat, lng }));
       if (framedRoute || route.length === 0) return;
       framedRoute = true;
-      globe.pointOfView(framePoints(route, ROUTE_MIN_ALTITUDE), CAMERA_MS);
+      this.turn(globe, framePoints(route, ROUTE_MIN_ALTITUDE));
     });
 
     // The Viewer asked to see where they are: once it is found, turn there, or, with a Route drawn,
@@ -414,10 +463,7 @@ export class GlobeViewComponent {
       if (globe === null) return;
       if (viewer !== null && !showingViewer) {
         const route = untracked(() => this.markers()).map(({ lat, lng }) => ({ lat, lng }));
-        globe.pointOfView(
-          route.length === 0 ? viewer.point : framePoints([...route, viewer.point], globe.pointOfView().altitude),
-          CAMERA_MS,
-        );
+        this.turn(globe, route.length === 0 ? viewer.point : framePoints([...route, viewer.point], globe.pointOfView().altitude));
       }
       showingViewer = viewer !== null;
     });
@@ -428,7 +474,7 @@ export class GlobeViewComponent {
       const hopId = this.focusedHopId()?.hopId;
       if (globe === null || hopId === undefined) return;
       const point = untracked(() => hopPoint(hopId, this.markers(), this.shaded(), this.clickedAt));
-      if (point !== null) globe.pointOfView({ lat: point.lat, lng: point.lng }, CAMERA_MS);
+      if (point !== null) this.turn(globe, { lat: point.lat, lng: point.lng });
     });
   }
 
@@ -437,7 +483,29 @@ export class GlobeViewComponent {
     const globe = this.globe();
     if (globe === null) return;
     const altitude = Math.min(Math.max(globe.pointOfView().altitude * factor, MIN_ALTITUDE), MAX_ALTITUDE);
-    globe.pointOfView({ altitude }, CAMERA_MS / 2);
+    this.turn(globe, { altitude }, CAMERA_MS / 2);
+  }
+
+  /** Moves the camera over `ms`, rendering while it moves. */
+  private turn(globe: GlobeInstance, view: Partial<GeoPoint & { altitude: number }>, ms = CAMERA_MS): void {
+    globe.pointOfView(view, ms);
+    this.renders?.wake(ms + CAMERA_SETTLE_MS);
+  }
+
+  /**
+   * Puts the packet where its point is on screen, or hides it while the globe is in the way, as
+   * globe.gl hides its markers: on each Replay frame, and on each frame the camera moves (#77).
+   */
+  private placePacket(): void {
+    const globe = this.globe();
+    const dot = this.packetDot()?.nativeElement;
+    const packet = untracked(() => this.packet()());
+    if (globe === null || dot === undefined || packet === null) return;
+    const hidden = isBehindGlobe(packet, globe.pointOfView());
+    if (dot.hidden !== hidden) dot.hidden = hidden;
+    if (hidden) return;
+    const { x, y } = globe.getScreenCoords(packet.lat, packet.lng, packet.altitude);
+    dot.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
   }
 
   /** A Hop picked from a country's list: its popup opens where the country was clicked. */
@@ -481,7 +549,7 @@ export class GlobeViewComponent {
       .htmlLng(ofElement((placed) => placed.point.lng))
       .htmlAltitude(ofElement((placed) => placed.point.altitude))
       .htmlElement(ofElement((placed) => placed.element))
-      // Elements go straight to their points: a tween would trail the packet behind its own.
+      // Elements go straight to their points: a tween would trail a marker behind a camera turn.
       .htmlTransitionDuration(0)
       .arcAltitudeAutoScale(ARC_ALTITUDE_AUTO_SCALE)
       .arcStartLat(ofArc((arc) => arc.startLat))
@@ -529,16 +597,6 @@ export class GlobeViewComponent {
   }
 
   /** The Replay's packet: decoration, as the hop list carries the same Route (NFR-4). */
-  private packetElement(packet: PacketPoint): GlobeElement {
-    const make = () => {
-      const packet = document.createElement('span');
-      packet.className = 'globe-packet';
-      packet.setAttribute('aria-hidden', 'true');
-      return packet;
-    };
-    return this.place('packet', packet, make);
-  }
-
   /**
    * The Viewer Location: not a Hop marker, so it can't be clicked, selected or replayed. Its label
    * says it is not where the Trace starts (FR-15, ADR-0003).
