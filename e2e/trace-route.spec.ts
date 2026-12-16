@@ -273,12 +273,15 @@ test.describe('the Replay (#25)', () => {
     expect(marked.sort()).toEqual(['Hop 3', 'Hop 5', 'Origin']);
     // The packet's chip is followed into view, except while a Hop is selected: its chip stays in view.
     await expect(current).toBeInViewport({ ratio: 0.9 });
+    // At 4x the packet loops back to the Origin, at the strip's other end, within the wait. Chosen
+    // first: a click outside a chip's popup (#72) closes it.
+    await replay.getByRole('radio', { name: '4×' }).check();
     const last = strip.getByRole('button', { name: /^Hop 6/ });
     await last.click();
-    // At 4x the packet loops back to the Origin, at the strip's other end, within the wait.
-    await replay.getByRole('radio', { name: '4×' }).check();
+    await expect(last).toHaveAttribute('aria-expanded', 'true');
     await page.mouse.move(0, 0);
     await page.waitForTimeout(3000);
+    await expect(last).toHaveAttribute('aria-expanded', 'true');
     await expect(last).toBeInViewport({ ratio: 0.9 });
   });
 });
