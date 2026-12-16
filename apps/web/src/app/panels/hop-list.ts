@@ -19,25 +19,29 @@ import { toHopRow } from './route-text';
   template: `
     <section aria-labelledby="hops-heading">
       <h2 id="hops-heading">Hops</h2>
-      <!-- #69: seven columns don't fit the docked panel; the table scrolls sideways rather than squeeze. -->
-      <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Hop</th>
-            <th scope="col">Address</th>
-            <th scope="col">Hostname</th>
-            <th scope="col">Network</th>
-            <th scope="col">Location</th>
-            <th scope="col">Average RTT</th>
-            <th scope="col">Loss</th>
+      <!--
+        #68: each Hop is two lines that fit the panel, every field kept: the Hop, its address and hostname,
+        then its location, network, round trip and loss. Still a table for assistive technology: the roles
+        are explicit, as the rows are laid out as grids. The header row is laid out the same way.
+      -->
+      <table role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col" class="hop">Hop</th>
+            <th role="columnheader" scope="col" class="address">Address</th>
+            <th role="columnheader" scope="col" class="hostname">Hostname</th>
+            <th role="columnheader" scope="col" class="network">Network</th>
+            <th role="columnheader" scope="col" class="location">Location</th>
+            <th role="columnheader" scope="col" class="rtt"><span aria-hidden="true">Avg RTT</span><span class="visually-hidden">Average RTT</span></th>
+            <th role="columnheader" scope="col" class="loss">Loss</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           @for (row of rows(); track row.index) {
             <!-- #63: only Silent and Internal rows and rows where the ASN changes have one. -->
             @let explanation = explanations().get(row.index);
             <tr
+              role="row"
               [class]="row.kind"
               [class.highlighted]="highlightedHop() === row.index"
               [class.selected]="selectedHop() === row.index"
@@ -45,7 +49,7 @@ import { toHopRow } from './route-text';
               (mouseenter)="hover(row.index)"
               (mouseleave)="hover(null)"
             >
-              <td>
+              <td role="cell" class="hop">
                 <button
                   type="button"
                   class="hop-button"
@@ -56,7 +60,7 @@ import { toHopRow } from './route-text';
                   Hop {{ row.index }}
                 </button>
               </td>
-              <td>
+              <td role="cell" class="address">
                 @if (row.kind === 'responding') {
                   <code>{{ row.address }}</code>
                 } @else {
@@ -66,14 +70,14 @@ import { toHopRow } from './route-text';
                   }
                 }
               </td>
-              <td>{{ row.hostname }}</td>
-              <td>
+              <td role="cell" class="hostname">{{ row.hostname }}</td>
+              <td role="cell" class="network">
                 {{ row.network }}
                 @if (row.kind === 'responding' && explanation) {
                   <button type="button" class="explain-link explain" (click)="onExplain($event, row.index, explanation)">{{ explanation.label }}</button>
                 }
               </td>
-              <td>
+              <td role="cell" class="location">
                 {{ row.location }}
                 @if (row.locationSource; as source) {
                   <span class="source">{{ source }}</span>
@@ -82,30 +86,90 @@ import { toHopRow } from './route-text';
                   <span class="unplaced">{{ reason }}</span>
                 }
               </td>
-              <td>{{ row.rtt }}</td>
-              <td>{{ row.loss }}</td>
+              <td role="cell" class="rtt">{{ row.rtt }}</td>
+              <td role="cell" class="loss">{{ row.loss }}</td>
             </tr>
           }
         </tbody>
       </table>
-      </div>
     </section>
   `,
   styles: `
-    .table-scroll {
-      overflow-x: auto;
-    }
     table {
-      min-width: 38rem;
+      display: block;
+      width: 100%;
+      border-collapse: collapse;
     }
-    code {
-      white-space: nowrap;
+    thead,
+    tbody {
+      display: block;
+    }
+    /*
+     * Two lines per Hop (#68): the Hop, its address, its hostname; then, under the address, its
+     * location, network, round trip and loss. The location gets the most room: it carries its source
+     * or the reason it is not placed.
+     */
+    tr {
+      display: grid;
+      grid-template-columns: 3.25rem minmax(0, 1.4fr) minmax(0, 1fr) 4.5rem 2.75rem;
+      grid-template-areas:
+        'hop address address hostname hostname'
+        '. location network rtt loss';
+      column-gap: 0.625rem;
+      row-gap: 0.125rem;
+      padding: 0.5rem 0.5rem;
+      border-bottom: 1px solid var(--line);
+    }
+    thead tr {
+      padding-block: 0.25rem 0.375rem;
+      color: var(--faint);
+      font-size: 0.6875rem;
+      font-weight: 600;
     }
     th,
     td {
+      display: block;
+      min-width: 0;
+      padding: 0;
+      border: 0;
       text-align: left;
-      vertical-align: top;
-      padding: 0.35rem 0.5rem;
+      overflow-wrap: anywhere;
+    }
+    th {
+      color: inherit;
+      font-size: inherit;
+    }
+    .hop {
+      grid-area: hop;
+    }
+    .address {
+      grid-area: address;
+    }
+    .hostname {
+      grid-area: hostname;
+    }
+    .location {
+      grid-area: location;
+    }
+    .network {
+      grid-area: network;
+    }
+    .rtt {
+      grid-area: rtt;
+      text-align: right;
+    }
+    .loss {
+      grid-area: loss;
+      text-align: right;
+    }
+    td.rtt {
+      color: var(--data);
+    }
+    td.hostname,
+    td.network,
+    td.location,
+    td.loss {
+      color: var(--muted);
     }
     h2 {
       margin-inline: 0.5rem;
@@ -113,7 +177,7 @@ import { toHopRow } from './route-text';
     .source {
       display: block;
       font-size: 0.85em;
-      color: var(--muted);
+      color: var(--faint);
     }
     .unplaced {
       display: block;
@@ -142,6 +206,7 @@ import { toHopRow } from './route-text';
       border: 0;
       background: none;
       font: inherit;
+      font-weight: 600;
       color: inherit;
       text-decoration: underline dotted;
       text-underline-offset: 0.2em;

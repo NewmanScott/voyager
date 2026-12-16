@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { API_BASE_URL } from './servers';
 
 /** Opens a tab of the docked panel by clicking it, as a Viewer would (#69). */
@@ -6,6 +6,17 @@ async function openTab(page: Page, name: 'Trace' | 'Walkthrough' | 'Hops' | 'HTT
   const tab = page.getByRole('tab', { name: name === 'Hops' ? /^Hops/ : name, exact: name !== 'Hops' });
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
+}
+
+/** Whether `region`, or anything in it, is wider than its box and scrolls sideways to show the rest. */
+async function scrollsSideways(region: Locator): Promise<boolean> {
+  // The e2e project has no DOM types: the properties read are typed.
+  return region.evaluate((element) => {
+    interface Box { scrollWidth: number; clientWidth: number }
+    const style = (globalThis as unknown as { getComputedStyle(box: Box): { overflowX: string } }).getComputedStyle;
+    const boxes = [element, ...element.querySelectorAll('*')] as unknown as Box[];
+    return boxes.some((box) => box.scrollWidth > box.clientWidth + 1 && ['auto', 'scroll'].includes(style(box).overflowX));
+  });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -468,6 +479,10 @@ test.describe('the docked panel at 1100 px (#69)', () => {
       await expect(globe).toBeInViewport();
     }
 
+    // Every Hop fits the panel on two lines, with every field and no sideways scroll (#68 D1).
+    await openTab(page, 'Hops');
+    expect(await scrollsSideways(page.getByRole('region', { name: 'Hops' })), 'the hop list scrolls sideways').toBe(false);
+
     // The longest content, an open Lesson, scrolls inside the tab panel, never the page.
     await page.getByRole('button', { name: 'Walk through this Trace' }).click();
     await page.getByRole('region', { name: 'Walkthrough' }).getByRole('button', { name: 'Next: Path' }).click();
@@ -580,6 +595,12 @@ test.describe('the bottom sheet at 390 px (#73)', () => {
     // Expanded: the tabs too, and the Walkthrough opens there; the page still never scrolls.
     await handle.click();
     await expect(handle).toHaveAttribute('aria-expanded', 'true');
+    // Expanded, the header folds to one row and the globe keeps at least 200 px (#68 D2).
+    const expandedGlobe = await page.locator('app-globe-view, app-globe-fallback').boundingBox();
+    expect(expandedGlobe?.height, 'the globe left above the expanded sheet').toBeGreaterThanOrEqual(200);
+    await expect(page.getByText('See the network route to a website, replayed on a globe.')).toBeHidden();
+    await openTab(page, 'Hops');
+    expect(await scrollsSideways(page.getByRole('region', { name: 'Hops' })), 'the hop list scrolls sideways').toBe(false);
     await openTab(page, 'Walkthrough');
     await page.getByRole('button', { name: 'Walk through this Trace' }).click();
     const walkthrough = page.getByRole('region', { name: 'Walkthrough' });
