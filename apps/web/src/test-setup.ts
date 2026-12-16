@@ -17,6 +17,13 @@ if (typeof HTMLDialogElement.prototype.showModal !== 'function') {
   };
 }
 
+/*
+ * The page tests render the whole App in jsdom. Under the full parallel run the first test of a page
+ * spec file (cold: the App's components compiled for the first time) takes 6-7 s on build/mvp, past
+ * Vitest's 5 s default (seen on walkthrough-flow's first test, #76); alone it takes under 2 s.
+ */
+vi.setConfig({ testTimeout: 15_000 });
+
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn<(options?: boolean | ScrollIntoViewOptions) => void>();
   window.matchMedia = vi.fn(
