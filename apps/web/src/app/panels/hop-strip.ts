@@ -21,7 +21,8 @@ const SCROLL_MARGIN_PX = 32;
  * The Hop strip (#70, FR-43): the Route in order along the bottom of the stage, an Origin chip then
  * one chip per Hop. It shares the page's one selection and highlight (FR-14) with the globe and the
  * hop list: a click selects, a hover or the focus highlights, and a selection made elsewhere marks
- * its chip and scrolls it into view. One tab stop; the arrow keys, Home and End move between chips.
+ * its chip and scrolls it into view. During a Replay the chip of the Hop the packet is at is marked
+ * current and followed into view (#71, FR-46). One tab stop; the arrow keys, Home and End move between chips.
  */
 @Component({
   selector: 'app-hop-strip',
@@ -36,6 +37,8 @@ const SCROLL_MARGIN_PX = 32;
       [class.fade-start]="fadeStart()"
       [class.fade-end]="fadeEnd()"
       (scroll)="measureFades()"
+      (pointerenter)="pointerInside = true"
+      (pointerleave)="pointerInside = false"
     >
       @for (chip of chips(); track chip.selection; let i = $index) {
         <li>
@@ -47,7 +50,9 @@ const SCROLL_MARGIN_PX = 32;
             [class.origin]="chip.selection === 'origin'"
             [class.selected]="selectedHop() === chip.selection"
             [class.highlighted]="highlightedHop() === chip.selection"
+            [class.current]="currentHop() === chip.selection"
             [attr.aria-expanded]="selectedHop() === chip.selection"
+            [attr.aria-current]="currentHop() === chip.selection ? 'step' : null"
             [tabIndex]="i === tabStop() ? 0 : -1"
             (click)="selectedHopChange.emit(chip.selection)"
             (keydown)="onKeydown($event)"
@@ -57,7 +62,8 @@ const SCROLL_MARGIN_PX = 32;
             (focusout)="focus(null, null)"
           >
             <!-- Named by its own text (WCAG 2.5.3): the hidden commas and words only make it read as a sentence. -->
-            <span class="label">{{ chip.label }}@if (chip.destination) {<span class="visually-hidden">, </span><span class="mark">Destination</span>}</span>
+            <span class="label"
+              >@if (currentHop() === chip.selection) {<span class="packet" aria-hidden="true"></span>}{{ chip.label }}@if (chip.destination) {<span class="visually-hidden">, </span><span class="mark">Destination</span>}</span>
             <span class="visually-hidden">, </span><span class="place">{{ chip.place }}</span>
             @if (chip.rtt; as rtt) {
               <span class="visually-hidden">, </span><span class="rtt">{{ rtt }}<span class="visually-hidden"> average round trip</span></span>
@@ -83,7 +89,10 @@ const SCROLL_MARGIN_PX = 32;
       overscroll-behavior-x: contain;
       --fade: 2.5rem;
     }
-    /* A selection made elsewhere glides its chip into view; under reduced motion it jumps there. */
+    /*
+     * A selection made elsewhere, or the Replay's packet (#71), glides its chip into view; under
+     * reduced motion it jumps there.
+     */
     @media (prefers-reduced-motion: no-preference) {
       .chips {
         scroll-behavior: smooth;
@@ -168,6 +177,23 @@ const SCROLL_MARGIN_PX = 32;
       font-weight: 400;
       font-style: italic;
     }
+    /*
+     * Where the Replay's packet is (#71): the packet's own pale dot beside the label and a bright
+     * edge. Not amber, which is selection's, so a chip can be both and say so.
+     */
+    .packet {
+      flex: none;
+      align-self: center;
+      width: 0.4375rem;
+      height: 0.4375rem;
+      border-radius: 50%;
+      background: #fff4e0;
+      box-shadow: 0 1px 4px rgb(255 170 80 / 55%);
+    }
+    .chip.current {
+      border-color: var(--text);
+      border-style: solid;
+    }
     /* Selected (its popup open): amber, the selection colour, as in the hop list. */
     .chip.selected {
       border-color: var(--accent);
@@ -187,6 +213,8 @@ export class HopStrip {
   /** The Hop whose popup is open (FR-17). */
   readonly selectedHop = input<HopSelection | null>(null);
   readonly selectedHopChange = output<HopSelection | null>();
+  /** The Hop the Replay's packet is at (#71); `null` with no Replay. */
+  readonly currentHop = input<HopSelection | null>(null);
 
   private readonly list = viewChild.required<ElementRef<HTMLOListElement>>('list');
 
@@ -207,6 +235,9 @@ export class HopStrip {
     return Math.max(position, 0);
   });
 
+  /** The pointer is over the strip, so the Replay leaves its scroll alone. */
+  protected pointerInside = false;
+
   protected readonly fadeStart = signal(false);
   protected readonly fadeEnd = signal(false);
 
@@ -216,6 +247,14 @@ export class HopStrip {
       const selected = this.selectedHop();
       untracked(() => {
         this.scrollToChip(selected);
+      });
+    });
+    // The Replay's chip follows the packet into view, unless the Viewer is in the strip reading it,
+    // or has a Hop selected: its chip (and a popup attached to it) stays in view.
+    afterRenderEffect(() => {
+      const current = this.currentHop();
+      untracked(() => {
+        if (this.focused() === null && !this.pointerInside && this.selectedHop() === null) this.scrollToChip(current);
       });
     });
     // Chips arrive as Hops stream in: the end fade follows them.

@@ -220,32 +220,36 @@
           <app-hop-popup [details]="details" (closed)="select(null)" />
         }
       </app-globe-view>
-      <!-- FR-22: hidden until there is a Replay, and without WebGL (FR-27). -->
-      @if (replayable() && replay.clock(); as clock) {
-        <div class="stage-replay">
-          <app-replay-controls
-            [clock]="clock"
-            (togglePlaying)="replay.togglePlaying()"
-            (restart)="replay.restart()"
-            (speedChange)="replay.setSpeed($event)"
-          />
-        </div>
-      }
     } @else {
       <app-globe-fallback [route]="globeRoute()" />
     }
   </div>
 
-  <!-- FR-43: the Route in order under the globe, or beside the 2D route summary (FR-27), once the Trace has an Origin or a Hop. -->
+  <!--
+    FR-43: the Route in order under the globe, or beside the 2D route summary (FR-27), once the Trace has an Origin or a Hop.
+    FR-46: the Replay controls sit at its left end, so playing the Route and seeing its Hops are one control. They are
+    hidden until there is a Replay, and without WebGL (FR-22, FR-27). The chip of the Hop the packet is at is marked current.
+  -->
   @if (trace.origin() !== null || trace.hops().length > 0) {
-    <app-hop-strip
-      class="stage-strip"
-      [origin]="trace.origin()"
-      [hops]="trace.hops()"
-      [destinationIp]="destinationIp()"
-      [(highlightedHop)]="highlightedHop"
-      [selectedHop]="selectedHop()"
-      (selectedHopChange)="select($event)"
-    />
+    <div class="stage-strip">
+      @if (replayable() && replay.clock(); as clock) {
+        <app-replay-controls
+          class="strip-replay"
+          [clock]="clock"
+          (togglePlaying)="replay.togglePlaying()"
+          (restart)="replay.restart()"
+          (speedChange)="replay.setSpeed($event)"
+        />
+      }
+      <app-hop-strip
+        [origin]="trace.origin()"
+        [hops]="trace.hops()"
+        [destinationIp]="destinationIp()"
+        [(highlightedHop)]="highlightedHop"
+        [selectedHop]="selectedHop()"
+        (selectedHopChange)="select($event)"
+        [currentHop]="replayHop()"
+      />
+    </div>
   }
 </section>

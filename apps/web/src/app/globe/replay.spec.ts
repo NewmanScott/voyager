@@ -1,6 +1,15 @@
 import type { Hop, Origin } from '@voyager/contracts';
 import { toGlobeRoute } from './globe-route';
-import { advance, packetAt, packetPoint, replayPacket, replaySegments, startClock, type ReplaySegment } from './replay';
+import {
+  advance,
+  packetAt,
+  packetPoint,
+  replayCurrentHop,
+  replayPacket,
+  replaySegments,
+  startClock,
+  type ReplaySegment,
+} from './replay';
 
 const ASHBURN: Origin = {
   kind: 'probe',
@@ -146,7 +155,14 @@ describe('the Replay clock (FR-22)', () => {
 
 describe('packetPoint: the packet sits on the drawn arc', () => {
   // A quarter of the way round the equator.
-  const QUARTER: ReplaySegment = { id: 'a-b', start: { lat: 0, lng: 0 }, end: { lat: 0, lng: 90 }, deltaRttMs: 10 };
+  const QUARTER: ReplaySegment = {
+    id: 'a-b',
+    from: 'origin',
+    to: 1,
+    start: { lat: 0, lng: 0 },
+    end: { lat: 0, lng: 90 },
+    deltaRttMs: 10,
+  };
 
   it('is on the ground at either end', () => {
     expect(packetPoint(QUARTER, 0)).toEqual({ lat: 0, lng: 0, altitude: 0 });
@@ -197,5 +213,30 @@ describe('replayPacket: where the globe draws the packet', () => {
 
   it('is not drawn without a Replay', () => {
     expect(replayPacket([], 0)).toBeNull();
+  });
+});
+
+describe('replayCurrentHop: the Hop the packet is at, for the Hop strip (#71)', () => {
+  // 400 ms to Hop 1, 800 ms on over unplaced Hop 2 to Hop 3, then 1.5 s at Hop 3, the Destination.
+  const segments = () => segmentsOf([placed(1, 10), unplaced(2, 20), placed(3, 30)], '192.0.2.3');
+
+  it('is the Origin until the packet reaches the first marker', () => {
+    expect(replayCurrentHop(segments(), 0)).toBe('origin');
+    expect(replayCurrentHop(segments(), 399)).toBe('origin');
+  });
+
+  it('is the last marker the packet reached, never a Hop it passes over unplaced', () => {
+    expect(replayCurrentHop(segments(), 400)).toBe(1);
+    expect(replayCurrentHop(segments(), 1199)).toBe(1);
+  });
+
+  it('is the Destination while the packet waits there, then the Origin again', () => {
+    expect(replayCurrentHop(segments(), 1200)).toBe(3);
+    expect(replayCurrentHop(segments(), 2699)).toBe(3);
+    expect(replayCurrentHop(segments(), 2700)).toBe('origin');
+  });
+
+  it('is nothing without a Replay', () => {
+    expect(replayCurrentHop([], 0)).toBeNull();
   });
 });
