@@ -79,6 +79,22 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]:not([contenteditable="fal
       margin: 0.375rem 0 0;
       color: var(--warn);
     }
+    /* #76: on a narrow screen a popup is denser, so it leaves the globe more room. */
+    @media (max-width: 47.5rem) {
+      .hop-popup {
+        min-width: 0;
+        max-width: 17rem;
+        padding: 0.375rem 0.625rem;
+        font-size: 0.75rem;
+        line-height: 1.35;
+      }
+      h3 {
+        font-size: 0.8125rem;
+      }
+      dl {
+        gap: 0 0.5rem;
+      }
+    }
   `,
 })
 export class HopPopup {

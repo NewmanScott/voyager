@@ -15,6 +15,9 @@ export default defineConfig({
   // at once (trace-route and accessibility in parallel) starve the page's main thread: tab clicks took
   // 8-15 s and the first three trace-route tests timed out, on build/mvp as on #70.
   workers: 1,
+  // Even alone, the page in software WebGL answers each click or check in 1-5 s once a Replay runs,
+  // so the longest tests (a whole Trace, then every tab) passed 30 s on build/mvp as well (#76).
+  timeout: 60_000,
   retries: process.env['CI'] ? 1 : 0,
   reporter: process.env['CI'] ? [['list'], ['github']] : 'list',
   use: {

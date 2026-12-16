@@ -585,6 +585,68 @@ describe('The Trace summary (FR-10)', () => {
   });
 });
 
+describe("The Trace summary's numbers count up once (FR-47, #76)", () => {
+  const SUMMARY: TraceSummary = {
+    hopCount: { total: 4, responding: 2, silent: 1, internal: 1, placed: 0 },
+    destinationReached: true,
+    totalRttMs: 3.6,
+  };
+
+  /** The lines that are drawn counting up: hidden from assistive technology, which reads the measured line. */
+  const counting = (summary: HTMLElement) => summary.querySelectorAll('[aria-hidden="true"]');
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function readySummary({ reducedMotion = false } = {}) {
+    const view = await renderApp({ reducedMotion });
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'ready', at: AT });
+    send(view, stream, 'completed', readyTrace({ hops: HOPS, summary: SUMMARY }));
+    return view;
+  }
+
+  it('counts the Hop total and the total RTT up as the summary arrives, while assistive technology reads the measured lines', async () => {
+    await readySummary();
+
+    const summary = region('Summary');
+    expect(counting(summary)).toHaveLength(2);
+    expect(within(summary).getByText('4 Hops: 2 responding, 1 silent, 1 internal')).toBeTruthy();
+    expect(within(summary).getByText('Total RTT to destination: 3.6 ms')).toBeTruthy();
+  });
+
+  it('settles into the plain measured lines, and never counts again when the Viewer comes back to the Trace tab', async () => {
+    vi.useFakeTimers();
+    const view = await readySummary();
+
+    vi.advanceTimersByTime(2000);
+    view.detectChanges();
+    expect(counting(region('Summary'))).toHaveLength(0);
+
+    openTab(/^Hops/);
+    const summary = region('Summary');
+    expect(counting(summary)).toHaveLength(0);
+    expect(within(summary).getByText('Total RTT to destination: 3.6 ms')).toBeTruthy();
+  });
+
+  it('does not count again when the Viewer leaves the Trace tab while it counts', async () => {
+    await readySummary();
+    openTab(/^Hops/);
+
+    expect(counting(region('Summary'))).toHaveLength(0);
+  });
+
+  it('shows the numbers at once when the Viewer prefers reduced motion', async () => {
+    await readySummary({ reducedMotion: true });
+
+    const summary = region('Summary');
+    expect(counting(summary)).toHaveLength(0);
+    expect(within(summary).getByText('4 Hops: 2 responding, 1 silent, 1 internal')).toBeTruthy();
+    expect(within(summary).getByText('Total RTT to destination: 3.6 ms')).toBeTruthy();
+  });
+});
+
 describe('The HTTP Check panel (FR-10, #20)', () => {
   const CHECK: HttpCheck = {
     outcome: 'ok',

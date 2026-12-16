@@ -9,7 +9,6 @@ app-globe-view {
   position: relative;
   height: 100%;
   overflow: hidden;
-  background: var(--globe-background);
 }
 
 .globe-canvas {

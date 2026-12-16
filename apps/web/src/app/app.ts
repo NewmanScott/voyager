@@ -20,6 +20,7 @@ import { type GlobeMarker, selectionOf, toGlobeRoute } from './globe/globe-route
 import { GlobeViewComponent, type HopFocus } from './globe/globe-view';
 import { replayCurrentHop, replayPacket, replaySegments } from './globe/replay';
 import { ReplayPlayer } from './globe/replay-player';
+import { SpaceBackdrop } from './globe/space-backdrop';
 import { WEBGL_AVAILABLE } from './globe/webgl';
 import { AboutDialog } from './panels/about-dialog';
 import { DnsPanel } from './panels/dns-panel';
@@ -67,6 +68,7 @@ import { hopExplanations } from './walkthrough/hop-explanations';
     WalkthroughPanel,
     ViewerTabs,
     SheetHandle,
+    SpaceBackdrop,
   ],
 })
 export class App {
