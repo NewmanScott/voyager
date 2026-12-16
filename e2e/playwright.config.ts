@@ -13,10 +13,13 @@ export default defineConfig({
   forbidOnly: !!process.env['CI'],
   // One browser at a time. Each test draws the globe in software WebGL (SwiftShader), and two of them
   // at once (trace-route and accessibility in parallel) starve the page's main thread: tab clicks took
-  // 8-15 s and the first three trace-route tests timed out, on build/mvp as on #70.
+  // 8-15 s and the first three trace-route tests timed out, on build/mvp as on #70. Not tried apart
+  // again on #68: one browser alone still needs 60 s for the longest tests.
   workers: 1,
-  // Even alone, the page in software WebGL answers each click or check in 1-5 s once a Replay runs,
-  // so the longest tests (a whole Trace, then every tab) passed 30 s on build/mvp as well (#76).
+  // Even alone, the page in software WebGL answers a click in about 2 s: globe.gl draws the globe on
+  // every animation frame (about 6 a second here, the main thread always busy), still or not. Measured
+  // on #68 after the stars stopped drawing and a Replay frame stopped touching the page: 6 of 27 tests
+  // (a whole Trace, then every tab) still passed the default 30 s, so they get 60 s.
   timeout: 60_000,
   retries: process.env['CI'] ? 1 : 0,
   reporter: process.env['CI'] ? [['list'], ['github']] : 'list',

@@ -51,12 +51,14 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]:not([contenteditable="fal
       background: var(--raised);
       color: var(--text);
       box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
-      font-size: 0.85rem;
+      font-size: 0.8125rem;
       text-align: left;
     }
+    /* On the type ramp (#68): the popup's text at Label size, its title a step up at Body size, bold. */
     h3 {
       margin: 0 0 0.25rem;
-      font-size: 1rem;
+      font-size: 0.875rem;
+      font-weight: 700;
     }
     dl {
       display: grid;

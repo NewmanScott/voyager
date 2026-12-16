@@ -1,11 +1,15 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/replay';
+import { REPLAY_SPEEDS, type ReplaySpeed } from '../globe/replay';
+
+/** What the Replay is: measured round-trip times replayed, never captured packets (principle 3). */
+export const REPLAY_HINT = 'A replay of measured round-trip times, not live packets.';
 
 /**
- * The Replay's controls (FR-22), at the Hop strip's left end (FR-46): play or pause, restart, and
+ * The Replay's controls (FR-22), at the Hop strip's left end (FR-44): play or pause, restart, and
  * the speed. It says what the animation is: measured round-trip times replayed, never captured
- * packets (principle 3). Native buttons and radios, so every control works from the keyboard with a
- * visible label.
+ * packets (principle 3). Native buttons and a native select, so every control works from the
+ * keyboard and is named for assistive technology; the hint describing play/pause shows in the globe's
+ * caption (#68).
  */
 @Component({
   selector: 'app-replay-controls',
@@ -16,9 +20,9 @@ import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/repl
       <h2 id="replay-heading" class="visually-hidden">Replay</h2>
       <div class="controls">
         <!-- #76: drawn, not written, so the controls leave the strip's band to its chips. Named for assistive technology. -->
-        <button type="button" class="play icon" [attr.aria-label]="clock().playing ? 'Pause' : 'Play'" aria-describedby="replay-hint" (click)="togglePlaying.emit()">
+        <button type="button" class="play icon" [attr.aria-label]="playing() ? 'Pause' : 'Play'" aria-describedby="replay-hint" (click)="togglePlaying.emit()">
           <svg viewBox="0 0 16 16" aria-hidden="true">
-            @if (clock().playing) {
+            @if (playing()) {
               <rect x="3.5" y="3" width="3" height="10" rx="0.75" />
               <rect x="9.5" y="3" width="3" height="10" rx="0.75" />
             } @else {
@@ -32,55 +36,31 @@ import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/repl
             <path d="M4.5 2v3h3" />
           </svg>
         </button>
-        <fieldset role="radiogroup" aria-labelledby="replay-speed-legend">
-          <legend id="replay-speed-legend" class="visually-hidden">Speed</legend>
-          <span class="speeds">
-            @for (speed of SPEEDS; track speed) {
-              <label>
-                <input
-                  type="radio"
-                  name="replay-speed"
-                  [value]="speed"
-                  [checked]="speed === clock().speed"
-                  (change)="speedChange.emit(speed)"
-                />{{ speed }}×
-              </label>
-            }
-          </span>
-        </fieldset>
+        <!-- #68: one compact native select, so the keyboard and assistive technology know it at once. -->
+        <label class="visually-hidden" for="replay-speed">Speed</label>
+        <select id="replay-speed" class="speed" (change)="onSpeed($event)">
+          @for (option of SPEEDS; track option) {
+            <option [value]="option" [selected]="option === speed()">{{ option }}×</option>
+          }
+        </select>
       </div>
-      <p id="replay-hint" class="hint">A replay of measured round-trip times, not live packets.</p>
+      <!-- Described here for assistive technology; the page shows it beside "Locations are approximate." (#68). -->
+      <p id="replay-hint" class="visually-hidden">{{ HINT }}</p>
     </section>
   `,
   styles: `
-    /*
-     * FR-46: compact, at the Hop strip's left end: one row of controls over the hint, which wraps to
-     * the row's width rather than widening the controls' end of the band (#76).
-     */
-    .replay {
-      display: grid;
-      grid-template-columns: min-content;
-      gap: 0.3125rem;
-      font-size: 0.75rem;
-    }
-    .controls {
-      width: max-content;
-    }
+    /* FR-44: compact, at the Hop strip's left end: one row of controls, its hint in the globe's caption (#68). */
     .controls {
       display: flex;
-      flex-wrap: wrap;
       gap: 0.375rem;
       align-items: center;
+      font-size: 0.75rem;
     }
-    button {
-      min-height: 1.75rem;
-      padding: 0.125rem 0.625rem;
-    }
-    /* Square, drawn controls: the same size playing or paused, so the row never shifts as it toggles. */
+    /* Square, drawn controls at the page's button size: the same playing or paused, so the row never shifts. */
     .icon {
       display: inline-grid;
       place-items: center;
-      width: 1.75rem;
+      width: 2.25rem;
       padding: 0;
     }
     svg {
@@ -95,57 +75,19 @@ import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/repl
       stroke-linecap: round;
       stroke-linejoin: round;
     }
-    fieldset {
-      display: flex;
-      gap: 0.375rem;
-      align-items: center;
-      margin: 0 0 0 0.125rem;
-      border: 0;
-      padding: 0;
-    }
-    /* The speeds as one segmented control: native radios, so the arrow keys move between them. */
-    .speeds {
-      display: inline-flex;
+    .speed {
+      min-height: 2.25rem;
+      padding: 0 0.375rem;
       border: 1px solid var(--line);
       border-radius: 0.375rem;
-      overflow: hidden;
-    }
-    label {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      min-height: 1.75rem;
-      padding: 0 0.4375rem;
-      color: var(--muted);
-      cursor: pointer;
-    }
-    label + label {
-      border-left: 1px solid var(--line);
-    }
-    label:hover {
-      color: var(--text);
-    }
-    input {
-      position: absolute;
-      inset: 0;
-      margin: 0;
-      opacity: 0;
-      appearance: none;
-      cursor: pointer;
-    }
-    label:has(input:checked) {
       background: var(--raised);
       color: var(--text);
-      font-weight: 600;
+      font: inherit;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
     }
-    label:has(input:focus-visible) {
-      outline: 2px solid var(--accent);
-      outline-offset: -2px;
-    }
-    .hint {
-      margin: 0;
-      color: var(--faint);
-      font-size: 0.6875rem;
+    .speed:hover {
+      border-color: var(--faint);
     }
     /*
      * #73: on a narrow screen, where the strip sits above the bottom sheet, only play/pause shows. The
@@ -153,25 +95,24 @@ import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/repl
      */
     @media (max-width: 47.5rem) {
       .restart,
-      fieldset {
+      .speed {
         display: none;
-      }
-      .hint {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
       }
     }
   `,
 })
 export class ReplayControls {
-  readonly clock = input.required<ReplayClock>();
+  readonly playing = input.required<boolean>();
+  readonly speed = input.required<ReplaySpeed>();
   readonly togglePlaying = output();
   readonly restart = output();
   readonly speedChange = output<ReplaySpeed>();
 
   protected readonly SPEEDS = REPLAY_SPEEDS;
+  protected readonly HINT = REPLAY_HINT;
+
+  protected onSpeed(event: Event): void {
+    const speed = REPLAY_SPEEDS.find((option) => String(option) === (event.target as HTMLSelectElement).value);
+    if (speed !== undefined) this.speedChange.emit(speed);
+  }
 }

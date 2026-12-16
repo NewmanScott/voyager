@@ -9,7 +9,8 @@ import { HEALTH_RETRY_DELAY_MS } from './core/health-warmup';
 import { RUNTIME_CONFIG } from './core/runtime-config';
 import { EVENT_SOURCE_FACTORY, type EventSourceLike } from './core/trace-stream';
 import { GLOBE_LIBRARY } from './globe/globe-view';
-import { ANIMATION_FRAMES, type AnimationFrames, PREFERS_REDUCED_MOTION } from './globe/replay-player';
+import { PREFERS_REDUCED_MOTION } from './core/reduced-motion';
+import { ANIMATION_FRAMES, type AnimationFrames } from './globe/replay-player';
 import { WEBGL_AVAILABLE } from './globe/webgl';
 
 const API = 'https://api.test';
@@ -180,7 +181,7 @@ const before = (first: Node, second: Node) => (first.compareDocumentPosition(sec
 const atChip = (dialog: HTMLElement) => dialog.closest('app-hop-strip') !== null && !tabpanel().contains(dialog);
 
 describe('The panel above the tabs (#69)', () => {
-  it('has the name, a tagline and an About & privacy button, then the URL form, the server status and the phase steps', async () => {
+  it('has the name, a tagline and an About & privacy button, then the URL form, the server status and the phase indicator', async () => {
     const { submit } = await renderApp();
     submit();
 
@@ -197,7 +198,7 @@ describe('The panel above the tabs (#69)', () => {
     expect(before(phases, tablist())).toBe(true);
   });
 
-  it("puts a failed Trace's error box under the phase steps, before the tabs", async () => {
+  it("puts a failed Trace's error box under the phase indicator, before the tabs", async () => {
     const { submit } = await renderApp();
     const send = submit();
     send('failed', { code: 'TRACE_SOURCE_UNAVAILABLE', message: 'Globalping is down.', at: AT });
@@ -413,14 +414,14 @@ describe('The Walkthrough tab (#69)', () => {
     expect(document.activeElement).toBe(tab('Walkthrough'));
   });
 
-  it('takes the focus to the chip, the Lesson still open, when a Lesson asks to show its Hop in the Route strip (#72)', async () => {
+  it('takes the focus to the chip, the Lesson still open, when a Lesson asks to show its Hop in the Hop strip (#72)', async () => {
     const { click } = await readyApp();
     click(tab('Walkthrough'));
     click(within(tabpanel()).getByRole('button', { name: 'Walk through this Trace' }));
     click(within(tabpanel()).getByRole('button', { name: /^Path/ }));
     expect(atChip(screen.getByRole('dialog', { name: 'Hop 6' }))).toBe(true);
 
-    click(within(tabpanel()).getByRole('button', { name: 'Show Hop 6 in the Route strip' }));
+    click(within(tabpanel()).getByRole('button', { name: 'Show Hop 6 in the Hop strip' }));
 
     const chip = within(screen.getByRole('list', { name: 'The Route, Hop by Hop' })).getByRole('button', { name: /^Hop 6/ });
     expect(document.activeElement).toBe(chip);
@@ -460,7 +461,7 @@ describe('The bottom sheet on a narrow screen (#73)', () => {
     expect(handle().getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('keeps the header, the URL form and the phase steps out of the part it expands, and the tabs in it', async () => {
+  it('keeps the header, the URL form and the phase indicator out of the part it expands, and the tabs in it', async () => {
     const { submit } = await renderApp();
     submit();
 

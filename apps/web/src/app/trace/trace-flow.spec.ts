@@ -8,7 +8,8 @@ import { EVENT_SOURCE_FACTORY, type EventSourceLike } from '../core/trace-stream
 import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
 import { GLOBE_LIBRARY, type GlobeLibrary } from '../globe/globe-view';
-import { ANIMATION_FRAMES, PREFERS_REDUCED_MOTION } from '../globe/replay-player';
+import { PREFERS_REDUCED_MOTION } from '../core/reduced-motion';
+import { ANIMATION_FRAMES } from '../globe/replay-player';
 import { WEBGL_AVAILABLE } from '../globe/webgl';
 import { TraceStore } from './trace-store';
 
@@ -585,7 +586,7 @@ describe('The Trace summary (FR-10)', () => {
   });
 });
 
-describe("The Trace summary's numbers count up once (FR-47, #76)", () => {
+describe("The Trace summary's numbers count up once (FR-45, #76)", () => {
   const SUMMARY: TraceSummary = {
     hopCount: { total: 4, responding: 2, silent: 1, internal: 1, placed: 0 },
     destinationReached: true,
@@ -989,7 +990,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     expect(hopButton('Hop 1').closest('tr')?.classList).not.toContain('highlighted');
   });
 
-  describe('bringing the globe into view (#43)', () => {
+  describe('the globe stays in view, so a pick never scrolls the page (#43, #69, #73)', () => {
     /**
      * Stands in for globe.gl, which needs WebGL: it puts the HTML elements it is given (the markers)
      * in its container, where the Viewer can click them.
@@ -1014,6 +1015,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
                 if (method === 'onPolygonClick' && typeof arg === 'function') clickPolygon = arg as typeof clickPolygon;
                 if (method === 'polygonsData' && Array.isArray(arg)) polygons = arg as object[];
                 if (method === 'pointOfView' && args.length === 0) return { lat: 0, lng: 0, altitude: 2 };
+                if (method === 'globeMaterial' && args.length === 0) return { color: { set: () => undefined }, specular: { set: () => undefined } };
                 return globe;
               };
             },
@@ -1051,14 +1053,14 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
       geometry: { type: 'Polygon', coordinates: [] },
     };
 
-    it("opens the popup of a country-only Hop picked in the hop list at its shaded country, and scrolls the globe into view (#45)", async () => {
+    it("opens the popup of a country-only Hop picked in the hop list at its shaded country, the globe already in view (#45)", async () => {
       const view = await placedRoute([UNITED_STATES]);
 
       hopButton('Hop 2').click();
       view.detectChanges();
 
       expect(screen.getByRole('dialog', { name: 'Hop 2' }).closest('.globe-view')).not.toBeNull();
-      expect(globeScrolls()).toBe(1);
+      expect(globeScrolls()).toBe(0);
     });
 
     it("opens a Hop's popup on the globe when it is picked from its shaded country's list (#45)", async () => {
@@ -1076,7 +1078,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
       expect(globeScrolls()).toBe(0);
     });
 
-    it('scrolls the globe into view when a Placed Hop is picked from the hop list, again on each pick, leaving focus on its button', async () => {
+    it('opens the popup of a Placed Hop picked from the hop list on the globe, on each pick, without scrolling, leaving focus on its button', async () => {
       const view = await placedRoute();
       const button = hopButton('Hop 3');
       button.focus();
@@ -1084,14 +1086,13 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
       button.click();
       view.detectChanges();
 
-      expect(globeScrolls()).toBe(1);
-      expect(scrolled()).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+      expect(globeScrolls()).toBe(0);
       expect(screen.getByRole('dialog', { name: 'Hop 3' }).closest('.globe-view')).not.toBeNull();
       expect(document.activeElement).toBe(button);
 
       button.click();
       view.detectChanges();
-      expect(globeScrolls()).toBe(2);
+      expect(globeScrolls()).toBe(0);
     });
 
     it('does not scroll the page when a marker on the globe is clicked', async () => {

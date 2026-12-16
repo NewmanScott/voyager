@@ -1,13 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/angular';
-import type { ReplayClock, ReplaySpeed } from '../globe/replay';
+import type { ReplaySpeed } from '../globe/replay';
 import { ReplayControls } from './replay-controls';
 
-async function renderControls(clock: Partial<ReplayClock> = {}) {
+async function renderControls(state: { playing?: boolean; speed?: ReplaySpeed } = {}) {
   const togglePlaying = vi.fn<() => void>();
   const restart = vi.fn<() => void>();
   const speedChange = vi.fn<(speed: ReplaySpeed) => void>();
   const view = await render(ReplayControls, {
-    inputs: { clock: { elapsedMs: 0, speed: 1, playing: true, ...clock } },
+    inputs: { speed: 1, playing: true, ...state },
     on: { togglePlaying, restart, speedChange },
   });
   return { ...view, togglePlaying, restart, speedChange };
@@ -50,27 +50,27 @@ describe('ReplayControls (FR-22)', () => {
     expect(restart).toHaveBeenCalledTimes(1);
   });
 
-  it('offers speeds from 0.25× to 4×, with the current one chosen', async () => {
+  it('offers speeds from 0.25× to 4× in one compact Speed control, with the current one chosen (#68 D3)', async () => {
     await renderControls({ speed: 2 });
 
-    const speeds = screen.getByRole('radiogroup', { name: 'Speed' });
-    const options = screen.getAllByRole('radio');
-    expect(speeds).toBeTruthy();
-    expect(options.map((option) => option.closest('label')?.textContent.trim())).toEqual([
-      '0.25×',
-      '0.5×',
-      '1×',
-      '2×',
-      '4×',
-    ]);
-    expect(screen.getByRole('radio', { name: '2×' })).toHaveProperty('checked', true);
+    const speed = screen.getByRole('combobox', { name: 'Speed' });
+    const options = screen.getAllByRole('option');
+    expect(options.map((option) => option.textContent.trim())).toEqual(['0.25×', '0.5×', '1×', '2×', '4×']);
+    expect((speed as HTMLSelectElement).value).toBe('2');
+    expect(screen.getByRole('option', { name: '2×' })).toHaveProperty('selected', true);
   });
 
   it('changes the speed when another is chosen', async () => {
     const { speedChange } = await renderControls({ speed: 1 });
 
-    fireEvent.click(screen.getByRole('radio', { name: '0.25×' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Speed' }), { target: { value: '0.25' } });
 
     expect(speedChange).toHaveBeenCalledWith(0.25);
+  });
+
+  it('keeps its hint for assistive technology, the page showing it in the globe\'s caption (#68 D3)', async () => {
+    await renderControls();
+
+    expect(screen.getByText('A replay of measured round-trip times, not live packets.').classList).toContain('visually-hidden');
   });
 });

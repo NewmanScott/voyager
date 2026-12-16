@@ -1,35 +1,36 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
-import { NgxStarrySkyComponent } from '@omnedia/ngx-starry-sky';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, inject, viewChild } from '@angular/core';
 
 /** How long the window must stop resizing before the stars are scattered again (ms). */
 const RESIZE_SETTLE_MS = 250;
+/** Stars per square CSS pixel: about a hundred on a desktop screen. */
+const STAR_DENSITY = 0.00012;
+/** Each star's radius, in CSS pixels. */
+const STAR_RADIUS = 0.5;
+
+/** One still star, in CSS pixels from the top left, and how bright it is (0 to 1). */
+export interface Star {
+  readonly x: number;
+  readonly y: number;
+  readonly opacity: number;
+}
+
+/** Stars scattered over a `width` × `height` area at `density` per square pixel, half- to fully bright. */
+export function scatterStars(width: number, height: number, density: number, random: () => number): Star[] {
+  const count = Math.floor(width * height * density);
+  return Array.from({ length: count }, () => ({ x: random() * width, y: random() * height, opacity: 0.5 + random() * 0.5 }));
+}
 
 /**
- * The space behind the globe (FR-47): a still field of faint stars from NGXUI's starry sky, drawn
- * through the globe's clear background. Decoration only, so assistive technology never meets it.
- * It never moves, whatever the motion setting: no twinkle and no shooting stars, as the Viewer reads
- * beside it.
- *
- * The starry sky scatters its stars once, over the size it first had, and needs IntersectionObserver
- * (it calls it unguarded). So it is drawn again once a resize settles, and without
- * IntersectionObserver the space stays plain.
+ * The space behind the globe (FR-45): a still field of faint stars, drawn through the globe's clear
+ * background. Decoration only, so assistive technology never meets it. Drawn once onto a canvas, and
+ * again only once a resize settles: it never moves and asks for no animation frames, so once drawn it
+ * costs nothing (#68).
  */
 @Component({
   selector: 'app-space-backdrop',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgxStarrySkyComponent],
   host: { 'aria-hidden': 'true', '(window:resize)': 'onResize()' },
-  template: `
-    @if (canDraw) {
-      @for (sky of sky(); track sky) {
-        <om-starry-sky
-          skyColor="var(--bg)"
-          [disableShootingStars]="true"
-          [starsBackgroundConfig]="STILL_STARS"
-        />
-      }
-    }
-  `,
+  template: `<canvas #sky></canvas>`,
   styles: `
     :host {
       position: absolute;
@@ -37,21 +38,22 @@ const RESIZE_SETTLE_MS = 250;
       display: block;
       pointer-events: none;
     }
-    om-starry-sky {
+    canvas {
       display: block;
+      width: 100%;
       height: 100%;
     }
   `,
 })
 export class SpaceBackdrop {
-  protected readonly canDraw = typeof IntersectionObserver !== 'undefined';
-  protected readonly STILL_STARS = { allStarsTwinkle: false, twinkleProbability: 0, starDensity: 0.00012 };
-  /** One sky at a time; a new one after each resize. */
-  protected readonly sky = signal([0]);
-
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly sky = viewChild.required<ElementRef<HTMLCanvasElement>>('sky');
   private settle: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
+    afterNextRender(() => {
+      this.draw();
+    });
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.settle);
     });
@@ -60,7 +62,26 @@ export class SpaceBackdrop {
   protected onResize(): void {
     clearTimeout(this.settle);
     this.settle = setTimeout(() => {
-      this.sky.update(([generation = 0]) => [generation + 1]);
+      this.draw();
     }, RESIZE_SETTLE_MS);
+  }
+
+  /** Scatters the stars over the space as it is now, sharp on a high-density screen. */
+  private draw(): void {
+    const canvas = this.sky().nativeElement;
+    const context = canvas.getContext('2d');
+    if (context === null) return;
+    const { clientWidth: width, clientHeight: height } = this.host.nativeElement;
+    const scale = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    context.setTransform(scale, 0, 0, scale, 0, 0);
+    context.clearRect(0, 0, width, height);
+    for (const star of scatterStars(width, height, STAR_DENSITY, Math.random)) {
+      context.beginPath();
+      context.arc(star.x, star.y, STAR_RADIUS, 0, Math.PI * 2);
+      context.fillStyle = `rgba(255, 255, 255, ${star.opacity.toFixed(2)})`;
+      context.fill();
+    }
   }
 }

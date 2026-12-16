@@ -48,11 +48,26 @@ app-globe-view {
 .globe-caption {
   position: absolute;
   left: 1.25rem;
+  right: 4.5rem;
   bottom: 0.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
   margin: 0;
   font-size: 0.75rem;
   color: var(--muted);
   pointer-events: none;
+}
+
+.globe-caption-hint {
+  color: var(--faint);
+}
+
+/* #73: a phone keeps only play/pause; About & privacy says what the Replay is. */
+@media (max-width: 47.5rem) {
+  .globe-caption-hint {
+    display: none;
+  }
 }
 
 /* globe.gl places these by their top-left corner: shift them so the point is their centre. */
@@ -101,16 +116,17 @@ app-globe-view {
   white-space: nowrap;
 }
 
-/* The Replay's packet (FR-19): a bright dot with a glow, in the arcs' colour, that never takes a click. */
+/*
+ * The Replay's packet (FR-19): a Packet Pale dot, no glow and never amber, which is the selection's
+ * (#68), and it never takes a click. A Space ring keeps it apart from the arc it rides.
+ */
 .globe-packet {
   pointer-events: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: #fff4e0;
-  box-shadow:
-    0 0 6px 2px rgb(255 170 80 / 0.9),
-    0 0 14px 4px rgb(255 170 80 / 0.4);
+  box-shadow: 0 0 0 1.5px var(--globe-background);
   transform: translate(-50%, -50%);
 }
 
@@ -179,7 +195,7 @@ app-globe-view {
   background: var(--raised);
   color: var(--text);
   box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
-  font-size: 0.85rem;
+  font-size: 0.8125rem;
   text-align: left;
 }
 
@@ -207,7 +223,8 @@ app-globe-view {
   cursor: pointer;
 }
 
+/* A neutral lift, a step above the box's Raised (#68): amber is for selection and focus, which keeps its ring. */
 .globe-country-list-box button:hover,
 .globe-country-list-box button:focus-visible {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  background: var(--line);
 }

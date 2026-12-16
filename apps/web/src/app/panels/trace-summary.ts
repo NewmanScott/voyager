@@ -1,13 +1,12 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, type OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type OnInit, type Signal, computed, inject, input, output, signal } from '@angular/core';
 import type { Destination, TraceSummary } from '@voyager/contracts';
-import { PREFERS_REDUCED_MOTION } from '../globe/replay-player';
-import { COUNT_UP_MS, CountUp, CountedOnce } from './count-up';
+import { CountUp, CountedOnce } from './count-up';
 import { destinationLocationText, destinationNetworkText, hopCountText, totalRttText } from './route-text';
 
 /**
  * The Hop counts, whether the Destination answered, the total RTT, and the Destination's network
  * and approximate location, of a ready Trace (FR-10). As it arrives, the Hop total and the total RTT
- * count up once (FR-47), unless the Viewer prefers reduced motion.
+ * count up once (FR-45), unless the Viewer prefers reduced motion.
  */
 @Component({
   selector: 'app-trace-summary',
@@ -46,22 +45,12 @@ export class TraceSummaryPanel implements OnInit {
   readonly explainable = input(false);
   readonly explain = output();
 
-  private readonly reducedMotion = inject(PREFERS_REDUCED_MOTION);
   private readonly countedOnce = inject(CountedOnce);
-  private readonly destroyRef = inject(DestroyRef);
-  /** The numbers are counting up: only while this summary first shows (FR-47). */
-  protected readonly counting = signal(false);
+  /** The numbers are counting up: only while this summary first shows (FR-45). */
+  protected counting: Signal<boolean> = signal(false);
 
   ngOnInit(): void {
-    if (this.reducedMotion() || !this.countedOnce.first(this.summary())) return;
-    this.counting.set(true);
-    // Back to plain text just before the ticker lands, so the line settles on the measured value itself.
-    const settle = setTimeout(() => {
-      this.counting.set(false);
-    }, COUNT_UP_MS - 100);
-    this.destroyRef.onDestroy(() => {
-      clearTimeout(settle);
-    });
+    this.counting = this.countedOnce.counting(this.summary());
   }
 
   protected readonly hopCounts = computed(() => hopCountText(this.summary()));

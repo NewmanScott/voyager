@@ -124,6 +124,14 @@ _Avoid_: User location, origin, home
 The animation that moves packet markers along a completed Route's drawn arcs, each arc taking time in proportion to the round-trip time it adds, then loops. It can be paused, restarted and sped up or slowed down.
 _Avoid_: Packet capture, live view, simulation
 
+**Hop strip**:
+The Route in order along the bottom of the stage, under the globe: an Origin chip, then one chip per Hop, with the Replay controls at its left end. It shares the one selection with the globe and the hop list, and holds the popup of a Hop with no marker.
+_Avoid_: Route strip, timeline, breadcrumb
+
+**Chip**:
+One stop of the Hop strip: the Origin or one Hop, with its number, its place or quiet label, and its average round-trip time.
+_Avoid_: Pill, tag, card
+
 ## Learning
 
 **Walkthrough**:
