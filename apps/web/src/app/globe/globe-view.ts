@@ -122,8 +122,10 @@ const CAMERA_MS = 600;
 const ARC_RGB = '255, 170, 80';
 const ARC_COLOUR = `rgba(${ARC_RGB}, 0.9)`;
 const FAINT_ARC_COLOUR = `rgba(${ARC_RGB}, 0.35)`;
-/** The space around the globe. The stylesheet reads it as `--globe-background`. */
+/** The space's colour, which the markers' edges and the gap labels are cut from. The stylesheet reads it as `--globe-background`. */
 const BACKGROUND_COLOUR = '#0b1020';
+/** The canvas itself is clear, so the page's space (and its stars, FR-47) shows around the globe. */
+const CLEAR = 'rgba(0, 0, 0, 0)';
 const LAND_COLOUR = '#24483f';
 const LAND_ALTITUDE = 0.004;
 /**
@@ -413,7 +415,7 @@ export class GlobeViewComponent {
     return new Globe(element)
       .width(element.clientWidth)
       .height(element.clientHeight)
-      .backgroundColor(BACKGROUND_COLOUR)
+      .backgroundColor(CLEAR)
       .polygonCapColor((polygon: object) => (isShaded(polygon) ? countryColour(polygon.country) : LAND_COLOUR))
       .polygonSideColor(() => 'rgba(0, 0, 0, 0)')
       .polygonStrokeColor((polygon: object) => (isShaded(polygon) ? COUNTRY_OUTLINE_COLOUR : LAND_OUTLINE_COLOUR))

@@ -204,6 +204,10 @@
 <!-- FR-15: the main view, filling the rest of the screen. Without WebGL the 2D route summary takes its place (FR-27). -->
 <section class="stage" aria-label="Route map">
   <div class="stage-view">
+    <!-- FR-47: still stars behind a working globe, seen through its clear background; never behind the 2D summary. -->
+    @if (globeWorking()) {
+      <app-space-backdrop />
+    }
     @if (webGl) {
       <app-globe-view
         [markers]="globeRoute().markers"
