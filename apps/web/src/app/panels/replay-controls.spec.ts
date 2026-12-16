@@ -1,13 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/angular';
-import type { ReplayClock, ReplaySpeed } from '../globe/replay';
+import type { ReplaySpeed } from '../globe/replay';
 import { ReplayControls } from './replay-controls';
 
-async function renderControls(clock: Partial<ReplayClock> = {}) {
+async function renderControls(state: { playing?: boolean; speed?: ReplaySpeed } = {}) {
   const togglePlaying = vi.fn<() => void>();
   const restart = vi.fn<() => void>();
   const speedChange = vi.fn<(speed: ReplaySpeed) => void>();
   const view = await render(ReplayControls, {
-    inputs: { clock: { elapsedMs: 0, speed: 1, playing: true, ...clock } },
+    inputs: { speed: 1, playing: true, ...state },
     on: { togglePlaying, restart, speedChange },
   });
   return { ...view, togglePlaying, restart, speedChange };

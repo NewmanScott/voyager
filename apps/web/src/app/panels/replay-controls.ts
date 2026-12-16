@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/replay';
+import { REPLAY_SPEEDS, type ReplaySpeed } from '../globe/replay';
 
 /**
  * The Replay's controls (FR-22), at the Hop strip's left end (FR-46): play or pause, restart, and
@@ -16,9 +16,9 @@ import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/repl
       <h2 id="replay-heading" class="visually-hidden">Replay</h2>
       <div class="controls">
         <!-- #76: drawn, not written, so the controls leave the strip's band to its chips. Named for assistive technology. -->
-        <button type="button" class="play icon" [attr.aria-label]="clock().playing ? 'Pause' : 'Play'" aria-describedby="replay-hint" (click)="togglePlaying.emit()">
+        <button type="button" class="play icon" [attr.aria-label]="playing() ? 'Pause' : 'Play'" aria-describedby="replay-hint" (click)="togglePlaying.emit()">
           <svg viewBox="0 0 16 16" aria-hidden="true">
-            @if (clock().playing) {
+            @if (playing()) {
               <rect x="3.5" y="3" width="3" height="10" rx="0.75" />
               <rect x="9.5" y="3" width="3" height="10" rx="0.75" />
             } @else {
@@ -35,15 +35,15 @@ import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/repl
         <fieldset role="radiogroup" aria-labelledby="replay-speed-legend">
           <legend id="replay-speed-legend" class="visually-hidden">Speed</legend>
           <span class="speeds">
-            @for (speed of SPEEDS; track speed) {
+            @for (option of SPEEDS; track option) {
               <label>
                 <input
                   type="radio"
                   name="replay-speed"
-                  [value]="speed"
-                  [checked]="speed === clock().speed"
-                  (change)="speedChange.emit(speed)"
-                />{{ speed }}×
+                  [value]="option"
+                  [checked]="option === speed()"
+                  (change)="speedChange.emit(option)"
+                />{{ option }}×
               </label>
             }
           </span>
@@ -168,7 +168,8 @@ import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/repl
   `,
 })
 export class ReplayControls {
-  readonly clock = input.required<ReplayClock>();
+  readonly playing = input.required<boolean>();
+  readonly speed = input.required<ReplaySpeed>();
   readonly togglePlaying = output();
   readonly restart = output();
   readonly speedChange = output<ReplaySpeed>();

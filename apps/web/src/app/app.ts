@@ -119,7 +119,7 @@ export class App {
   protected readonly replayable = computed(
     () => this.globeWorking() && this.trace.phase() === 'ready' && this.replaySegments().length > 0,
   );
-  /** Where the globe draws the packet; `null` with no Replay. */
+  /** Where the globe draws the packet; `null` with no Replay. Only the globe reads it, so a frame changes nothing else (#68). */
   protected readonly packet = computed(() => {
     const clock = this.replay.clock();
     return clock === null || !this.replayable() ? null : replayPacket(this.replaySegments(), clock.elapsedMs);

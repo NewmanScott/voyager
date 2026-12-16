@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { effect } from '@angular/core';
 import { ANIMATION_FRAMES, PREFERS_REDUCED_MOTION, ReplayPlayer, type AnimationFrames } from './replay-player';
 
 /** Frames the test fires by hand, at the times it chooses. */
@@ -118,5 +119,30 @@ describe('ReplayPlayer (FR-19, FR-22, FR-23)', () => {
 
     player.start();
     expect(player.clock()).toEqual({ elapsedMs: 0, speed: 1, playing: true });
+  });
+});
+
+describe('ReplayPlayer: what the controls read (#68 P1)', () => {
+  it('says whether it is playing, and at what speed, changing only when they do, never each frame', () => {
+    const { player, frames } = setUp();
+    const seen: unknown[] = [];
+    const watcher = TestBed.runInInjectionContext(() =>
+      effect(() => {
+        seen.push(player.controls());
+      }),
+    );
+    TestBed.tick();
+
+    player.start();
+    TestBed.tick();
+    for (const timeMs of [1000, 1016, 1032, 1048]) {
+      frames.fire(timeMs);
+      TestBed.tick();
+    }
+    player.setSpeed(2);
+    TestBed.tick();
+
+    expect(seen).toEqual([null, { playing: true, speed: 1 }, { playing: true, speed: 2 }]);
+    watcher.destroy();
   });
 });

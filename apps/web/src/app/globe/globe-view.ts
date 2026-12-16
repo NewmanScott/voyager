@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   InjectionToken,
+  type Signal,
   ViewEncapsulation,
   afterNextRender,
   computed,
@@ -116,6 +117,9 @@ const ofElement =
   (element: object): T =>
     read(element as GlobeElement);
 
+/** No Replay, so no packet. */
+const NO_PACKET: Signal<PacketPoint | null> = signal(null).asReadonly();
+
 const ZOOM_STEP = 0.7;
 const MIN_ALTITUDE = 0.3;
 const CAMERA_MS = 600;
@@ -208,8 +212,12 @@ export class GlobeViewComponent {
   readonly countries = input.required<readonly GlobeCountry[]>();
   /** The Hop the camera points at: each new request turns it there, even to the same Hop. */
   readonly focusedHopId = input<HopFocus | null>(null);
-  /** Where the Replay's packet is, on its arc (FR-19); `null` when there is no Replay. */
-  readonly packet = input<PacketPoint | null>(null);
+  /**
+   * Where the Replay's packet is, on its arc (FR-19); `null` when there is no Replay. Given as a
+   * signal, read here only, so a frame of the Replay moves the packet without the page that hands it
+   * over being checked again (#68).
+   */
+  readonly packet = input<Signal<PacketPoint | null>>(NO_PACKET);
   /** The Viewer Location's marker: apart from the Route, joined to nothing (FR-15); `null` without a point. */
   readonly viewer = input<ViewerMarker | null>(null);
   readonly markerClick = output<GlobeMarker>();
@@ -233,6 +241,8 @@ export class GlobeViewComponent {
   private readonly view = viewChild.required<ElementRef<HTMLElement>>('view');
   private readonly popup = viewChild.required<ElementRef<HTMLElement>>('popup');
   private readonly countryList = viewChild.required<ElementRef<HTMLElement>>('countryList');
+  /** Every element on the globe but the packet, as last placed. */
+  private readonly groundElements = signal<readonly GlobeElement[]>([]);
   /** The HTML elements on the globe, by key, so each is made once and then updated. */
   private readonly placed = new Map<string, GlobeElement>();
   /** The markers as last given, by id, so a marker's events report it as it is now. */
@@ -312,28 +322,34 @@ export class GlobeViewComponent {
       globe.polygonsData([...library.land, ...this.shadedPolygons()]);
     });
 
+    // The elements on the ground change only with the Route, the popup and the Viewer Location...
     effect(() => {
-      const globe = this.globe();
-      if (globe === null) return;
+      if (this.globe() === null) return;
       const anchor = popupPoint(this.markers(), this.shaded(), this.clickedAt);
       const open = this.openShadedCountry() === null ? null : this.openCountry();
-      const packet = this.packet();
       const viewer = this.viewer();
-      const elements = [
+      this.groundElements.set([
         ...(viewer === null ? [] : [this.viewerElement(viewer)]),
         ...this.markers().map((marker) => this.markerElement(marker)),
         ...this.labels().map((gap) => this.gapLabel(gap)),
         ...(anchor === null ? [] : [this.popupAnchor(anchor)]),
         ...(open === null ? [] : [this.countryListAnchor(open)]),
-        ...(packet === null ? [] : [this.packetElement(packet)]),
-      ];
-      for (const [key, placed] of this.placed) if (!elements.includes(placed)) this.placed.delete(key);
+      ]);
       if (anchor === null) this.park(this.popup().nativeElement);
       if (open === null) this.park(this.countryList().nativeElement);
+    });
+
+    // ...while the packet moves every frame of a Replay: then only it changes, nothing else (#68).
+    effect(() => {
+      const globe = this.globe();
+      if (globe === null) return;
+      const packet = this.packet()();
+      const elements = [...this.groundElements(), ...(packet === null ? [] : [this.packetElement(packet)])];
+      for (const [key, placed] of this.placed) if (!elements.includes(placed)) this.placed.delete(key);
       globe.htmlElementsData(elements);
     });
 
-    // Apart from the elements, which the packet moves every frame: globe.gl rebuilds arcs it is given.
+    // Apart from the elements, as globe.gl rebuilds the arcs it is given.
     effect(() => {
       this.globe()?.arcsData([...this.arcs()]);
     });

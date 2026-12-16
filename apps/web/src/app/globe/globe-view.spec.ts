@@ -1,3 +1,4 @@
+import { type Signal, type WritableSignal, signal } from '@angular/core';
 import { render, screen, within } from '@testing-library/angular';
 import { CountryCode, type CountryShape } from '@voyager/contracts';
 import type { GlobeInstance } from 'globe.gl';
@@ -124,7 +125,7 @@ async function renderGlobe(
     labels?: GlobeLabel[];
     countries?: GlobeCountry[];
     focusedHopId?: HopFocus | null;
-    packet?: PacketPoint | null;
+    packet?: Signal<PacketPoint | null>;
     viewer?: ViewerMarker | null;
   } = {},
   load: () => Promise<GlobeLibrary> = () => Promise.resolve(libraryOf()),
@@ -136,7 +137,7 @@ async function renderGlobe(
   const countryHopPick = vi.fn<(hopIndex: number) => void>();
   const countryShapesLoad = vi.fn<(countries: ReadonlySet<CountryCode>) => void>();
   const view = await render(GlobeViewComponent, {
-    inputs: { markers: [ORIGIN, HOP], arcs: [GAP], labels: [LABEL], countries: [], focusedHopId: null, packet: null, viewer: null, ...inputs },
+    inputs: { markers: [ORIGIN, HOP], arcs: [GAP], labels: [LABEL], countries: [], focusedHopId: null, viewer: null, ...inputs },
     on: { markerClick, markerHover, loadFailure, countryHopPick, countryShapesLoad },
     providers: [{ provide: GLOBE_LIBRARY, useValue: load }],
   });
@@ -178,6 +179,10 @@ async function renderWithPopup(markers: GlobeMarker[], countries: GlobeCountry[]
 
 describe('GlobeViewComponent: the Replay packet (FR-19)', () => {
   const PACKET: PacketPoint = { lat: 45, lng: -40, altitude: 0.2 };
+  let packet: WritableSignal<PacketPoint | null>;
+  beforeEach(() => {
+    packet = signal(PACKET);
+  });
 
   /** The packet as globe.gl is given it: its element and where it is placed. */
   function packetOf(fake: FakeGlobe) {
@@ -190,7 +195,7 @@ describe('GlobeViewComponent: the Replay packet (FR-19)', () => {
   }
 
   it('draws the packet at its point, above the globe on its arc', async () => {
-    const { globe } = await renderGlobe({ packet: PACKET });
+    const { globe } = await renderGlobe({ packet });
     const fake = globe();
     if (!fake) throw new Error('no globe');
 
@@ -199,7 +204,7 @@ describe('GlobeViewComponent: the Replay packet (FR-19)', () => {
   });
 
   it('draws no packet without a Replay', async () => {
-    const { globe } = await renderGlobe({ packet: null });
+    const { globe } = await renderGlobe({ packet: signal(null) });
     const fake = globe();
     if (!fake) throw new Error('no globe');
 
@@ -207,18 +212,41 @@ describe('GlobeViewComponent: the Replay packet (FR-19)', () => {
   });
 
   it('moves the packet at once, without handing globe.gl the arcs again', async () => {
-    const { globe, rerender, detectChanges } = await renderGlobe({ packet: PACKET });
+    const { globe, detectChanges } = await renderGlobe({ packet });
     const fake = globe();
     if (!fake) throw new Error('no globe');
     const arcsGiven = fake.calls.filter(([method]) => method === 'arcsData').length;
 
-    await rerender({ partialUpdate: true, inputs: { packet: { lat: 46, lng: -39, altitude: 0.21 } } });
+    packet.set({ lat: 46, lng: -39, altitude: 0.21 });
     detectChanges();
 
     expect(packetOf(fake)).toMatchObject({ lat: 46, lng: -39, altitude: 0.21 });
     expect(fake.calls.filter(([method]) => method === 'arcsData')).toHaveLength(arcsGiven);
     // A tween would trail the packet behind its point.
     expect(fake.last('htmlTransitionDuration')).toEqual([0]);
+  });
+
+  it('changes nothing but the packet as it moves: no marker, label or popup is touched each frame (#68 P1)', async () => {
+    const { globe, detectChanges, container } = await renderGlobe({ packet });
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+    const [data] = fake.last('htmlElementsData') ?? [];
+    if (!Array.isArray(data)) throw new Error('No HTML elements given to the globe');
+    const changed: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) changed.push(`${(record.target as Element).className} ${record.type} ${record.attributeName ?? ''}`);
+    });
+    for (const target of [container, ...data.map((_datum, i) => htmlElementAt(fake, i))]) {
+      observer.observe(target, { subtree: true, attributes: true, childList: true, characterData: true });
+    }
+
+    packet.set({ lat: 46, lng: -39, altitude: 0.21 });
+    detectChanges();
+    await settle();
+
+    expect(changed).toEqual([]);
+    expect(packetOf(fake)).toMatchObject({ lat: 46, lng: -39, altitude: 0.21 });
+    observer.disconnect();
   });
 
   it('raises the arcs by the scale the packet follows', async () => {

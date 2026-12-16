@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, InjectionToken, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, InjectionToken, computed, inject, signal } from '@angular/core';
 import { advance, startClock, type ReplayClock, type ReplaySpeed } from './replay';
 
 /** The browser's animation frames, so tests can fire them by hand. */
@@ -36,8 +36,19 @@ export class ReplayPlayer {
   /** The time of the last frame counted; `null` until the first frame since playing. */
   private lastFrameMs: number | null = null;
 
-  /** The Replay's clock; `null` when there is no Replay. */
+  /** The Replay's clock, new each frame while playing; `null` when there is no Replay. */
   readonly clock = this.state.asReadonly();
+  /**
+   * Whether it is playing, and at what speed: what its controls show. Unlike the clock, it changes
+   * only when they do, so a frame re-renders only what follows the packet (#68).
+   */
+  readonly controls = computed(
+    () => {
+      const clock = this.state();
+      return clock === null ? null : { playing: clock.playing, speed: clock.speed };
+    },
+    { equal: (a, b) => a?.playing === b?.playing && a?.speed === b?.speed },
+  );
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {

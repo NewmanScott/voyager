@@ -215,7 +215,7 @@
         [labels]="globeRoute().labels"
         [countries]="globeRoute().countries"
         [focusedHopId]="focusedHopId()"
-        [packet]="packet()"
+        [packet]="packet"
         [viewer]="viewerLocationView().marker"
         (markerClick)="onMarkerClick($event)"
         (countryHopPick)="select($event)"
@@ -240,10 +240,11 @@
   -->
   @if (trace.origin() !== null || trace.hops().length > 0) {
     <div class="stage-strip">
-      @if (replayable() && replay.clock(); as clock) {
+      @if (replayable() && replay.controls(); as controls) {
         <app-replay-controls
           class="strip-replay"
-          [clock]="clock"
+          [playing]="controls.playing"
+          [speed]="controls.speed"
           (togglePlaying)="replay.togglePlaying()"
           (restart)="replay.restart()"
           (speedChange)="replay.setSpeed($event)"
