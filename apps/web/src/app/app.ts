@@ -89,7 +89,7 @@ export class App {
     }),
   );
 
-  /** globe.gl could not be loaded, so, as without WebGL, every popup opens in the hop list (FR-27). */
+  /** globe.gl could not be loaded, so, as without WebGL, every popup opens at its chip (FR-27, #72). */
   protected readonly globeFailed = signal(false);
   /** There is a globe: WebGL is available and globe.gl loaded (FR-27). */
   protected readonly globeWorking = computed(() => this.webGl && !this.globeFailed());
@@ -98,7 +98,7 @@ export class App {
   /**
    * Whether the open popup sits on the globe (FR-17): at its marker, or at its country when it is
    * located only to a country the globe shades (#45). Any other Hop (Unplaced, Silent or Internal)
-   * has its popup under its row in the hop list instead, as without WebGL (FR-27).
+   * has its popup at its chip in the Hop strip instead, as without WebGL (FR-27, #72).
    */
   protected readonly popupOnGlobe = computed(
     () => this.globeWorking() && isPopupOnGlobe(this.globeRoute(), this.countriesWithShapes()),
@@ -132,7 +132,7 @@ export class App {
   /** The camera turns to a Hop each time the Viewer opens its popup, even the one already open (FR-14). */
   protected readonly focusedHopId = signal<HopFocus | null>(null);
 
-  /** The text of the open popup on the globe; `null` when none is open. */
+  /** The text of the open popup, on the globe or at its chip; `null` when none is open. */
   protected readonly popupDetails = computed(() =>
     selectionDetails(this.selectedHop(), {
       origin: this.trace.origin(),
@@ -181,19 +181,17 @@ export class App {
     () => new Set(this.lessons().flatMap((lesson) => (lesson.status === 'ready' ? [lesson.id] : []))),
   );
   /**
-   * The open Lesson's Hop when its popup is in the hop list rather than on the globe: the Lesson then
-   * offers to show it there, as opening the Lesson never scrolls away from it (#60).
+   * The open Lesson's Hop when its popup is at its chip in the Hop strip rather than on the globe: the
+   * Lesson then offers to take the Viewer there (#60, #72).
    */
-  protected readonly lessonHopInList = computed(() => {
+  protected readonly lessonHopAtChip = computed(() => {
     const hop = this.openLesson() === null ? null : this.lessonOpenedHop();
     return hop !== null && this.selectedHop() === hop && !this.popupOnGlobe() ? hop : null;
   });
   /** The Hop the open Lesson opened: its focus Hop, or the row whose "Explain" link opened it. */
   private readonly lessonOpenedHop = signal<number | null>(null);
-  /** A Hop picked by a Lesson opens its popup in the hop list where it is, without scrolling to it. */
-  protected readonly pickedByLesson = signal(false);
   private readonly walkthroughEntry = viewChild<ElementRef<HTMLButtonElement>>('walkthroughEntry');
-  private readonly hopList = viewChild(HopList);
+  private readonly hopStrip = viewChild(HopStrip);
   private readonly injector = inject(Injector);
 
   private readonly urlInput = viewChild.required<ElementRef<HTMLInputElement>>('urlInput');
@@ -220,7 +218,6 @@ export class App {
 
   /** Opens the popup of a Hop or the Origin, from the hop list or the globe, or closes it (`null`). */
   protected select(selection: HopSelection | null): void {
-    this.pickedByLesson.set(false);
     this.selectedHop.set(selection);
     if (typeof selection === 'number') this.focusedHopId.set({ hopId: selection });
   }
@@ -262,7 +259,7 @@ export class App {
 
   /**
    * Opens the Walkthrough at a Lesson: the first ready one by default. A Lesson about a Hop opens that
-   * Hop's popup the way a click on it would, on the globe or in the hop list (#59): its own focus Hop,
+   * Hop's popup the way a click on it would, on the globe or at its chip (#59, #72): its own focus Hop,
    * or `atHop`, the row whose "Explain" link opened it. The Replay is left as it is.
    */
   protected openWalkthrough(id: LessonId | null = null, atHop: number | null = null): void {
@@ -275,16 +272,15 @@ export class App {
     this.lessonOpenedHop.set(hop);
     if (hop === null) return;
     this.select(hop);
-    this.pickedByLesson.set(true);
   }
 
   /**
-   * The Lesson's "Show Hop N in the hop list": opens the Hops tab, scrolls to the Hop's row and gives
-   * its button the focus.
+   * The Lesson's "Show Hop N in the Route strip" (#72): selects the Hop, opening its popup at its chip
+   * again if the Viewer closed it, and gives its chip the focus. The open tab stays as it is.
    */
-  protected showInHopList(hop: number): void {
-    this.showTab('hops');
-    afterNextRender(() => this.hopList()?.reveal(hop), { injector: this.injector });
+  protected showInStrip(hop: number): void {
+    this.select(hop);
+    afterNextRender(() => this.hopStrip()?.focusChip(hop), { injector: this.injector });
   }
 
   /** A tab the Viewer picked: a Walkthrough already open there keeps the focus off its heading (#69). */

@@ -2,8 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   type ElementRef,
+  DestroyRef,
+  afterNextRender,
   afterRenderEffect,
   computed,
+  inject,
   input,
   output,
   signal,
@@ -16,6 +19,8 @@ import { hopChip, originChip } from './route-text';
 
 /** How far past a chip the strip scrolls to bring it into view, so the edge fade never hides it. */
 const SCROLL_MARGIN_PX = 32;
+/** How far a popup at a chip keeps from the strip's ends. */
+const POPUP_INSET_PX = 8;
 
 /**
  * The Hop strip (#70, FR-43): the Route in order along the bottom of the stage, an Origin chip then
@@ -23,12 +28,16 @@ const SCROLL_MARGIN_PX = 32;
  * hop list: a click selects, a hover or the focus highlights, and a selection made elsewhere marks
  * its chip and scrolls it into view. During a Replay the chip of the Hop the packet is at is marked
  * current and followed into view (#71, FR-46). One tab stop; the arrow keys, Home and End move between chips.
+ *
+ * The popup it is given as content (#72) opens above the selected chip and follows it as the strip
+ * scrolls, kept inside the strip's ends: the page gives it the popup of a Hop with no marker on the
+ * globe, and of every Hop without WebGL, so a selection never has to leave the tab the Viewer reads.
  */
 @Component({
   selector: 'app-hop-strip',
   changeDetection: ChangeDetectionStrategy.OnPush,
   // A click on a chip picks a Hop: it never closes the popup.
-  host: { [KEEPS_POPUP]: '', '(window:resize)': 'measureFades()' },
+  host: { [KEEPS_POPUP]: '', '(window:resize)': 'measureFades(); placePopup()' },
   template: `
     <ol
       #list
@@ -36,7 +45,7 @@ const SCROLL_MARGIN_PX = 32;
       aria-label="The Route, Hop by Hop"
       [class.fade-start]="fadeStart()"
       [class.fade-end]="fadeEnd()"
-      (scroll)="measureFades()"
+      (scroll)="measureFades(); placePopup()"
       (pointerenter)="pointerInside = true"
       (pointerleave)="pointerInside = false"
     >
@@ -72,11 +81,25 @@ const SCROLL_MARGIN_PX = 32;
         </li>
       }
     </ol>
+    <!-- Outside the list, whose sideways scroll would clip it. -->
+    <div #popup class="chip-popup"><ng-content /></div>
   `,
   styles: `
     :host {
+      position: relative;
       display: block;
       min-width: 0;
+    }
+    /* Above the strip, over the globe's lower edge, at the selected chip (placed by placePopup). */
+    .chip-popup {
+      position: absolute;
+      z-index: 3;
+      bottom: calc(100% + 0.375rem);
+      left: 0;
+      max-width: calc(100% - 1rem);
+    }
+    .chip-popup:empty {
+      display: none;
     }
     .chips {
       display: flex;
@@ -217,6 +240,8 @@ export class HopStrip {
   readonly currentHop = input<HopSelection | null>(null);
 
   private readonly list = viewChild.required<ElementRef<HTMLOListElement>>('list');
+  private readonly popup = viewChild.required<ElementRef<HTMLElement>>('popup');
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly chips = computed(() => {
     const origin = this.origin();
@@ -264,6 +289,51 @@ export class HopStrip {
         this.measureFades();
       });
     });
+    // The popup given as content opens at the selected chip. Placed when the selection or the chips
+    // change, and when the popup changes size (it arrives, or its Hop is enriched); never on every
+    // render, as the Replay renders the page each frame.
+    afterRenderEffect(() => {
+      this.selectedHop();
+      this.chips();
+      untracked(() => {
+        this.placePopup();
+      });
+    });
+    afterNextRender(() => {
+      // jsdom has no ResizeObserver.
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(() => {
+        this.placePopup();
+      });
+      observer.observe(this.popup().nativeElement);
+      this.destroyRef.onDestroy(() => {
+        observer.disconnect();
+      });
+    });
+  }
+
+  /** Moves this chip into focus, so the Viewer is taken to the Hop there (a Lesson's "Show Hop N"). */
+  focusChip(selection: HopSelection): void {
+    const position = this.chips().findIndex((chip) => chip.selection === selection);
+    this.list().nativeElement.querySelectorAll<HTMLButtonElement>('button')[position]?.focus();
+  }
+
+  /**
+   * Lines the popup up with the selected chip's start, as the strip scrolls, without letting it run
+   * past either end of the strip.
+   */
+  protected placePopup(): void {
+    const popup = this.popup().nativeElement;
+    if (popup.childElementCount === 0) return;
+    const position = this.chips().findIndex((chip) => chip.selection === this.selectedHop());
+    const chip = this.list().nativeElement.querySelectorAll<HTMLButtonElement>('button')[position];
+    // Placed against its containing block: this strip, or the page's band around it and the Replay
+    // controls (#71), so the popup may reach over them rather than cover them.
+    const host = popup.offsetParent instanceof HTMLElement ? popup.offsetParent : popup.parentElement;
+    if (chip === undefined || host === null) return;
+    const chipStart = chip.getBoundingClientRect().left - host.getBoundingClientRect().left;
+    const latest = host.clientWidth - popup.offsetWidth - POPUP_INSET_PX;
+    popup.style.left = `${String(Math.max(POPUP_INSET_PX, Math.min(chipStart, latest)))}px`;
   }
 
   /** Fades an edge only when chips lie beyond it. */

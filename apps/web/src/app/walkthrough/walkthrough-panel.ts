@@ -99,13 +99,13 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
         @for (paragraph of lesson().whatHappened; track $index) {
           <p>{{ paragraph }}</p>
         }
-        <!-- #60: the Hop's popup opened in the hop list, which a Lesson never scrolls to by itself. -->
-        @if (hopInList(); as hop) {
+        <!-- #60, #72: the Hop's popup opened at its chip in the Route strip, off the globe. -->
+        @if (hopAtChip(); as hop) {
           <p class="hop-elsewhere">
             @if (globe()) {
               Hop {{ hop }} has no marker on the globe.
             }
-            <button type="button" class="explain-link" (click)="showInHopList.emit(hop)">Show Hop {{ hop }} in the hop list</button>
+            <button type="button" class="explain-link" (click)="showInStrip.emit(hop)">Show Hop {{ hop }} in the Route strip</button>
           </p>
         }
         <details>
@@ -287,8 +287,8 @@ export class WalkthroughPanel {
   readonly lessons = input.required<readonly Lesson[]>();
   /** The open Lesson. */
   readonly lesson = input.required<ReadyLesson>();
-  /** The Hop the Lesson opened, when its popup is in the hop list rather than on the globe; else `null`. */
-  readonly hopInList = input<number | null>(null);
+  /** The Hop the Lesson opened, when its popup is at its chip in the Route strip rather than on the globe; else `null`. */
+  readonly hopAtChip = input<number | null>(null);
   /** Whether there is a globe, so the Lesson can say the Hop is not on it. */
   readonly globe = input(false);
   /** The Trace failed: the last Lesson leads back to the URL field instead of closing. */
@@ -300,7 +300,7 @@ export class WalkthroughPanel {
   readonly focusOnOpen = input(true);
   readonly lessonChange = output<LessonId>();
   readonly tryAnother = output();
-  readonly showInHopList = output<number>();
+  readonly showInStrip = output<number>();
   readonly closed = output();
 
   protected readonly previous = computed(() => adjacentReadyLesson(this.lessons(), this.lesson().id, -1));

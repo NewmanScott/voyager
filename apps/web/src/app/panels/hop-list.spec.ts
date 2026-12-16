@@ -22,13 +22,11 @@ const HOPS: Hop[] = [
   },
 ];
 
-async function renderList(
-  inputs: { selectedHop?: HopSelection | null; highlightedHop?: HopSelection | null; inlinePopup?: boolean } = {},
-) {
+async function renderList(inputs: { selectedHop?: HopSelection | null; highlightedHop?: HopSelection | null } = {}) {
   const selectedHopChange = vi.fn<(hop: HopSelection | null) => void>();
   const highlightedHopChange = vi.fn<(hop: HopSelection | null) => void>();
   const view = await render(HopList, {
-    inputs: { hops: HOPS, destinationIp: null, selectedHop: null, highlightedHop: null, inlinePopup: false, ...inputs },
+    inputs: { hops: HOPS, selectedHop: null, highlightedHop: null, ...inputs },
     on: { selectedHopChange, highlightedHopChange },
   });
   return { ...view, selectedHopChange, highlightedHopChange };
@@ -109,43 +107,26 @@ describe('HopList: linked to the globe (FR-14)', () => {
     expect(rowOf('Hop 2').classList).toContain('highlighted');
   });
 
-  it('leaves the popup to the globe when there is one', async () => {
+  it('never shows a popup: the globe or the Hop strip holds it (#72)', async () => {
     await renderList({ selectedHop: 3 });
 
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Hop 3' }).getAttribute('aria-expanded')).toBe('true');
   });
 });
 
+/*
+ * #72: without WebGL, or for a Hop with no marker, the popup opens at its chip in the Hop strip, not
+ * under its row. What these tests checked here (the popup's text and why the Hop is not on the globe,
+ * the focus staying put as it opens, Escape closing it) is now checked at the chip, in the App's tests
+ * of the Hop strip (viewer-shell.spec.ts).
+ */
 describe('HopList without WebGL (FR-27)', () => {
-  it('shows the popup under the selected row, with why the Hop is not on the globe', async () => {
-    await renderList({ selectedHop: 3, inlinePopup: true });
+  it('marks the selected row, with no popup under it', async () => {
+    await renderList({ selectedHop: 3 });
 
-    const dialog = screen.getByRole('dialog', { name: 'Hop 3' });
-    expect(dialog.textContent).toContain('Not placed: country only');
-    expect(dialog.closest('tr')?.previousElementSibling).toBe(rowOf('Hop 3'));
-  });
-
-  it('scrolls the popup into view as it opens, leaving focus on the Hop button (NFR-4)', async () => {
-    // Spies on the test setup's stub: jsdom has no scrollIntoView.
-    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
-    const { rerender, detectChanges } = await renderList({ inlinePopup: true });
-    const button = screen.getByRole('button', { name: 'Hop 3' });
-    button.focus();
-
-    await rerender({ partialUpdate: true, inputs: { selectedHop: 3 } });
-    detectChanges();
-
-    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
-    const [target] = scrolled.mock.contexts;
-    expect(target instanceof Element && target.contains(screen.getByRole('dialog', { name: 'Hop 3' }))).toBe(true);
-    expect(document.activeElement).toBe(button);
-  });
-
-  it('closes the popup on Escape', async () => {
-    const { selectedHopChange } = await renderList({ selectedHop: 3, inlinePopup: true });
-
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-
-    expect(selectedHopChange).toHaveBeenCalledWith(null);
+    expect(rowOf('Hop 3').classList).toContain('selected');
+    expect(screen.getAllByRole('row')).toHaveLength(HOPS.length + 1);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
