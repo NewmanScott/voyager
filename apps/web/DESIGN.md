@@ -113,7 +113,7 @@ components:
 
 Voyager is an instrument read at night: one dark console wrapped around a globe hanging in its own space. The page and the stage are the same colour (the globe's space, #0b1020), so the docked panel, the globe and the Hop strip read as one scene rather than a page with a picture on it. The globe is the hero (PRODUCT.md principle 5); everything else is quiet, tabular and exact, the way a measuring instrument is, so the Viewer's eye goes to the Route and to the numbers this Trace measured.
 
-Colour carries meaning, never mood. Amber is the arcs' colour and nothing else may borrow it except selection and focus; measured data has its own blue; warnings are yellow and failures salmon. Decoration is allowed only where it can't be mistaken for data and never moves while the Viewer reads: still stars behind the globe, and the Trace summary's numbers counting up once as they arrive (FR-47). Reduced motion gets no motion at all beyond what the Viewer starts.
+Colour carries meaning, never mood. Amber is the arcs' colour and nothing else may borrow it except selection and focus; measured data has its own blue; warnings are yellow and failures salmon. Decoration is allowed only where it can't be mistaken for data and never moves while the Viewer reads: still stars behind the globe, and the Trace summary's numbers counting up once as they arrive (FR-45). Reduced motion gets no motion at all beyond what the Viewer starts.
 
 Rejected on purpose: a light theme, a brand mark or logo, gradient or glowing text, glass panels, cards as page structure, any amber that isn't selection or focus, and animation that loops behind reading.
 
@@ -203,7 +203,7 @@ Gently rounded, small radii: 0.375rem for buttons, inputs, popups and the error 
 
 **Notices.** Warnings in a Warn-tinted box with a Warn hairline; the error box in Danger tones, always first in the panel.
 
-**Decoration.** Still, faint white stars behind the globe (NGXUI starry sky, no twinkle, no shooting stars), hidden from assistive technology; the Trace summary's Hop total and total RTT count up once for about a second (NGXUI number ticker), shown at once under reduced motion.
+**Decoration.** Still, faint white stars behind the globe, drawn once onto a canvas (no twinkle, no shooting stars, no animation frames), hidden from assistive technology; the Trace summary's Hop total and total RTT count up once for about a second (NGXUI number ticker), shown at once under reduced motion.
 
 ## Do's and Don'ts
 
