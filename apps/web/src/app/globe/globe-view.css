@@ -70,16 +70,31 @@ app-globe-view {
   }
 }
 
-/* globe.gl places these by their top-left corner: shift them so the point is their centre. */
+/*
+ * globe.gl places these by their top-left corner: shift them so the point is their centre.
+ * Small dots that mark a place without covering it (#78). They are buttons, so they undo the page's
+ * 2.25rem button height, which stretched them into capsules.
+ */
 .globe-marker {
+  position: relative;
   pointer-events: auto;
   cursor: pointer;
-  width: 12px;
-  height: 12px;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  min-width: 0;
+  min-height: 0;
   padding: 0;
-  border: 2px solid var(--globe-background);
+  border: 1.5px solid var(--globe-background);
   background: var(--marker-colour);
   transform: translate(-50%, -50%);
+}
+
+/* A hit area wider than the dot, so a small marker is still easy to hover and click. */
+.globe-marker::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
 }
 
 .globe-marker--hop {
@@ -87,14 +102,14 @@ app-globe-view {
 }
 
 .globe-marker--origin {
-  width: 14px;
-  height: 14px;
+  width: 9px;
+  height: 9px;
   transform: translate(-50%, -50%) rotate(45deg);
 }
 
 .globe-marker--destination {
-  width: 16px;
-  height: 16px;
+  width: 11px;
+  height: 11px;
   border: 0;
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
