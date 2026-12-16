@@ -16,7 +16,7 @@ async function scrollsSideways(region: Locator): Promise<boolean> {
     const view = globalThis as unknown as { getComputedStyle(box: Box): { overflowX: string } };
     const root = element as unknown as Box;
     const boxes = [root, ...root.querySelectorAll('*')];
-    return boxes.some((box) => box.scrollWidth > box.clientWidth + 1 && ["auto", "scroll"].includes(view.getComputedStyle(box).overflowX));
+    return boxes.some((box) => box.scrollWidth > box.clientWidth + 1 && ['auto', 'scroll'].includes(view.getComputedStyle(box).overflowX));
   });
 }
 
