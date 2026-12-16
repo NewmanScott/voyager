@@ -74,6 +74,11 @@
         "displayName": "Land",
         "canonical": "#24483f"
       },
+      "ocean": {
+        "role": "globe",
+        "displayName": "Ocean",
+        "canonical": "#131c36"
+      },
       "land-outline": {
         "role": "globe",
         "displayName": "Land Outline",

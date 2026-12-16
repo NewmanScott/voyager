@@ -15,6 +15,14 @@ class FakeGlobe {
   static readonly instances: FakeGlobe[] = [];
   readonly calls: Call[] = [];
   pov = { lat: 10, lng: 20, altitude: 2 };
+  /** The globe's own material, as three.js would give it: the ocean. */
+  readonly material = {
+    colour: '',
+    specularColour: '',
+    shininess: 30,
+    color: { set: (value: string) => (this.material.colour = value) },
+    specular: { set: (value: string) => (this.material.specularColour = value) },
+  };
   readonly instance: GlobeInstance;
 
   constructor(readonly element: HTMLElement) {
@@ -27,6 +35,7 @@ class FakeGlobe {
           return (...args: unknown[]) => {
             this.calls.push([method, args]);
             if (method === 'pointOfView' && args.length === 0) return this.pov;
+            if (method === 'globeMaterial' && args.length === 0) return this.material;
             return proxy;
           };
         },
@@ -565,6 +574,12 @@ describe('GlobeViewComponent (ADR-0001)', () => {
 
     const [view] = (globe()?.last('pointOfView') ?? []) as [{ altitude: number }];
     expect(view.altitude).toBeGreaterThan(2);
+  });
+
+  it('paints the ocean a tone just above space, with no shine on it (#68 D8)', async () => {
+    const { globe } = await renderGlobe();
+
+    expect(globe()?.material).toMatchObject({ colour: '#131c36', specularColour: '#000000', shininess: 0 });
   });
 
   it('zooms in and out with the + and − buttons (FR-16)', async () => {

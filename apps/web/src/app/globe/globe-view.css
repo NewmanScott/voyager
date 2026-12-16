@@ -223,7 +223,8 @@ app-globe-view {
   cursor: pointer;
 }
 
+/* A neutral lift, a step above the box's Raised (#68): amber is for selection and focus, which keeps its ring. */
 .globe-country-list-box button:hover,
 .globe-country-list-box button:focus-visible {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  background: var(--line);
 }

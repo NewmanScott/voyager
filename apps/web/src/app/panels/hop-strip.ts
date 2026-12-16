@@ -19,8 +19,8 @@ import { rovingIndex } from '../core/roving-focus';
 import { type HopSelection, KEEPS_POPUP } from '../trace/selection';
 import { hopChip, originChip } from './route-text';
 
-/** How far past a chip the strip scrolls to bring it into view, so the edge fade never hides it. */
-const SCROLL_MARGIN_PX = 32;
+/** How far past a chip the strip scrolls to bring it into view: the edge fade's width, so it never hides it. */
+const SCROLL_MARGIN_PX = 40;
 /** How far a popup at a chip keeps from the strip's ends. */
 const POPUP_INSET_PX = 8;
 
@@ -113,6 +113,9 @@ const POPUP_INSET_PX = 8;
       scrollbar-width: thin;
       overscroll-behavior-x: contain;
       --fade: 2.5rem;
+      /* #68: a scroll that ends near a chip settles it just clear of the fade, so no chip rests cut mid-word at the edge. */
+      scroll-snap-type: x proximity;
+      scroll-padding-inline: var(--fade);
     }
     /*
      * A selection made elsewhere, or the Replay's packet (#71), glides its chip into view; under
@@ -137,6 +140,7 @@ const POPUP_INSET_PX = 8;
       display: flex;
       flex: none;
       align-items: center;
+      scroll-snap-align: start;
     }
     /* The line between chips: the Route itself, in the lines' quiet colour (amber is selection's). */
     li + li::before {

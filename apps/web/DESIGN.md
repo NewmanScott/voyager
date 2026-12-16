@@ -16,6 +16,7 @@ colors:
   danger: "#ff8a80"
   data-blue: "#7fb0ec"
   land: "#24483f"
+  ocean: "#131c36"
   land-outline: "#4f7d70"
   packet: "#fff4e0"
   viewer-blue: "#7cb8ff"
@@ -144,6 +145,7 @@ A night palette of three blue-black layers, cool grey text, one warm accent rese
 - **Control Edge** (#5d6988): edges that must reach 3:1 against the panel (the URL field, the Destination chip, the strip's connecting lines).
 - **Text** (#e7ecf6), **Muted** (#a3aec6) for labels and secondary lines, **Faint** (#7f8aa5) for hints, placeholders and credits.
 - **Land** (#24483f) with **Land Outline** (#4f7d70): the globe's continents, deliberately dull so the arcs carry the eye.
+- **Ocean** (#131c36): the globe's sphere, a tone just above Space so the globe reads as a body, never a hole in the sky; matte, with no specular highlight (#68).
 - **Warn** (#f5c451) for Warnings and "Not placed" reasons; **Danger** (#ff8a80) for the error box.
 
 ### Named Rules

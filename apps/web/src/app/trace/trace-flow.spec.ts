@@ -1015,6 +1015,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
                 if (method === 'onPolygonClick' && typeof arg === 'function') clickPolygon = arg as typeof clickPolygon;
                 if (method === 'polygonsData' && Array.isArray(arg)) polygons = arg as object[];
                 if (method === 'pointOfView' && args.length === 0) return { lat: 0, lng: 0, altitude: 2 };
+                if (method === 'globeMaterial' && args.length === 0) return { color: { set: () => undefined }, specular: { set: () => undefined } };
                 return globe;
               };
             },

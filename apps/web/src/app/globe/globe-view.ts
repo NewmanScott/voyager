@@ -102,6 +102,13 @@ function isShaded(polygon: object): polygon is ShadedPolygon {
   return 'country' in polygon;
 }
 
+/** The parts of three.js's material for the globe's sphere that the ocean sets. */
+interface OceanMaterial {
+  color: { set(colour: string): unknown };
+  specular: { set(colour: string): unknown };
+  shininess: number;
+}
+
 /** A shaded country's list of Hops, open where the Viewer clicked it. */
 interface OpenCountry {
   id: string;
@@ -137,6 +144,8 @@ const BACKGROUND_COLOUR = '#0b1020';
 /** The canvas itself is clear, so the page's space (and its stars, FR-45) shows around the globe. */
 const CLEAR = 'rgba(0, 0, 0, 0)';
 const LAND_COLOUR = '#24483f';
+/** The ocean: a tone just above space, so the globe reads as a body, not a hole in the sky (#68). */
+const OCEAN_COLOUR = '#131c36';
 const LAND_ALTITUDE = 0.004;
 /**
  * A shaded country sits just above the land, in the arcs' colour, shaded faintly (#45): a
@@ -450,7 +459,13 @@ export class GlobeViewComponent {
   }
 
   private create({ Globe }: GlobeLibrary, element: HTMLElement): GlobeInstance {
-    return new Globe(element)
+    const globe = new Globe(element);
+    // three.js's Phong material: the ocean's colour, and no white highlight on it (#68).
+    const ocean = globe.globeMaterial() as unknown as OceanMaterial;
+    ocean.color.set(OCEAN_COLOUR);
+    ocean.specular.set('#000000');
+    ocean.shininess = 0;
+    return globe
       .width(element.clientWidth)
       .height(element.clientHeight)
       .backgroundColor(CLEAR)
