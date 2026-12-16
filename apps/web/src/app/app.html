@@ -216,6 +216,7 @@
         [countries]="globeRoute().countries"
         [focusedHopId]="focusedHopId()"
         [packet]="packet"
+        [replaying]="replayable()"
         [viewer]="viewerLocationView().marker"
         (markerClick)="onMarkerClick($event)"
         (countryHopPick)="select($event)"

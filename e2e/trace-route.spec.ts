@@ -232,10 +232,12 @@ test.describe('the Replay (#25)', () => {
     await replay.getByRole('button', { name: 'Play' }).click();
     await expect(replay.getByRole('button', { name: 'Pause' })).toBeVisible();
 
-    // Native radios: the arrow keys move between the speeds.
-    await replay.getByRole('radio', { name: '1×' }).focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(replay.getByRole('radio', { name: '2×' })).toBeChecked();
+    // One native select (#68): the keyboard picks a speed.
+    const speed = replay.getByRole('combobox', { name: 'Speed' });
+    await expect(speed).toHaveValue('1');
+    await speed.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(speed).toHaveValue('2');
   });
 
   test('starts paused when the Viewer prefers reduced motion (FR-23), the strip following it without smooth scrolling (#71)', async ({ page }) => {
@@ -267,7 +269,7 @@ test.describe('the Replay (#25)', () => {
     await expect(current).toHaveCount(1);
     // The recorded Route is Origin, Hop 3 and Hop 5 on the globe: over a loop the mark visits each.
     // At 0.25x each leg takes 800 ms, so a slow software-rendered frame can't skip one.
-    await replay.getByRole('radio', { name: '0.25×' }).check();
+    await replay.getByRole('combobox', { name: 'Speed' }).selectOption('0.25');
     const marked = await strip.evaluate(
       // The e2e project has no DOM types: the element is typed by what is read.
       async (list: { querySelector(selector: string): { textContent: string | null } | null }, until: number) => {
@@ -287,7 +289,7 @@ test.describe('the Replay (#25)', () => {
     await expect(current).toBeInViewport({ ratio: 0.9 });
     // At 4x the packet loops back to the Origin, at the strip's other end, within the wait. Chosen
     // first: a click outside a chip's popup (#72) closes it.
-    await replay.getByRole('radio', { name: '4×' }).check();
+    await replay.getByRole('combobox', { name: 'Speed' }).selectOption('4');
     const last = strip.getByRole('button', { name: /^Hop 6/ });
     await last.click();
     await expect(last).toHaveAttribute('aria-expanded', 'true');
@@ -590,7 +592,7 @@ test.describe('the bottom sheet at 390 px (#73)', () => {
     if ((await replay.count()) > 0) {
       await expect(replay.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveAccessibleDescription('A replay of measured round-trip times, not live packets.');
       await expect(replay.getByRole('button', { name: 'Restart' })).toBeHidden();
-      await expect(replay.getByRole('radiogroup', { name: 'Speed' })).toBeHidden();
+      await expect(replay.getByRole('combobox', { name: 'Speed' })).toBeHidden();
     }
 
     // Expanded: the tabs too, and the Walkthrough opens there; the page still never scrolls.

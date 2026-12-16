@@ -555,6 +555,17 @@ describe('GlobeViewComponent (ADR-0001)', () => {
     expect(screen.getByText('Locations are approximate.')).toBeTruthy();
   });
 
+  it('says beside it what a Replay is while there is one, left to the controls for assistive technology (#68 D3)', async () => {
+    const { rerender } = await renderGlobe();
+    expect(screen.queryByText('A replay of measured round-trip times, not live packets.')).toBeNull();
+
+    await rerender({ partialUpdate: true, inputs: { replaying: true } });
+
+    const hint = screen.getByText('A replay of measured round-trip times, not live packets.');
+    expect(hint.closest('.globe-caption')).not.toBeNull();
+    expect(hint.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
   it('says so when the globe cannot be loaded, and reports it so the popup can open elsewhere', async () => {
     const { loadFailure } = await renderGlobe({}, () => Promise.reject(new Error('chunk failed')));
 

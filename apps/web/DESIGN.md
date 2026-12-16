@@ -102,7 +102,7 @@ components:
     backgroundColor: "{colors.raised}"
     textColor: "{colors.text}"
     rounded: "{rounded.md}"
-    size: "1.75rem"
+    size: "2.25rem"
 ---
 
 # Design System: Voyager
@@ -197,7 +197,7 @@ Gently rounded, small radii: 0.375rem for buttons, inputs, popups and the error 
 
 **Hop chips (signature).** A row of small Raised cards joined by Control Edge lines: "Hop N" in Muted, the place in 600 Text, the average RTT in Data Blue. Hover or highlight brightens the border; selected is an amber border over an amber-tinted fill; the Replay's current Hop gets a Text border and the pale packet dot; the Destination says so in words with a Control Edge border.
 
-**Replay controls.** At the strip's left end: drawn play/pause and restart icon buttons (1.75rem square, named for assistive technology), a segmented speed control of native radios (0.25× to 4×, the checked one Raised and 600), and the Faint hint "A replay of measured round-trip times, not live packets." wrapping under them.
+**Replay controls.** At the strip's left end, one row: drawn play/pause and restart icon buttons (2.25rem square, the page's button size, named for assistive technology) and one compact native Speed select (0.25× to 4×). The Faint hint "A replay of measured round-trip times, not live packets." sits in the globe's caption row beside "Locations are approximate.", and describes play/pause for assistive technology (#68).
 
 **Hop popup.** A Raised box with the Popup shadow: the Hop's title, a two-column definition list (Muted terms), the location source in Muted and a "Not placed" reason in Warn. Denser on a phone (0.75rem) so it leaves the globe room.
 

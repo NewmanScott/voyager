@@ -48,11 +48,26 @@ app-globe-view {
 .globe-caption {
   position: absolute;
   left: 1.25rem;
+  right: 4.5rem;
   bottom: 0.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
   margin: 0;
   font-size: 0.75rem;
   color: var(--muted);
   pointer-events: none;
+}
+
+.globe-caption-hint {
+  color: var(--faint);
+}
+
+/* #73: a phone keeps only play/pause; About & privacy says what the Replay is. */
+@media (max-width: 47.5rem) {
+  .globe-caption-hint {
+    display: none;
+  }
 }
 
 /* globe.gl places these by their top-left corner: shift them so the point is their centre. */

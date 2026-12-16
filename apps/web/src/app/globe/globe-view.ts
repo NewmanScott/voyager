@@ -24,6 +24,7 @@ import { hopPoint, popupPoint, shadeCountries, type PopupPoint } from './country
 import type { GlobeArc, GlobeCountry, GlobeLabel, GlobeMarker } from './globe-route';
 import { MAX_ALTITUDE, framePoints } from './framing';
 import { ARC_ALTITUDE_AUTO_SCALE, type PacketPoint } from './replay';
+import { REPLAY_HINT } from '../panels/replay-controls';
 import type { ViewerMarker } from '../viewer/viewer-location';
 
 /**
@@ -199,7 +200,13 @@ function asHtml(text: string): string {
         <p class="globe-status" role="status">The globe could not be loaded. The Hops tab shows the whole Route.</p>
       }
     </div>
-    <p class="globe-caption">Locations are approximate.</p>
+    <p class="globe-caption">
+      Locations are approximate.
+      <!-- #68: what a Replay is, beside the caption rather than under its controls; they describe play/pause with it. -->
+      @if (replaying()) {
+        <span class="globe-caption-hint" aria-hidden="true">{{ REPLAY_HINT }}</span>
+      }
+    </p>
   `,
   styleUrl: './globe-view.css',
 })
@@ -218,6 +225,8 @@ export class GlobeViewComponent {
    * over being checked again (#68).
    */
   readonly packet = input<Signal<PacketPoint | null>>(NO_PACKET);
+  /** There is a Replay, so the caption says what it is (#68). */
+  readonly replaying = input(false);
   /** The Viewer Location's marker: apart from the Route, joined to nothing (FR-15); `null` without a point. */
   readonly viewer = input<ViewerMarker | null>(null);
   readonly markerClick = output<GlobeMarker>();
@@ -230,6 +239,7 @@ export class GlobeViewComponent {
   readonly loadFailure = output();
 
   protected readonly ZOOM_STEP = ZOOM_STEP;
+  protected readonly REPLAY_HINT = REPLAY_HINT;
   protected readonly BACKGROUND_COLOUR = BACKGROUND_COLOUR;
   protected readonly loadFailed = signal(false);
   private readonly globe = signal<GlobeInstance | null>(null);
