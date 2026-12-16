@@ -93,6 +93,29 @@ test('an enriched Hop shows its approximate location, or why it is not placed on
   );
 });
 
+test("the globe's markers are small and round, never stretched by the page's button height (#78)", async ({ page }) => {
+  await page.goto('/');
+  const submit = page.getByRole('button', { name: 'Trace route' });
+  await expect(submit).toBeEnabled();
+  await page.getByLabel('Website URL').fill('http://1.1.1.1/');
+  await submit.click();
+  await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
+
+  // The recorded Route places the Origin, Hop 3 and Hop 5 on the globe.
+  const markers = page.locator('.globe-marker');
+  await expect(markers).toHaveCount(3);
+  for (const marker of await markers.all()) {
+    const box = await marker.boundingBox();
+    if (box === null) throw new Error('a marker is not rendered');
+    const name = await marker.getAttribute('aria-label');
+    expect(Math.abs(box.width - box.height), `${name} is as tall as it is wide`).toBeLessThanOrEqual(1);
+  }
+  for (const hop of await page.locator('.globe-marker--hop').all()) {
+    const box = await hop.boundingBox();
+    expect(box?.width, 'a Hop marker is a small dot').toBeLessThanOrEqual(9);
+  }
+});
+
 test('a Hop can be inspected from the hop list by keyboard, with why it is not on the globe (#24)', async ({ page }) => {
   await page.goto('/');
   const submit = page.getByRole('button', { name: 'Trace route' });

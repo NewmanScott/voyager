@@ -187,7 +187,7 @@ Flat by default: depth is the three tonal layers (Space, Surface, Raised) and ha
 
 ## Shapes
 
-Gently rounded, small radii: 0.375rem for buttons, inputs, popups and the error and Warning boxes; 0.5rem for Hop chips; 0.25rem for badges and the Hops count; 1rem only for the bottom sheet's top corners. Borders are 1px hairlines; a Silent or Internal Hop's chip has a dashed border and no fill, present on the Route but not a place. On the globe, a Hop is a circle, the Origin a diamond and the Destination a triangle, each cut out of the space with a 2px Space border.
+Gently rounded, small radii: 0.375rem for buttons, inputs, popups and the error and Warning boxes; 0.5rem for Hop chips; 0.25rem for badges and the Hops count; 1rem only for the bottom sheet's top corners. Borders are 1px hairlines; a Silent or Internal Hop's chip has a dashed border and no fill, present on the Route but not a place. On the globe, markers are small so they mark a place without covering it (#78): a Hop is an 8px circle, the Origin a 9px diamond and the Destination an 11px triangle, each cut out of the space with a 1.5px Space border and given a hit area about 7px wider than the dot on every side.
 
 ## Components
 
