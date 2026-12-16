@@ -387,7 +387,7 @@ describe('Moving through the Walkthrough (#60)', () => {
 });
 
 describe('The Path Lesson focuses the Destination Hop (#60)', () => {
-  it('without WebGL, opens the Destination Hop at its chip in the Route strip, marking its row, without scrolling the page (#72)', async () => {
+  it('without WebGL, opens the Destination Hop at its chip in the Hop strip, marking its row, without scrolling the page (#72)', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
@@ -417,14 +417,14 @@ describe('The Path Lesson focuses the Destination Hop (#60)', () => {
     expect(atChip(screen.getByRole('dialog', { name: 'Hop 4' }))).toBe(true);
     expect(document.activeElement).toBe(lessonHeading());
 
-    click(within(panel()).getByRole('button', { name: 'Show Hop 4 in the Route strip' }));
+    click(within(panel()).getByRole('button', { name: 'Show Hop 4 in the Hop strip' }));
 
     expect(document.activeElement).toBe(stripChip(/^Hop 4/));
     expect(stripChip(/^Hop 4/).getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('tab', { name: 'Walkthrough' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('offers the Route strip link without WebGL too, opening the popup again if it was closed (#72)', async () => {
+  it('offers the Hop strip link without WebGL too, opening the popup again if it was closed (#72)', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
@@ -433,7 +433,7 @@ describe('The Path Lesson focuses the Destination Hop (#60)', () => {
     click(railButton('Path'));
     expect(panel().textContent).not.toContain('no marker on the globe');
 
-    click(within(panel()).getByRole('button', { name: 'Show Hop 4 in the Route strip' }));
+    click(within(panel()).getByRole('button', { name: 'Show Hop 4 in the Hop strip' }));
 
     expect(document.activeElement).toBe(stripChip(/^Hop 4/));
     expect(atChip(screen.getByRole('dialog', { name: 'Hop 4' }))).toBe(true);
@@ -605,7 +605,7 @@ describe('The Round trips Lesson focuses the farthest Placed Hop (#62)', () => {
     expect(sum.textContent.replace(/\s+/g, ' ')).toContain('3.4 ms measured by the Probe, at its fastest');
   });
 
-  it('without WebGL, opens that Hop at its chip in the Route strip, marking its row (#72)', async () => {
+  it('without WebGL, opens that Hop at its chip in the Hop strip, marking its row (#72)', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
@@ -688,7 +688,7 @@ describe('"Explain" on hop rows (#63)', () => {
     expect(document.activeElement).toBe(lessonHeading());
     expect(railButton('Silent hops').getAttribute('aria-current')).toBe('step');
     expect(panel().textContent).toContain('Of the 4 Hops the Probe found, 1 was Silent and 1 was Internal.');
-    // At its chip in the Route strip, as a Silent Hop has no marker (#72).
+    // At its chip in the Hop strip, as a Silent Hop has no marker (#72).
     expect(screen.getAllByRole('dialog').map((dialog) => [dialog.getAttribute('aria-label'), atChip(dialog)])).toEqual([['Hop 3', true]]);
   });
 

@@ -249,7 +249,7 @@ app-viewer-tabs {
 /*
  * #73, FR-28: narrow screens. The stage fills the screen down to a bottom sheet that holds the
  * panel, with the Hop strip just above the sheet. Collapsed, the sheet shows the header, the URL
- * form and the phase steps (and any error box); its handle expands it to show the tabs, whose panel
+ * form and the phase indicator (and any error box); its handle expands it to show the tabs, whose panel
  * scrolls inside it as on a wide screen. Expanded, it leaves a third of the screen to the globe, so a
  * Lesson and the Hop it is about stay in view together. The page never scrolls.
  */

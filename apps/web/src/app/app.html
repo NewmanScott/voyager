@@ -1,7 +1,7 @@
 <!--
   #69: the docked panel holds everything to read; the stage beside it holds the globe. On a wide screen the page never scrolls: the tab panel does.
   #73, FR-28: on a narrow screen the panel is a bottom sheet under the stage. Collapsed it shows the header, the URL form and the
-  phase steps; its handle expands it to show the tabs too.
+  phase indicator; its handle expands it to show the tabs too.
 -->
 <div #panel class="panel" [class.expanded]="sheetExpanded()">
   <app-sheet-handle class="sheet-handle" [(expanded)]="sheetExpanded" controls="panel-details" [sheet]="panel" />

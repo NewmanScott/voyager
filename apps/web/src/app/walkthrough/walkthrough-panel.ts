@@ -100,13 +100,13 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
         @for (paragraph of lesson().whatHappened; track $index) {
           <p>{{ paragraph }}</p>
         }
-        <!-- #60, #72: the Hop's popup opened at its chip in the Route strip, off the globe. -->
+        <!-- #60, #72: the Hop's popup opened at its chip in the Hop strip, off the globe. -->
         @if (hopAtChip(); as hop) {
           <p class="hop-elsewhere">
             @if (globe()) {
               Hop {{ hop }} has no marker on the globe.
             }
-            <button type="button" class="explain-link" (click)="showInStrip.emit(hop)">Show Hop {{ hop }} in the Route strip</button>
+            <button type="button" class="explain-link" (click)="showInStrip.emit(hop)">Show Hop {{ hop }} in the Hop strip</button>
           </p>
         }
         <details>
@@ -288,7 +288,7 @@ export class WalkthroughPanel {
   readonly lessons = input.required<readonly Lesson[]>();
   /** The open Lesson. */
   readonly lesson = input.required<ReadyLesson>();
-  /** The Hop the Lesson opened, when its popup is at its chip in the Route strip rather than on the globe; else `null`. */
+  /** The Hop the Lesson opened, when its popup is at its chip in the Hop strip rather than on the globe; else `null`. */
   readonly hopAtChip = input<number | null>(null);
   /** Whether there is a globe, so the Lesson can say the Hop is not on it. */
   readonly globe = input(false);

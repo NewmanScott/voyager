@@ -182,7 +182,7 @@ export class App {
   protected readonly lessonAsked = signal(false);
   /**
    * On a narrow screen the panel is a bottom sheet (#73, FR-28): collapsed, it shows the header, the
-   * URL form and the phase steps; expanded, the tabs too. A wide screen shows everything either way.
+   * URL form and the phase indicator; expanded, the tabs too. A wide screen shows everything either way.
    */
   protected readonly sheetExpanded = signal(false);
   private readonly tabpanel = viewChild.required<ElementRef<HTMLElement>>('tabpanel');
@@ -290,7 +290,7 @@ export class App {
   }
 
   /**
-   * The Lesson's "Show Hop N in the Route strip" (#72): selects the Hop, opening its popup at its chip
+   * The Lesson's "Show Hop N in the Hop strip" (#72): selects the Hop, opening its popup at its chip
    * again if the Viewer closed it, and gives its chip the focus. The open tab stays as it is.
    */
   protected showInStrip(hop: number): void {

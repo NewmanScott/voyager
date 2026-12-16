@@ -165,9 +165,9 @@ A night palette of three blue-black layers, cool grey text, one warm accent rese
 
 ## Layout
 
-A two-region console on wide screens: a docked panel (`minmax(22rem, 27rem)`) on the left and the stage filling the rest, the whole page exactly `100dvh` and never scrolling. Only the panel's tab content scrolls, with a stable scrollbar gutter. The panel stacks header, URL form, server status, phase steps, any error box, then the tabs, with the credits at its foot. The stage stacks the globe (zoom controls bottom right, "Locations are approximate." bottom left) over the Hop strip's band, which holds the Replay controls, a hairline, then the chips scrolling sideways with faded edges.
+A two-region console on wide screens: a docked panel (`minmax(22rem, 27rem)`) on the left and the stage filling the rest, the whole page exactly `100dvh` and never scrolling. Only the panel's tab content scrolls, with a stable scrollbar gutter. The panel stacks header, URL form, server status, phase indicator, any error box, then the tabs, with the credits at its foot. The stage stacks the globe (zoom controls bottom right, "Locations are approximate." bottom left) over the Hop strip's band, which holds the Replay controls, a hairline, then the chips scrolling sideways with faded edges.
 
-Below 47.5rem (760 px) the stage fills the screen and the panel becomes a bottom sheet (rounded top, lifted 0.75rem over the strip's band), collapsed to the header, URL form and phase steps, or expanded to 66dvh with the tabs; the strip sits just above it and Replay shrinks to play/pause.
+Below 47.5rem (760 px) the stage fills the screen and the panel becomes a bottom sheet (rounded top, lifted 0.75rem over the strip's band), collapsed to the header, URL form and phase indicator, or expanded to 66dvh with the tabs; the strip sits just above it and Replay shrinks to play/pause.
 
 Spacing is a tight rem rhythm: 0.25 and 0.5rem inside controls, 0.75rem between groups, 1 to 1.25rem panel padding, 1.5rem above a panel heading and 0.5rem below it.
 

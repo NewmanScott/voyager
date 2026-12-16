@@ -376,11 +376,11 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Pa
   await expect(walkthrough).toContainText('Measured by the Probe: Globalping probe, Ashburn, US (AS14618)');
   await expect(walkthrough).toContainText('The Probe found 6 Hops on the way to 1.1.1.1. The Destination answered at Hop 6.');
   // Opening the Lesson never leaves it. The Destination Hop is anycast, so its popup is open at its
-  // chip in the Route strip, beside the Lesson; the Lesson's own link takes the focus there (#72).
+  // chip in the Hop strip, beside the Lesson; the Lesson's own link takes the focus there (#72).
   await expect(heading).toBeInViewport();
   const popup = page.locator('app-hop-strip').getByRole('dialog', { name: 'Hop 6' });
   await expect(popup).toBeInViewport({ ratio: 1 });
-  await walkthrough.getByRole('button', { name: 'Show Hop 6 in the Route strip' }).click();
+  await walkthrough.getByRole('button', { name: 'Show Hop 6 in the Hop strip' }).click();
   await expect(page.getByRole('list', { name: 'The Route, Hop by Hop' }).getByRole('button', { name: /^Hop 6/ })).toBeFocused();
   await expect(popup).toBeVisible();
 
@@ -549,7 +549,7 @@ test.describe('the bottom sheet at 390 px (#73)', () => {
     test.slow();
     await traceToReady(page);
 
-    // Collapsed: the header, the URL form and the phase steps; no tabs.
+    // Collapsed: the header, the URL form and the phase indicator; no tabs.
     const handle = page.getByRole('button', { name: 'Trace details' });
     await expect(handle).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByRole('heading', { level: 1, name: 'Voyager' })).toBeInViewport();
