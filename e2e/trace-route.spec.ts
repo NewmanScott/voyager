@@ -487,6 +487,7 @@ test.describe('the docked panel at 1100 px (#69)', () => {
     expect(await scrollsSideways(page.getByRole('region', { name: 'Hops' })), 'the hop list scrolls sideways').toBe(false);
 
     // The longest content, an open Lesson, scrolls inside the tab panel, never the page.
+    await openTab(page, 'Walkthrough');
     await page.getByRole('button', { name: 'Walk through this Trace' }).click();
     await page.getByRole('region', { name: 'Walkthrough' }).getByRole('button', { name: 'Next: Path' }).click();
     expect(await pageScrolls()).toBe(false);
