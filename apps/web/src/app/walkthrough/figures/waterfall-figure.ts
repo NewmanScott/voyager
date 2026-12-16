@@ -48,13 +48,13 @@ import type { Waterfall } from '../http-lesson';
   styles: `
     /*
      * Data, not selection: amber marks what is selected and focused, so the parts take one blue ramp,
-     * light to dark as the request moves on. Each is at least 3:1 against the track and the panel.
+     * light to dark as the request moves on. Each is at least 3:1 against the panel.
      */
     :host {
-      --segment-0: #4f86c6;
-      --segment-1: #2f66a9;
-      --segment-2: #1d4780;
-      --segment-3: #102a4f;
+      --segment-0: #b5d3f5;
+      --segment-1: #86b2e8;
+      --segment-2: #5a90d6;
+      --segment-3: #3d70b8;
       display: block;
       margin: 0 0 1rem;
     }
@@ -72,13 +72,13 @@ import type { Waterfall } from '../http-lesson';
       inset: 0;
       overflow: hidden;
       border-radius: 0.25rem;
-      background: #f3f3f3;
+      background: var(--raised);
     }
     .segment {
       position: absolute;
       inset-block: 0;
       /* A hairline between parts, so two neighbours of close colour stay apart. */
-      box-shadow: inset -1px 0 0 #fff;
+      box-shadow: inset -1px 0 0 var(--surface);
     }
     [data-segment='0'] {
       background: var(--segment-0);
@@ -92,20 +92,20 @@ import type { Waterfall } from '../http-lesson';
     [data-segment='3'] {
       background: var(--segment-3);
     }
-    /* The average round trip, measured from the start of the bar; it overhangs the bar, edged in white, so it reads over any part. */
+    /* The average round trip, measured from the start of the bar; it overhangs the bar, light edged in dark, so it reads over any part. */
     .tick {
       position: absolute;
       inset-block: -0.3125rem;
       width: 2px;
       margin-left: -1px;
-      background: #1a1a1a;
-      box-shadow: 0 0 0 1px #fff;
+      background: var(--text);
+      box-shadow: 0 0 0 1px var(--bg);
     }
     .axis {
       display: flex;
       justify-content: space-between;
       margin-top: 0.25rem;
-      color: #555;
+      color: var(--muted);
       font-size: 0.8em;
       font-variant-numeric: tabular-nums;
     }
@@ -131,7 +131,7 @@ import type { Waterfall } from '../http-lesson';
       width: 2px;
       height: 1rem;
       border-radius: 0;
-      background: #1a1a1a;
+      background: var(--text);
     }
     .ms {
       justify-self: end;

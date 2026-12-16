@@ -31,7 +31,7 @@ import { type RoundTripsLesson, roundTripsView } from '../round-trips';
       gap: 0.5rem;
       margin: 0 0 1rem;
       padding-block: 0.75rem;
-      border-block: 1px solid #e5e5e5;
+      border-block: 1px solid var(--line);
       font-variant-numeric: tabular-nums;
     }
     .sum + .sum {
@@ -45,7 +45,7 @@ import { type RoundTripsLesson, roundTripsView } from '../round-trips';
       font-weight: 600;
     }
     .distance {
-      color: #444;
+      color: var(--muted);
     }
     .bar-row {
       display: grid;
@@ -57,15 +57,15 @@ import { type RoundTripsLesson, roundTripsView } from '../round-trips';
       block-size: 0.5rem;
       border-radius: 0.25rem;
     }
-    /* Data colours, at least 3:1 against the panel: grey for the limit light sets, blue for the measurement. Amber stays for selection. */
+    /* Data colours, at least 3:1 against the panel: grey for the limit light sets, blue for the measurement, red for one that beats it. Amber stays for selection. */
     .floor {
-      background: #857e70;
+      background: var(--faint);
     }
     .measured {
-      background: #2f66a9;
+      background: var(--data);
     }
     .impossible .measured {
-      background: #b42318;
+      background: var(--danger);
     }
   `,
 })

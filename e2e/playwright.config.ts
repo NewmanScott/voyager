@@ -11,6 +11,12 @@ export default defineConfig({
   testDir: '.',
   outputDir: '../test-results',
   forbidOnly: !!process.env['CI'],
+  // Two browsers at once, as Playwright would run on CI's four-core runner. Each test draws the globe in
+  // software WebGL (SwiftShader), which once kept the main thread busy all the time (one worker and 60 s
+  // a test on #68). Since #77 the globe draws only while something on it changes: 27 tests passed in
+  // 1.9 min with two workers and the default 30 s, the longest in 12 s, and in 2.2 min with every page's
+  // CPU slowed 2.5x (CI's tab clicks were 2.3x slower than this machine's), the longest in 13 s.
+  workers: 2,
   retries: process.env['CI'] ? 1 : 0,
   reporter: process.env['CI'] ? [['list'], ['github']] : 'list',
   use: {

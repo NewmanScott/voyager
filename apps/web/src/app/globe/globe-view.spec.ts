@@ -1,3 +1,4 @@
+import { type Signal, type WritableSignal, signal } from '@angular/core';
 import { render, screen, within } from '@testing-library/angular';
 import { CountryCode, type CountryShape } from '@voyager/contracts';
 import type { GlobeInstance } from 'globe.gl';
@@ -14,6 +15,14 @@ class FakeGlobe {
   static readonly instances: FakeGlobe[] = [];
   readonly calls: Call[] = [];
   pov = { lat: 10, lng: 20, altitude: 2 };
+  /** The globe's own material, as three.js would give it: the ocean. */
+  readonly material = {
+    colour: '',
+    specularColour: '',
+    shininess: 30,
+    color: { set: (value: string) => (this.material.colour = value) },
+    specular: { set: (value: string) => (this.material.specularColour = value) },
+  };
   readonly instance: GlobeInstance;
 
   constructor(readonly element: HTMLElement) {
@@ -26,6 +35,9 @@ class FakeGlobe {
           return (...args: unknown[]) => {
             this.calls.push([method, args]);
             if (method === 'pointOfView' && args.length === 0) return this.pov;
+            if (method === 'globeMaterial' && args.length === 0) return this.material;
+            // A stand-in projection: x follows longitude, y latitude, from (300, 200).
+            if (method === 'getScreenCoords') return { x: 300 + (args[1] as number), y: 200 - (args[0] as number) };
             return proxy;
           };
         },
@@ -124,7 +136,7 @@ async function renderGlobe(
     labels?: GlobeLabel[];
     countries?: GlobeCountry[];
     focusedHopId?: HopFocus | null;
-    packet?: PacketPoint | null;
+    packet?: Signal<PacketPoint | null>;
     viewer?: ViewerMarker | null;
   } = {},
   load: () => Promise<GlobeLibrary> = () => Promise.resolve(libraryOf()),
@@ -136,7 +148,7 @@ async function renderGlobe(
   const countryHopPick = vi.fn<(hopIndex: number) => void>();
   const countryShapesLoad = vi.fn<(countries: ReadonlySet<CountryCode>) => void>();
   const view = await render(GlobeViewComponent, {
-    inputs: { markers: [ORIGIN, HOP], arcs: [GAP], labels: [LABEL], countries: [], focusedHopId: null, packet: null, viewer: null, ...inputs },
+    inputs: { markers: [ORIGIN, HOP], arcs: [GAP], labels: [LABEL], countries: [], focusedHopId: null, viewer: null, ...inputs },
     on: { markerClick, markerHover, loadFailure, countryHopPick, countryShapesLoad },
     providers: [{ provide: GLOBE_LIBRARY, useValue: load }],
   });
@@ -178,53 +190,168 @@ async function renderWithPopup(markers: GlobeMarker[], countries: GlobeCountry[]
 
 describe('GlobeViewComponent: the Replay packet (FR-19)', () => {
   const PACKET: PacketPoint = { lat: 45, lng: -40, altitude: 0.2 };
+  let packet: WritableSignal<PacketPoint | null>;
+  beforeEach(() => {
+    packet = signal(PACKET);
+  });
 
-  /** The packet as globe.gl is given it: its element and where it is placed. */
-  function packetOf(fake: FakeGlobe) {
-    const [data] = fake.last('htmlElementsData') ?? [];
-    if (!Array.isArray(data)) throw new Error('No HTML elements given to the globe');
-    const index = data.findIndex((_datum, i) => htmlElementAt(fake, i).classList.contains('globe-packet'));
-    if (index === -1) return null;
-    const read = (method: string) => (fake.last(method)?.[0] as (datum: unknown) => number)(data[index]);
-    return { element: htmlElementAt(fake, index), lat: read('htmlLat'), lng: read('htmlLng'), altitude: read('htmlAltitude') };
-  }
+  /**
+   * The packet is placed over the globe by the view itself, at its point's place on screen, so a
+   * Replay frame never makes globe.gl draw the scene again (#77).
+   */
+  const packetIn = (container: Element) => container.querySelector<HTMLElement>('.globe-packet');
 
-  it('draws the packet at its point, above the globe on its arc', async () => {
-    const { globe } = await renderGlobe({ packet: PACKET });
-    const fake = globe();
-    if (!fake) throw new Error('no globe');
+  it('draws the packet at its point on screen, above the globe on its arc', async () => {
+    const { globe, container } = await renderGlobe({ packet });
 
-    expect(packetOf(fake)).toMatchObject({ lat: 45, lng: -40, altitude: 0.2 });
-    expect(packetOf(fake)?.element.getAttribute('aria-hidden')).toBe('true');
+    expect(globe()?.last('getScreenCoords')).toEqual([45, -40, 0.2]);
+    const dot = packetIn(container);
+    expect(dot?.hidden).toBe(false);
+    expect(dot?.style.transform).toContain('translate(260px, 155px)');
+    expect(dot?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('draws no packet without a Replay', async () => {
-    const { globe } = await renderGlobe({ packet: null });
-    const fake = globe();
-    if (!fake) throw new Error('no globe');
+    const { container } = await renderGlobe({ packet: signal(null) });
 
-    expect(packetOf(fake)).toBeNull();
+    expect(packetIn(container)).toBeNull();
   });
 
-  it('moves the packet at once, without handing globe.gl the arcs again', async () => {
-    const { globe, rerender, detectChanges } = await renderGlobe({ packet: PACKET });
+  it('moves the packet at once, handing globe.gl nothing to draw again (#77)', async () => {
+    const { globe, detectChanges, container } = await renderGlobe({ packet });
     const fake = globe();
     if (!fake) throw new Error('no globe');
-    const arcsGiven = fake.calls.filter(([method]) => method === 'arcsData').length;
+    const given = () => fake.calls.filter(([method]) => method.endsWith('Data')).length;
+    const before = given();
 
-    await rerender({ partialUpdate: true, inputs: { packet: { lat: 46, lng: -39, altitude: 0.21 } } });
+    packet.set({ lat: 46, lng: -39, altitude: 0.21 });
     detectChanges();
 
-    expect(packetOf(fake)).toMatchObject({ lat: 46, lng: -39, altitude: 0.21 });
-    expect(fake.calls.filter(([method]) => method === 'arcsData')).toHaveLength(arcsGiven);
-    // A tween would trail the packet behind its point.
-    expect(fake.last('htmlTransitionDuration')).toEqual([0]);
+    expect(packetIn(container)?.style.transform).toContain('translate(261px, 154px)');
+    expect(given()).toBe(before);
+  });
+
+  it('hides the packet while the globe is between it and the camera, as it hides the markers', async () => {
+    const { detectChanges, container } = await renderGlobe({ packet });
+
+    // The camera looks down on (10°, 20°): the far side of the Earth is out of sight.
+    packet.set({ lat: -10, lng: -160, altitude: 0.2 });
+    detectChanges();
+
+    expect(packetIn(container)?.hidden).toBe(true);
+  });
+
+  it('changes nothing but the packet as it moves: no marker, label or popup is touched each frame (#68 P1)', async () => {
+    const { globe, detectChanges, container } = await renderGlobe({ packet });
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+    const [data] = fake.last('htmlElementsData') ?? [];
+    if (!Array.isArray(data)) throw new Error('No HTML elements given to the globe');
+    const changed: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        const target = record.target as Element;
+        // The packet's own place is the one thing that changes.
+        if (target.classList.contains('globe-packet') && record.attributeName === 'style') continue;
+        changed.push(`${target.className} ${record.type} ${record.attributeName ?? ''}`);
+      }
+    });
+    for (const target of [container, ...data.map((_datum, i) => htmlElementAt(fake, i))]) {
+      observer.observe(target, { subtree: true, attributes: true, childList: true, characterData: true });
+    }
+
+    packet.set({ lat: 46, lng: -39, altitude: 0.21 });
+    detectChanges();
+    await settle();
+
+    expect(changed).toEqual([]);
+    observer.disconnect();
   });
 
   it('raises the arcs by the scale the packet follows', async () => {
     const { globe } = await renderGlobe();
 
     expect(globe()?.last('arcAltitudeAutoScale')).toEqual([ARC_ALTITUDE_AUTO_SCALE]);
+  });
+});
+
+describe('GlobeViewComponent: the globe renders only while something on it changes (#77)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Whether globe.gl's render loop runs now, by the last call that started or stopped it. */
+  const rendering = (fake: FakeGlobe | undefined) =>
+    [...(fake?.calls ?? [])].reverse().find(([method]) => method === 'pauseAnimation' || method === 'resumeAnimation')?.[0] !==
+    'pauseAnimation';
+
+  it('stops rendering once the globe settles, even while a Replay plays', async () => {
+    const packet = signal<PacketPoint | null>({ lat: 45, lng: -40, altitude: 0.2 });
+    const { globe, detectChanges } = await renderGlobe({ packet });
+    vi.advanceTimersByTime(5000);
+    expect(rendering(globe())).toBe(false);
+
+    packet.set({ lat: 46, lng: -39, altitude: 0.21 });
+    detectChanges();
+    expect(rendering(globe())).toBe(false);
+  });
+
+  it('renders again while the Route changes, and stops after', async () => {
+    const { globe, rerender, detectChanges } = await renderGlobe();
+    vi.advanceTimersByTime(5000);
+
+    await rerender({ partialUpdate: true, inputs: { arcs: [GAP, SOLID] } });
+    detectChanges();
+    expect(rendering(globe())).toBe(true);
+
+    vi.advanceTimersByTime(5000);
+    expect(rendering(globe())).toBe(false);
+  });
+
+  it('resizes the globe once its box stops changing, as when the phone sheet is dragged, not on every step', async () => {
+    let resized: (() => void) | undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    const { globe } = await renderGlobe();
+    const sizes = () => globe()?.calls.filter(([method]) => method === 'width').length ?? 0;
+    const before = sizes();
+    vi.advanceTimersByTime(5000);
+
+    for (let step = 0; step < 5; step++) {
+      resized?.();
+      vi.advanceTimersByTime(50);
+    }
+    expect(sizes()).toBe(before);
+    expect(rendering(globe())).toBe(false);
+
+    vi.advanceTimersByTime(150);
+    expect(sizes()).toBe(before + 1);
+    expect(rendering(globe())).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it('renders while the camera turns, and while the pointer is over the globe, for its hover and clicks', async () => {
+    const { globe, container } = await renderGlobe();
+    vi.advanceTimersByTime(5000);
+
+    screen.getByRole('button', { name: 'Zoom in' }).click();
+    expect(rendering(globe())).toBe(true);
+    vi.advanceTimersByTime(5000);
+    expect(rendering(globe())).toBe(false);
+
+    container.querySelector('.globe-canvas')?.dispatchEvent(new Event('pointermove'));
+    expect(rendering(globe())).toBe(true);
   });
 });
 
@@ -444,7 +571,7 @@ describe('GlobeViewComponent (ADR-0001)', () => {
     expect(htmlElementAt(globe, 2).textContent).toContain('Popup of Hop 4');
   });
 
-  it('shows no popup while no marker is selected: a Hop with no marker has its popup in the hop list', async () => {
+  it('shows no popup while no marker is selected: a Hop with no marker has its popup at its chip in the Hop strip', async () => {
     const { globe, container } = await renderWithPopup([ORIGIN, HOP]);
 
     expect(globe.last('htmlElementsData')?.[0]).toHaveLength(2);
@@ -507,6 +634,44 @@ describe('GlobeViewComponent (ADR-0001)', () => {
     expect(globe()?.calls.filter(([method]) => method === 'pointOfView')).toHaveLength(1);
   });
 
+  it('frames the whole Route once it is ready, close in but no closer than a region (#68 D5)', async () => {
+    const NEAR: GlobeMarker = { ...HOP, id: 'hop-5', hopIndex: 5, lat: 38.9, lng: -77.04 };
+    const { globe, rerender, detectChanges } = await renderGlobe({ markers: [ORIGIN, NEAR] });
+    const before = globe()?.calls.filter(([method]) => method === 'pointOfView').length ?? 0;
+
+    await rerender({ partialUpdate: true, inputs: { routeReady: true } });
+    detectChanges();
+
+    const [view] = (globe()?.last('pointOfView') ?? []) as [{ lat: number; lng: number; altitude: number }];
+    expect(globe()?.calls.filter(([method]) => method === 'pointOfView')).toHaveLength(before + 1);
+    expect(view.lat).toBeCloseTo(38.97, 1);
+    expect(view.lng).toBeCloseTo(-77.27, 1);
+    // Two Hops 40 km apart: as close as a region, never down at street level.
+    expect(view.altitude).toBe(1.2);
+
+    // Ready once: Hops enriched later never pull the camera back.
+    await rerender({ partialUpdate: true, inputs: { markers: [ORIGIN, { ...NEAR, faint: false }] } });
+    detectChanges();
+    expect(globe()?.calls.filter(([method]) => method === 'pointOfView')).toHaveLength(before + 1);
+  });
+
+  it('frames a Route that spans the globe from high enough to show all of it (#68 D5)', async () => {
+    const FAR: GlobeMarker = { ...HOP, lat: -33.87, lng: 151.21 };
+    const { globe, rerender, detectChanges } = await renderGlobe({ markers: [ORIGIN, FAR] });
+
+    await rerender({ partialUpdate: true, inputs: { routeReady: true } });
+    detectChanges();
+
+    const [view] = (globe()?.last('pointOfView') ?? []) as [{ altitude: number }];
+    expect(view.altitude).toBeGreaterThan(2);
+  });
+
+  it('paints the ocean a tone just above space, with no shine on it (#68 D8)', async () => {
+    const { globe } = await renderGlobe();
+
+    expect(globe()?.material).toMatchObject({ colour: '#131c36', specularColour: '#000000', shininess: 0 });
+  });
+
   it('zooms in and out with the + and − buttons (FR-16)', async () => {
     const { globe } = await renderGlobe();
 
@@ -527,6 +692,17 @@ describe('GlobeViewComponent (ADR-0001)', () => {
     expect(screen.getByText('Locations are approximate.')).toBeTruthy();
   });
 
+  it('says beside it what a Replay is while there is one, left to the controls for assistive technology (#68 D3)', async () => {
+    const { rerender } = await renderGlobe();
+    expect(screen.queryByText('A replay of measured round-trip times, not live packets.')).toBeNull();
+
+    await rerender({ partialUpdate: true, inputs: { replaying: true } });
+
+    const hint = screen.getByText('A replay of measured round-trip times, not live packets.');
+    expect(hint.closest('.globe-caption')).not.toBeNull();
+    expect(hint.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
   it('says so when the globe cannot be loaded, and reports it so the popup can open elsewhere', async () => {
     const { loadFailure } = await renderGlobe({}, () => Promise.reject(new Error('chunk failed')));
 
@@ -539,35 +715,6 @@ describe('GlobeViewComponent (ADR-0001)', () => {
     const { loadFailure } = await renderGlobe();
 
     expect(loadFailure).not.toHaveBeenCalled();
-  });
-
-  describe('reveal (#43)', () => {
-    /** Spies on the test setup's stub: jsdom has no scrollIntoView. */
-    const scrolled = () => vi.spyOn(Element.prototype, 'scrollIntoView');
-
-    it('scrolls the globe into view smoothly, by as little as it takes, leaving focus where it is', async () => {
-      const { fixture } = await renderGlobe();
-      const outside = document.createElement('button');
-      document.body.appendChild(outside);
-      outside.focus();
-
-      fixture.componentInstance.reveal();
-
-      expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'smooth' });
-      expect(scrolled().mock.contexts[0]).toBe(fixture.nativeElement);
-      expect(document.activeElement).toBe(outside);
-      outside.remove();
-    });
-
-    it('scrolls at once when the Viewer prefers reduced motion', async () => {
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-      vi.spyOn(window, 'matchMedia').mockReturnValue(Object.assign(reduced, { matches: true }));
-      const { fixture } = await renderGlobe();
-
-      fixture.componentInstance.reveal();
-
-      expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'auto' });
-    });
   });
 
   describe('countries of country-only Hops (#45)', () => {

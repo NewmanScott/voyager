@@ -1,0 +1,89 @@
+import { RenderOnDemand } from './render-on-demand';
+
+/** Stands in for globe.gl's render loop: records whether it runs. */
+class FakeLoop {
+  running = true;
+  readonly calls: string[] = [];
+  pauseAnimation(): void {
+    this.running = false;
+    this.calls.push('pause');
+  }
+  resumeAnimation(): void {
+    this.running = true;
+    this.calls.push('resume');
+  }
+}
+
+describe('RenderOnDemand: the globe renders only while something on it changes (#77)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('lets the globe settle after it starts, then stops rendering', () => {
+    const loop = new FakeLoop();
+    new RenderOnDemand(loop, 1000);
+
+    vi.advanceTimersByTime(999);
+    expect(loop.running).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(loop.calls).toEqual(['pause']);
+  });
+
+  it('renders again when woken, for as long as it was asked, and stops once', () => {
+    const loop = new FakeLoop();
+    const renders = new RenderOnDemand(loop, 0);
+    vi.advanceTimersByTime(0);
+
+    renders.wake(600);
+    expect(loop.running).toBe(true);
+    vi.advanceTimersByTime(599);
+    expect(loop.running).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
+  });
+
+  it('keeps rendering until the latest of several wakes, resuming only once', () => {
+    const loop = new FakeLoop();
+    const renders = new RenderOnDemand(loop, 0);
+    vi.advanceTimersByTime(0);
+
+    renders.wake(1000);
+    vi.advanceTimersByTime(800);
+    renders.wake(300);
+    renders.wake(100);
+    vi.advanceTimersByTime(1099 - 800);
+    expect(loop.running).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
+  });
+
+  it('calls back on every frame while it renders, and on none once it stops', () => {
+    const frames: number[] = [];
+    const loop = new FakeLoop();
+    const renders = new RenderOnDemand(loop, 100, () => frames.push(Date.now()));
+
+    vi.advanceTimersByTime(100);
+    const whileRendering = frames.length;
+    expect(whileRendering).toBeGreaterThan(0);
+    vi.advanceTimersByTime(1000);
+    expect(frames).toHaveLength(whileRendering);
+
+    renders.wake(100);
+    vi.advanceTimersByTime(100);
+    expect(frames.length).toBeGreaterThan(whileRendering);
+  });
+
+  it('stops for good when the globe goes', () => {
+    const loop = new FakeLoop();
+    const renders = new RenderOnDemand(loop, 1000);
+
+    renders.stop();
+    vi.advanceTimersByTime(5000);
+    expect(loop.calls).toEqual([]);
+    renders.wake(100);
+    expect(loop.calls).toEqual([]);
+  });
+});

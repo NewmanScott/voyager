@@ -23,6 +23,7 @@
     "smoke:live": "npm run build:contracts && tsx apps/api/scripts/live-smoke.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.66.0",
     "@types/node": "^22.20.8",

@@ -43,3 +43,23 @@ export function framePoints(points: readonly GeoPoint[], altitude: number): GeoP
     altitude: Math.min(MAX_ALTITUDE, Math.max(altitude, needed)),
   };
 }
+
+/**
+ * Whether the globe hides `point` from a camera at `camera` (#77): globe.gl's own test for its
+ * elements, so what is placed outside globe.gl hides at the same horizon as its markers. Altitudes
+ * are in globe radii above the surface. Pure.
+ */
+export function isBehindGlobe(point: GeoPoint & { altitude: number }, camera: GeoPoint & { altitude: number }): boolean {
+  const scale = (vector: [number, number, number], by: number) => vector.map((part) => part * by) as [number, number, number];
+  const eye = scale(unitVector(camera), 1 + camera.altitude);
+  const at = scale(unitVector(point), 1 + point.altitude);
+  const eyeDistance = Math.hypot(...eye);
+  // The distance from the camera to the horizon, and the angle the globe takes up either side of its centre.
+  const horizonDistance = Math.sqrt(Math.max(0, eyeDistance ** 2 - 1));
+  const globeAngle = Math.acos(horizonDistance / eyeDistance);
+  const distance = Math.hypot(eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]);
+  if (distance < horizonDistance) return false;
+  const pointDistance = Math.hypot(...at);
+  const angle = Math.acos((eyeDistance ** 2 + distance ** 2 - pointDistance ** 2) / (2 * eyeDistance * distance));
+  return angle < globeAngle;
+}

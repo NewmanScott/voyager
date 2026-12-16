@@ -37,7 +37,7 @@ import type { UrlPart } from '../walkthrough';
     }
     .note {
       display: block;
-      color: #555;
+      color: var(--muted);
       font-size: 0.9em;
     }
   `,

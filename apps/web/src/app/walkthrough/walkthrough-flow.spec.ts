@@ -8,7 +8,8 @@ import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
 import { EVENT_SOURCE_FACTORY, type EventSourceLike } from '../core/trace-stream';
 import { GLOBE_LIBRARY } from '../globe/globe-view';
-import { ANIMATION_FRAMES, PREFERS_REDUCED_MOTION } from '../globe/replay-player';
+import { PREFERS_REDUCED_MOTION } from '../core/reduced-motion';
+import { ANIMATION_FRAMES } from '../globe/replay-player';
 import { WEBGL_AVAILABLE } from '../globe/webgl';
 
 const API = 'https://api.test';
@@ -119,6 +120,9 @@ async function renderApp({ webGl = false, reducedMotion = false }: { webGl?: boo
   const http = TestBed.inject(HttpTestingController);
   http.expectOne(`${API}/api/v1/health`).flush({ status: 'ok', version: 'abc1234' });
   view.detectChanges();
+  detectChanges = () => {
+    view.detectChanges();
+  };
 
   /** Submits `url`, answers the POST with 202, and returns a sender for the Trace's events. */
   const submit = (url = 'https://example.com/') => {
@@ -145,12 +149,58 @@ async function renderApp({ webGl = false, reducedMotion = false }: { webGl?: boo
   return { ...view, http, submit, click };
 }
 
-const queryEntryPoint = () => screen.queryByRole('button', { name: 'Walk through this Trace' });
-const entryPoint = () => screen.getByRole('button', { name: 'Walk through this Trace' });
-const panel = () => screen.getByRole('region', { name: 'Walkthrough' });
+/** The page's change detection, so the tab helpers can open a tab as the Viewer would. */
+let detectChanges: () => void = () => undefined;
+
+/** The tab of the panel each region lives on (#69). */
+const TAB_OF: Partial<Record<string, string | RegExp>> = {
+  Summary: 'Trace',
+  Destination: 'Trace',
+  'Your location': 'Trace',
+  Walkthrough: 'Walkthrough',
+  Hops: /^Hops/,
+  'HTTP Check': 'HTTP & DNS',
+  DNS: 'HTTP & DNS',
+};
+
+/** Opens a tab of the panel by clicking it, as the Viewer would (#69). */
+function openTab(name: string | RegExp): void {
+  const tab = screen.getByRole('tab', { name });
+  if (tab.getAttribute('aria-selected') === 'true') return;
+  tab.click();
+  detectChanges();
+}
+
+/** A region of the panel, found on its tab, which is opened first. */
+function region(name: string): HTMLElement {
+  const tab = TAB_OF[name];
+  if (tab !== undefined) openTab(tab);
+  return screen.getByRole('region', { name });
+}
+
+function queryRegion(name: string): HTMLElement | null {
+  const tab = TAB_OF[name];
+  if (tab !== undefined) openTab(tab);
+  return screen.queryByRole('region', { name });
+}
+
+/** The entry point, on the Walkthrough tab (#69). */
+const queryEntryPoint = () => {
+  openTab('Walkthrough');
+  return screen.queryByRole('button', { name: 'Walk through this Trace' });
+};
+const entryPoint = () => {
+  openTab('Walkthrough');
+  return screen.getByRole('button', { name: 'Walk through this Trace' });
+};
+const panel = () => region('Walkthrough');
 const rail = () => within(panel()).getByRole('navigation', { name: 'Lessons' });
 const railButton = (name: string) => within(rail()).getByRole('button', { name: new RegExp(`^${name}`) });
 const lessonHeading = () => within(panel()).getByRole('heading', { level: 3 });
+/** A chip of the Hop strip, on the stage (#70). */
+const stripChip = (name: RegExp) => within(screen.getByRole('list', { name: 'The Route, Hop by Hop' })).getByRole('button', { name });
+/** Whether a popup is at its chip in the Hop strip (#72), rather than on the globe or in a tab. */
+const atChip = (dialog: HTMLElement) => dialog.closest('app-hop-strip') !== null && dialog.closest('[role="tabpanel"]') === null;
 /** Spies on the test setup's stub: jsdom has no scrollIntoView. */
 const scrolled = () => vi.spyOn(Element.prototype, 'scrollIntoView');
 /** Puts every element far below the fold: jsdom lays nothing out, so all sit at 0 otherwise. */
@@ -169,7 +219,7 @@ describe('Opening the Walkthrough (#60)', () => {
     send('hop', HOPS[0]);
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace());
-    expect(screen.queryByRole('region', { name: 'Walkthrough' })).toBeNull();
+    expect(queryRegion('Walkthrough')).toBeNull();
     expect(queryEntryPoint()).not.toBeNull();
   });
 
@@ -276,7 +326,7 @@ describe('Moving through the Walkthrough (#60)', () => {
 
     click(within(panel()).getByRole('button', { name: 'Done' }));
 
-    expect(screen.queryByRole('region', { name: 'Walkthrough' })).toBeNull();
+    expect(queryRegion('Walkthrough')).toBeNull();
     expect(document.activeElement).toBe(entryPoint());
   });
 
@@ -313,7 +363,7 @@ describe('Moving through the Walkthrough (#60)', () => {
 
     click(within(panel()).getByRole('button', { name: 'Close the Walkthrough' }));
 
-    expect(screen.queryByRole('region', { name: 'Walkthrough' })).toBeNull();
+    expect(queryRegion('Walkthrough')).toBeNull();
     expect(document.activeElement).toBe(entryPoint());
   });
 
@@ -329,7 +379,7 @@ describe('Moving through the Walkthrough (#60)', () => {
 
     submit('https://example.org/');
 
-    expect(screen.queryByRole('region', { name: 'Walkthrough' })).toBeNull();
+    expect(queryRegion('Walkthrough')).toBeNull();
     click(entryPoint());
     expect(lessonHeading().textContent).toBe('What the URL asks for');
     expect(panel().textContent).toContain('example.org');
@@ -337,7 +387,7 @@ describe('Moving through the Walkthrough (#60)', () => {
 });
 
 describe('The Path Lesson focuses the Destination Hop (#60)', () => {
-  it('without WebGL, opens the Destination Hop under its row in the hop list, marking the row, without scrolling to it', async () => {
+  it('without WebGL, opens the Destination Hop at its chip in the Hop strip, marking its row, without scrolling the page (#72)', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
@@ -346,15 +396,16 @@ describe('The Path Lesson focuses the Destination Hop (#60)', () => {
     const scrolls = scrolled();
 
     click(railButton('Path'));
-
-    const hops = screen.getByRole('region', { name: 'Hops' });
-    const dialog = within(hops).getByRole('dialog', { name: 'Hop 4' });
-    expect(within(hops).getByRole('button', { name: 'Hop 4' }).closest('tr')?.classList).toContain('selected');
-    expect(scrolls.mock.contexts.some((element) => element instanceof Element && element.contains(dialog))).toBe(false);
     expect(document.activeElement).toBe(lessonHeading());
+
+    // On the stage, beside the Lesson: no tab change is needed to see it (#72).
+    const dialog = screen.getByRole('dialog', { name: 'Hop 4' });
+    expect(atChip(dialog)).toBe(true);
+    expect(scrolls.mock.contexts.some((element) => element instanceof Element && element.contains(dialog))).toBe(false);
+    expect(within(region('Hops')).getByRole('button', { name: 'Hop 4' }).closest('tr')?.classList).toContain('selected');
   });
 
-  it('says a Destination Hop with no marker is not on the globe, and shows it in the hop list only when asked', async () => {
+  it('says a Destination Hop with no marker is not on the globe, and takes the focus to its chip only when asked (#72)', async () => {
     const { submit, click } = await renderApp({ webGl: true });
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
@@ -363,29 +414,29 @@ describe('The Path Lesson focuses the Destination Hop (#60)', () => {
 
     click(railButton('Path'));
     expect(panel().textContent).toContain('Hop 4 has no marker on the globe.');
-    const scrolls = scrolled();
+    expect(atChip(screen.getByRole('dialog', { name: 'Hop 4' }))).toBe(true);
+    expect(document.activeElement).toBe(lessonHeading());
 
-    click(within(panel()).getByRole('button', { name: 'Show Hop 4 in the hop list' }));
+    click(within(panel()).getByRole('button', { name: 'Show Hop 4 in the Hop strip' }));
 
-    const hopButton = within(screen.getByRole('region', { name: 'Hops' })).getByRole('button', { name: 'Hop 4' });
-    expect(scrolls.mock.contexts).toContain(hopButton.closest('tr'));
-    expect(scrolls).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
-    expect(document.activeElement).toBe(hopButton);
+    expect(document.activeElement).toBe(stripChip(/^Hop 4/));
+    expect(stripChip(/^Hop 4/).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Walkthrough' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('offers the hop-list link without WebGL too, scrolling without motion when the Viewer prefers less', async () => {
-    const { submit, click } = await renderApp({ reducedMotion: true });
+  it('offers the Hop strip link without WebGL too, opening the popup again if it was closed (#72)', async () => {
+    const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace());
     click(entryPoint());
     click(railButton('Path'));
     expect(panel().textContent).not.toContain('no marker on the globe');
-    const scrolls = scrolled();
 
-    click(within(panel()).getByRole('button', { name: 'Show Hop 4 in the hop list' }));
+    click(within(panel()).getByRole('button', { name: 'Show Hop 4 in the Hop strip' }));
 
-    expect(scrolls).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' });
+    expect(document.activeElement).toBe(stripChip(/^Hop 4/));
+    expect(atChip(screen.getByRole('dialog', { name: 'Hop 4' }))).toBe(true);
   });
 
   it('with a globe, opens it at its marker, and leaves the Replay as it was', async () => {
@@ -415,7 +466,7 @@ describe('"Explain" on the Trace summary (#60)', () => {
     const scrolls = scrolled();
     belowTheFold();
 
-    const explain = within(screen.getByRole('region', { name: 'Summary' })).getByRole('button', { name: 'Explain the Path' });
+    const explain = within(region('Summary')).getByRole('button', { name: 'Explain the Path' });
     expect(explain.textContent.trim()).toBe('Explain the Path');
     click(explain);
 
@@ -432,7 +483,7 @@ describe('"Explain" on the Trace summary (#60)', () => {
     const scrolls = scrolled();
     belowTheFold();
 
-    click(within(screen.getByRole('region', { name: 'Summary' })).getByRole('button', { name: 'Explain the Path' }));
+    click(within(region('Summary')).getByRole('button', { name: 'Explain the Path' }));
 
     expect(scrolls).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' });
   });
@@ -443,7 +494,7 @@ describe('"Explain" on the Trace summary (#60)', () => {
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace({ hops: [] }));
 
-    const summary = screen.getByRole('region', { name: 'Summary' });
+    const summary = region('Summary');
     expect(within(summary).queryByRole('button', { name: 'Explain the Path' })).toBeNull();
   });
 
@@ -452,10 +503,10 @@ describe('"Explain" on the Trace summary (#60)', () => {
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace());
-    const hops = screen.getByRole('region', { name: 'Hops' });
+    const hops = region('Hops');
     click(within(hops).getByRole('button', { name: 'Hop 2' }));
 
-    click(within(screen.getByRole('region', { name: 'Summary' })).getByRole('button', { name: 'Explain the Path' }));
+    click(within(region('Summary')).getByRole('button', { name: 'Explain the Path' }));
 
     expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Hop 4']);
   });
@@ -514,7 +565,7 @@ describe('"Explain DNS" on the DNS panel (#61)', () => {
     const scrolls = scrolled();
     belowTheFold();
 
-    click(within(screen.getByRole('region', { name: 'DNS' })).getByRole('button', { name: 'Explain DNS' }));
+    click(within(region('DNS')).getByRole('button', { name: 'Explain DNS' }));
 
     expect(lessonHeading().textContent).toBe('How the name became an address');
     expect(scrolls.mock.contexts).toContain(panel());
@@ -526,7 +577,7 @@ describe('"Explain DNS" on the DNS panel (#61)', () => {
     const send = submit();
     send('dns', DNS);
 
-    click(within(screen.getByRole('region', { name: 'DNS' })).getByRole('button', { name: 'Explain DNS' }));
+    click(within(region('DNS')).getByRole('button', { name: 'Explain DNS' }));
 
     expect(lessonHeading().textContent).toBe('How the name became an address');
   });
@@ -554,7 +605,7 @@ describe('The Round trips Lesson focuses the farthest Placed Hop (#62)', () => {
     expect(sum.textContent.replace(/\s+/g, ' ')).toContain('3.4 ms measured by the Probe, at its fastest');
   });
 
-  it('without WebGL, opens that Hop under its row in the hop list, marking the row', async () => {
+  it('without WebGL, opens that Hop at its chip in the Hop strip, marking its row (#72)', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
@@ -562,11 +613,10 @@ describe('The Round trips Lesson focuses the farthest Placed Hop (#62)', () => {
     click(entryPoint());
 
     click(railButton('Round trips'));
-
-    const hops = screen.getByRole('region', { name: 'Hops' });
-    expect(within(hops).getByRole('dialog', { name: 'Hop 4' })).toBeTruthy();
-    expect(within(hops).getByRole('button', { name: 'Hop 4' }).closest('tr')?.classList).toContain('selected');
     expect(document.activeElement).toBe(lessonHeading());
+
+    expect(atChip(screen.getByRole('dialog', { name: 'Hop 4' }))).toBe(true);
+    expect(within(region('Hops')).getByRole('button', { name: 'Hop 4' }).closest('tr')?.classList).toContain('selected');
   });
 
   it('with a globe, opens it at its marker', async () => {
@@ -606,7 +656,7 @@ const NETWORK_HOPS: Hop[] = HOPS.map((hop) => {
 
 describe('"Explain" on hop rows (#63)', () => {
   const hopRow = (hop: number) => {
-    const row = within(screen.getByRole('region', { name: 'Hops' })).getByRole('button', { name: `Hop ${hop}` }).closest('tr');
+    const row = within(region('Hops')).getByRole('button', { name: `Hop ${hop}` }).closest('tr');
     if (row === null) throw new Error(`no row for Hop ${hop}`);
     return row;
   };
@@ -638,7 +688,8 @@ describe('"Explain" on hop rows (#63)', () => {
     expect(document.activeElement).toBe(lessonHeading());
     expect(railButton('Silent hops').getAttribute('aria-current')).toBe('step');
     expect(panel().textContent).toContain('Of the 4 Hops the Probe found, 1 was Silent and 1 was Internal.');
-    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Hop 3']);
+    // At its chip in the Hop strip, as a Silent Hop has no marker (#72).
+    expect(screen.getAllByRole('dialog').map((dialog) => [dialog.getAttribute('aria-label'), atChip(dialog)])).toEqual([['Hop 3', true]]);
   });
 
   it('opens the Networks Lesson, listing the networks the Route crossed', async () => {
@@ -657,7 +708,7 @@ describe('"Explain" on hop rows (#63)', () => {
       'Hop 2 Amazon.com, Inc. (AS16509)',
       'Hop 4 Edgecast Inc. (AS15133)',
     ]);
-    expect(screen.getAllByRole('dialog').map((dialog) => dialog.getAttribute('aria-label'))).toEqual(['Hop 4']);
+    expect(screen.getAllByRole('dialog').map((dialog) => [dialog.getAttribute('aria-label'), atChip(dialog)])).toEqual([['Hop 4', true]]);
   });
 
   it('offers no link to Networks while the Trace is still running', async () => {
@@ -749,7 +800,7 @@ describe('"Explain" on the HTTP Check panel (#64)', () => {
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace({ httpCheck: CHECK }));
 
-    click(within(screen.getByRole('region', { name: 'HTTP Check' })).getByRole('button', { name: 'Explain the HTTP Check' }));
+    click(within(region('HTTP Check')).getByRole('button', { name: 'Explain the HTTP Check' }));
 
     expect(lessonHeading().textContent).toBe('What the HTTP Check measured');
     expect(document.activeElement).toBe(lessonHeading());
@@ -844,7 +895,7 @@ describe('The Walkthrough of a failed Trace (#65)', () => {
       send('phase', { phase: 'failed', at: AT });
       send('failed', { code, message: 'server message', at: AT });
 
-      expect(screen.queryByRole('region', { name: 'Walkthrough' })).toBeNull();
+      expect(queryRegion('Walkthrough')).toBeNull();
       expect(queryEntryPoint()).toBeNull();
       expect(screen.getByRole('alert')).toBeTruthy();
     },

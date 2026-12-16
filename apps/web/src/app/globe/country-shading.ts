@@ -36,7 +36,7 @@ export interface PopupPoint {
 
 /**
  * Where the popup is attached (FR-17): at the selected marker, or else at the shaded country of the
- * selected Hop. `null` when neither is selected: that popup is in the hop list.
+ * selected Hop. `null` when neither is selected: that popup is at its chip in the Hop strip (#72).
  */
 export function popupPoint(markers: readonly GlobeMarker[], shaded: readonly ShadedCountry[], clickedAt: ClickedPoints): PopupPoint | null {
   const marker = markers.find((candidate) => candidate.selected);
@@ -60,7 +60,7 @@ export function hopPoint(
 
 /**
  * Whether the open popup sits on the globe (FR-17): at its marker, or at its country when that
- * country has a shape. Any other Hop has its popup under its row in the hop list (FR-27).
+ * country has a shape. Any other Hop has its popup at its chip in the Hop strip (FR-27, #72).
  */
 export function isPopupOnGlobe(
   { markers, countries }: Pick<GlobeRoute, 'markers' | 'countries'>,

@@ -1,7 +1,158 @@
+/*
+ * Voyager's design tokens (#69): one dark world, from the layout prototype (variant A). The page is
+ * the globe's own space colour, so the stage and the panel read as one scene. Amber marks only
+ * selection and focus; measured data keeps its own colours.
+ */
+:root {
+  --bg: #0b1020; /* the globe's own space colour */
+  --surface: #10172a;
+  --raised: #172038;
+  --line: #26314d;
+  --edge: #5d6988; /* a control's edge: 3:1 against the panel */
+  --text: #e7ecf6;
+  --muted: #a3aec6;
+  --faint: #7f8aa5;
+  --accent: #ffb357; /* the arcs' amber: selection and focus only */
+  --accent-ink: #1b1204;
+  --warn: #f5c451;
+  --danger: #ff8a80;
+  /* Measured data: a blue apart from the amber of selection. */
+  --data: #7fb0ec;
+  --data-ink: #0b1020;
+
+  color-scheme: dark;
+  font-variant-numeric: tabular-nums;
+  accent-color: var(--accent);
+  scrollbar-color: var(--line) transparent;
+}
+
 html {
   font-family: system-ui, sans-serif;
-  color: #1a1a1a;
-  background: #fafafa;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+}
+
+body {
+  margin: 0;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--text);
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  color: #fff;
+}
+
+code {
+  font-size: 0.95em;
+  color: var(--text);
+}
+
+/* Panel headings: quiet labels over the content they head. */
+h2 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+
+/* Every button that isn't a link-styled one: a quiet raised control. */
+button,
+input {
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+}
+
+:where(button:not([role='tab'])) {
+  min-height: 2.25rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--raised);
+  color: var(--text);
+  cursor: pointer;
+}
+
+:where(button:not([role='tab'])):hover:not(:disabled) {
+  border-color: var(--faint);
+}
+
+:where(button):disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* The page's main action: light on dark, never amber, which marks only selection and focus. */
+button.primary {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) {
+  border-color: #fff;
+  background: #fff;
+}
+
+input[type='url'] {
+  min-width: 0;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.375rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  caret-color: var(--accent);
+}
+
+input::placeholder {
+  color: var(--faint);
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+th,
+td {
+  border-bottom: 1px solid var(--line);
+}
+
+details summary {
+  cursor: pointer;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* #59: a panel's heading with its "Explain" link beside it, shared by every panel that has one. */
@@ -14,14 +165,20 @@ html {
 
 /* An "Explain" link: a button that reads as a link, as it opens a Lesson rather than acting. */
 .explain-link {
+  min-height: 0;
   padding: 0;
   border: 0;
   background: none;
   font: inherit;
-  color: inherit;
+  color: var(--text);
   text-decoration: underline;
-  text-underline-offset: 0.15em;
+  text-underline-offset: 0.2em;
+  text-decoration-color: var(--faint);
   cursor: pointer;
+}
+
+.explain-link:hover {
+  text-decoration-color: var(--text);
 }
 
 /* #59: the one mark for the DNS record that became the Destination, in the DNS panel and the DNS Lesson. */
@@ -30,8 +187,9 @@ html {
   margin-inline-start: 0.5rem;
   padding: 0 0.4rem;
   border-radius: 0.25rem;
-  background: #1d4ed8;
-  color: #fff;
+  background: var(--data);
+  color: var(--data-ink);
   font-size: 0.8em;
+  font-weight: 600;
   vertical-align: 0.05em;
 }

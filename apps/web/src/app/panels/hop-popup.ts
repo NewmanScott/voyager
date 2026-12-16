@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output } from '@angular/core';
 import { KEEPS_POPUP } from '../trace/selection';
 import type { HopDetails } from './route-text';
 
@@ -39,20 +39,26 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]:not([contenteditable="fal
     </div>
   `,
   styles: `
+    :host {
+      display: block;
+    }
     .hop-popup {
       min-width: 14rem;
       max-width: 20rem;
       padding: 0.5rem 0.75rem;
+      border: 1px solid var(--line);
       border-radius: 0.375rem;
-      background: #fff;
-      color: #111;
-      box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
-      font-size: 0.85rem;
+      background: var(--raised);
+      color: var(--text);
+      box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+      font-size: 0.8125rem;
       text-align: left;
     }
+    /* On the type ramp (#68): the popup's text at Label size, its title a step up at Body size, bold. */
     h3 {
       margin: 0 0 0.25rem;
-      font-size: 1rem;
+      font-size: 0.875rem;
+      font-weight: 700;
     }
     dl {
       display: grid;
@@ -61,7 +67,7 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]:not([contenteditable="fal
       margin: 0;
     }
     dt {
-      color: #555;
+      color: var(--muted);
     }
     dd {
       margin: 0;
@@ -69,30 +75,36 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]:not([contenteditable="fal
     }
     .source {
       margin: 0.375rem 0 0;
-      color: #555;
+      color: var(--muted);
     }
     .reason {
       margin: 0.375rem 0 0;
-      color: #8a4b00;
+      color: var(--warn);
+    }
+    /* #76: on a narrow screen a popup is denser, so it leaves the globe more room. */
+    @media (max-width: 47.5rem) {
+      .hop-popup {
+        min-width: 0;
+        max-width: 17rem;
+        padding: 0.375rem 0.625rem;
+        font-size: 0.75rem;
+        line-height: 1.35;
+      }
+      h3 {
+        font-size: 0.8125rem;
+      }
+      dl {
+        gap: 0 0.5rem;
+      }
     }
   `,
 })
 export class HopPopup {
   readonly details = input.required<HopDetails>();
   readonly closed = output();
-  /** Scrolls itself into view as it opens, for a popup in the hop list; focus stays where it is. */
-  readonly reveal = input(false);
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private down: { x: number; y: number } | null = null;
-
-  constructor() {
-    afterNextRender(() => {
-      const host = this.host.nativeElement;
-      // jsdom has no scrollIntoView.
-      if (this.reveal() && typeof host.scrollIntoView === 'function') host.scrollIntoView({ block: 'nearest' });
-    });
-  }
 
   /** Escape closes the popup, unless something else has handled it or it belongs to a text field. */
   protected onEscape(event: Event): void {

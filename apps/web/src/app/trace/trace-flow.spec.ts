@@ -8,7 +8,8 @@ import { EVENT_SOURCE_FACTORY, type EventSourceLike } from '../core/trace-stream
 import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
 import { GLOBE_LIBRARY, type GlobeLibrary } from '../globe/globe-view';
-import { ANIMATION_FRAMES, PREFERS_REDUCED_MOTION } from '../globe/replay-player';
+import { PREFERS_REDUCED_MOTION } from '../core/reduced-motion';
+import { ANIMATION_FRAMES } from '../globe/replay-player';
 import { WEBGL_AVAILABLE } from '../globe/webgl';
 import { TraceStore } from './trace-store';
 
@@ -107,6 +108,9 @@ async function renderApp({
   const http = TestBed.inject(HttpTestingController);
   http.expectOne(`${API}/api/v1/health`).flush({ status: 'ok', version: 'abc1234' });
   view.detectChanges();
+  detectChanges = () => {
+    view.detectChanges();
+  };
   return { ...view, http };
 }
 
@@ -143,6 +147,41 @@ function send(view: Awaited<ReturnType<typeof renderApp>>, stream: FakeEventSour
   view.detectChanges();
 }
 
+/** The page's change detection, so the tab helpers can open a tab as the Viewer would. */
+let detectChanges: () => void = () => undefined;
+
+/** The tab of the panel each region lives on (#69). */
+const TAB_OF: Partial<Record<string, string | RegExp>> = {
+  Summary: 'Trace',
+  Destination: 'Trace',
+  'Your location': 'Trace',
+  Walkthrough: 'Walkthrough',
+  Hops: /^Hops/,
+  'HTTP Check': 'HTTP & DNS',
+  DNS: 'HTTP & DNS',
+};
+
+/** Opens a tab of the panel by clicking it, as the Viewer would (#69). */
+function openTab(name: string | RegExp): void {
+  const tab = screen.getByRole('tab', { name });
+  if (tab.getAttribute('aria-selected') === 'true') return;
+  tab.click();
+  detectChanges();
+}
+
+/** A region of the panel, found on its tab, which is opened first. */
+function region(name: string): HTMLElement {
+  const tab = TAB_OF[name];
+  if (tab !== undefined) openTab(tab);
+  return screen.getByRole('region', { name });
+}
+
+function queryRegion(name: string): HTMLElement | null {
+  const tab = TAB_OF[name];
+  if (tab !== undefined) openTab(tab);
+  return screen.queryByRole('region', { name });
+}
+
 const phaseAnnouncement = () => screen.getByTestId('phase-announcement');
 
 describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
@@ -167,7 +206,7 @@ describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
     send(view, stream, 'phase', { phase: 'resolving', at: AT });
     send(view, stream, 'dns', DNS);
 
-    const panel = screen.getByRole('region', { name: 'DNS' });
+    const panel = region('DNS');
     expect(within(panel).getByText('Resolved by Voyager API (us-east)')).toBeTruthy();
     expect(within(panel).getByText('example.edgesuite.net')).toBeTruthy();
     expect(within(panel).getByText('2606:2800:21f:cb07:6820:80da:af6b:8b2c')).toBeTruthy();
@@ -207,10 +246,10 @@ describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
     send(view, stream, 'phase', { phase: 'resolving', at: AT });
 
     // No dns event comes for an IP literal (security.md §4), yet the Destination is known.
-    const destination = screen.getByRole('region', { name: 'Destination' });
+    const destination = region('Destination');
     expect(within(destination).getByText('1.1.1.1')).toBeTruthy();
     expect(destination.textContent).toMatch(/you typed an IP address, so there was no DNS lookup/i);
-    expect(screen.queryByRole('region', { name: 'DNS' })).toBeNull();
+    expect(queryRegion('DNS')).toBeNull();
 
     send(view, stream, 'phase', { phase: 'ready', at: AT });
     send(view, stream, 'completed', readyTrace({
@@ -224,17 +263,17 @@ describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
       },
     }));
     expect(phaseAnnouncement().textContent).toContain('Ready');
-    expect(within(screen.getByRole('region', { name: 'Destination' })).getByText('1.1.1.1')).toBeTruthy();
+    expect(within(region('Destination')).getByText('1.1.1.1')).toBeTruthy();
   });
 
   it('shows the Destination IP picked by DNS once the dns event arrives', async () => {
     const view = await renderApp();
     const stream = await submit(view);
     send(view, stream, 'phase', { phase: 'resolving', at: AT });
-    expect(screen.queryByRole('region', { name: 'Destination' })).toBeNull();
+    expect(queryRegion('Destination')).toBeNull();
 
     send(view, stream, 'dns', DNS);
-    const destination = screen.getByRole('region', { name: 'Destination' });
+    const destination = region('Destination');
     expect(within(destination).getByText('93.184.215.14')).toBeTruthy();
     expect(destination.textContent).toMatch(/picked from DNS/i);
   });
@@ -256,7 +295,7 @@ describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
     const stream = await submit(view);
     send(view, stream, 'dns', { resolver: 'Voyager API', records: 'lots' });
 
-    expect(screen.queryByRole('region', { name: 'DNS' })).toBeNull();
+    expect(queryRegion('DNS')).toBeNull();
     expect(screen.getByRole('alert').textContent).toContain('unexpected');
     expect(stream.closed).toBe(true);
   });
@@ -380,7 +419,7 @@ const HOPS: Hop[] = [
 
 /** The text of each cell, row by row, in the hop list. */
 function hopRows(): string[][] {
-  const list = screen.getByRole('region', { name: 'Hops' });
+  const list = region('Hops');
   return within(list)
     .getAllByRole('row')
     .slice(1)
@@ -485,7 +524,7 @@ describe('The Trace summary (FR-10)', () => {
     send(view, stream, 'phase', { phase: 'ready', at: AT });
     send(view, stream, 'completed', readyTrace({ hops: HOPS, summary: SUMMARY }));
 
-    const summary = screen.getByRole('region', { name: 'Summary' });
+    const summary = region('Summary');
     expect(within(summary).getByText('4 Hops: 2 responding, 1 silent, 1 internal')).toBeTruthy();
     expect(within(summary).getByText('Destination reached')).toBeTruthy();
     expect(within(summary).getByText('Total RTT to destination: 3.6 ms')).toBeTruthy();
@@ -503,7 +542,7 @@ describe('The Trace summary (FR-10)', () => {
     };
     send(view, stream, 'completed', readyTrace({ hops: HOPS, summary: SUMMARY, destination }));
 
-    const summary = screen.getByRole('region', { name: 'Summary' });
+    const summary = region('Summary');
     expect(within(summary).getByText('Destination network: AS15133 Edgecast Inc.')).toBeTruthy();
     expect(within(summary).getByText('Destination location: Los Angeles, US (approximate)')).toBeTruthy();
   });
@@ -520,7 +559,7 @@ describe('The Trace summary (FR-10)', () => {
     };
     send(view, stream, 'completed', readyTrace({ hops: HOPS, summary: SUMMARY, destination }));
 
-    const summary = screen.getByRole('region', { name: 'Summary' });
+    const summary = region('Summary');
     expect(within(summary).getByText('Destination location: Anycast: served from many locations')).toBeTruthy();
     expect(summary.textContent).not.toContain('Delhi');
   });
@@ -531,7 +570,7 @@ describe('The Trace summary (FR-10)', () => {
     send(view, stream, 'phase', { phase: 'ready', at: AT });
     send(view, stream, 'completed', readyTrace({ hops: HOPS, summary: { ...SUMMARY, destinationReached: false } }));
 
-    const summary = screen.getByRole('region', { name: 'Summary' });
+    const summary = region('Summary');
     expect(within(summary).getByText('Destination not reached')).toBeTruthy();
     expect(within(summary).getByText('Total RTT at the last responding Hop: 3.6 ms')).toBeTruthy();
     expect(summary.textContent).not.toContain('to destination');
@@ -543,7 +582,69 @@ describe('The Trace summary (FR-10)', () => {
     send(view, stream, 'phase', { phase: 'tracing', at: AT });
     send(view, stream, 'hop', HOPS[0]);
 
-    expect(screen.queryByRole('region', { name: 'Summary' })).toBeNull();
+    expect(queryRegion('Summary')).toBeNull();
+  });
+});
+
+describe("The Trace summary's numbers count up once (FR-45, #76)", () => {
+  const SUMMARY: TraceSummary = {
+    hopCount: { total: 4, responding: 2, silent: 1, internal: 1, placed: 0 },
+    destinationReached: true,
+    totalRttMs: 3.6,
+  };
+
+  /** The lines that are drawn counting up: hidden from assistive technology, which reads the measured line. */
+  const counting = (summary: HTMLElement) => summary.querySelectorAll('[aria-hidden="true"]');
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function readySummary({ reducedMotion = false } = {}) {
+    const view = await renderApp({ reducedMotion });
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'ready', at: AT });
+    send(view, stream, 'completed', readyTrace({ hops: HOPS, summary: SUMMARY }));
+    return view;
+  }
+
+  it('counts the Hop total and the total RTT up as the summary arrives, while assistive technology reads the measured lines', async () => {
+    await readySummary();
+
+    const summary = region('Summary');
+    expect(counting(summary)).toHaveLength(2);
+    expect(within(summary).getByText('4 Hops: 2 responding, 1 silent, 1 internal')).toBeTruthy();
+    expect(within(summary).getByText('Total RTT to destination: 3.6 ms')).toBeTruthy();
+  });
+
+  it('settles into the plain measured lines, and never counts again when the Viewer comes back to the Trace tab', async () => {
+    vi.useFakeTimers();
+    const view = await readySummary();
+
+    vi.advanceTimersByTime(2000);
+    view.detectChanges();
+    expect(counting(region('Summary'))).toHaveLength(0);
+
+    openTab(/^Hops/);
+    const summary = region('Summary');
+    expect(counting(summary)).toHaveLength(0);
+    expect(within(summary).getByText('Total RTT to destination: 3.6 ms')).toBeTruthy();
+  });
+
+  it('does not count again when the Viewer leaves the Trace tab while it counts', async () => {
+    await readySummary();
+    openTab(/^Hops/);
+
+    expect(counting(region('Summary'))).toHaveLength(0);
+  });
+
+  it('shows the numbers at once when the Viewer prefers reduced motion', async () => {
+    await readySummary({ reducedMotion: true });
+
+    const summary = region('Summary');
+    expect(counting(summary)).toHaveLength(0);
+    expect(within(summary).getByText('4 Hops: 2 responding, 1 silent, 1 internal')).toBeTruthy();
+    expect(within(summary).getByText('Total RTT to destination: 3.6 ms')).toBeTruthy();
   });
 });
 
@@ -560,10 +661,10 @@ describe('The HTTP Check panel (FR-10, #20)', () => {
     const view = await renderApp();
     const stream = await submit(view);
     send(view, stream, 'phase', { phase: 'enriching', at: AT });
-    expect(screen.queryByRole('region', { name: 'HTTP Check' })).toBeNull();
+    expect(queryRegion('HTTP Check')).toBeNull();
     send(view, stream, 'httpCheck', CHECK);
 
-    const panel = screen.getByRole('region', { name: 'HTTP Check' });
+    const panel = region('HTTP Check');
     expect(within(panel).getByText('HTTP 301 over HTTP/2')).toBeTruthy();
     expect(within(panel).getByText('Redirects to https://www.example.com/ (not followed)')).toBeTruthy();
     expect(within(panel).getByText('Total')).toBeTruthy();
@@ -578,10 +679,10 @@ describe('The HTTP Check panel (FR-10, #20)', () => {
     const stream = await submit(view);
     send(view, stream, 'phase', { phase: 'ready', at: AT });
     send(view, stream, 'completed', readyTrace({ httpCheck: CHECK }));
-    expect(screen.getByRole('region', { name: 'HTTP Check' })).toBeTruthy();
+    expect(region('HTTP Check')).toBeTruthy();
 
     await submit(view, 'https://example.org/');
-    expect(screen.queryByRole('region', { name: 'HTTP Check' })).toBeNull();
+    expect(queryRegion('HTTP Check')).toBeNull();
   });
 });
 
@@ -608,7 +709,7 @@ describe('The Route on the globe (FR-15, FR-27)', () => {
   it('shows the globe, labelled approximate, when the browser has WebGL', async () => {
     await renderApp({ webGl: true });
 
-    expect(screen.getByText('Locations are approximate.')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Route map' })).getByText('Locations are approximate.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Zoom in' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Route' })).toBeNull();
   });
@@ -628,7 +729,7 @@ describe('The Route on the globe (FR-15, FR-27)', () => {
       '2 hops not shown (silent)',
       'Hop 3: Washington, US (approximate)',
     ]);
-    expect(within(screen.getByRole('region', { name: 'Hops' })).getAllByRole('row')).toHaveLength(1 + 3);
+    expect(within(region('Hops')).getAllByRole('row')).toHaveLength(1 + 3);
   });
 
   it('takes the Origin from the completed Trace too, and forgets it on a new submission', async () => {
@@ -752,9 +853,11 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
   }
 
   const hopButton = (name: string) =>
-    within(screen.getByRole('region', { name: 'Hops' })).getByRole('button', { name });
+    within(region('Hops')).getByRole('button', { name });
+  /** Whether a popup is at its chip in the Hop strip (#72), rather than on the globe or in the hop list. */
+  const atChip = (dialog: HTMLElement) => dialog.closest('app-hop-strip') !== null && !region('Hops').contains(dialog);
 
-  it('opens an Unplaced Hop under its row in the hop list, never on the globe, saying why it is not there', async () => {
+  it('opens an Unplaced Hop at its chip in the Hop strip, never on the globe, saying why it is not there (#72)', async () => {
     const view = await tracedRoute(true);
 
     hopButton('Hop 2').click();
@@ -764,7 +867,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     expect(dialog.textContent).toContain('1.8 / 2.1 / 2.6 ms');
     expect(dialog.textContent).toContain('Not placed: country only');
     expect(dialog.closest('.globe-view')).toBeNull();
-    expect(dialog.closest('tr')?.previousElementSibling).toBe(hopButton('Hop 2').closest('tr'));
+    expect(atChip(dialog)).toBe(true);
   });
 
   it("opens a Placed Hop's popup on the globe, at its marker", async () => {
@@ -780,7 +883,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     // globe.gl never loads here, so the popup waits, hidden, for the anchor at its marker.
     const dialog = screen.getByRole('dialog', { name: 'Hop 3', hidden: true });
     expect(dialog.closest('.globe-view')).not.toBeNull();
-    expect(within(screen.getByRole('region', { name: 'Hops' })).queryByRole('dialog')).toBeNull();
+    expect(within(region('Hops')).queryByRole('dialog')).toBeNull();
   });
 
   it('keeps one popup open: picking another Hop switches to it', async () => {
@@ -823,7 +926,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('opens every popup under its row when the globe could not be loaded (FR-27)', async () => {
+  it('opens every popup at its chip when the globe could not be loaded (FR-27, #72)', async () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const view = await renderApp({ webGl: true, globe: () => Promise.reject(new Error('chunk failed')) });
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -835,8 +938,9 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     hopButton('Hop 3').click();
     view.detectChanges();
 
-    const dialog = within(screen.getByRole('region', { name: 'Hops' })).getByRole('dialog', { name: 'Hop 3' });
+    const dialog = screen.getByRole('dialog', { name: 'Hop 3' });
     expect(dialog.closest('.globe-view')).toBeNull();
+    expect(atChip(dialog)).toBe(true);
     quiet.mockRestore();
   });
 
@@ -886,7 +990,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     expect(hopButton('Hop 1').closest('tr')?.classList).not.toContain('highlighted');
   });
 
-  describe('bringing the globe into view (#43)', () => {
+  describe('the globe stays in view, so a pick never scrolls the page (#43, #69, #73)', () => {
     /**
      * Stands in for globe.gl, which needs WebGL: it puts the HTML elements it is given (the markers)
      * in its container, where the Viewer can click them.
@@ -911,6 +1015,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
                 if (method === 'onPolygonClick' && typeof arg === 'function') clickPolygon = arg as typeof clickPolygon;
                 if (method === 'polygonsData' && Array.isArray(arg)) polygons = arg as object[];
                 if (method === 'pointOfView' && args.length === 0) return { lat: 0, lng: 0, altitude: 2 };
+                if (method === 'globeMaterial' && args.length === 0) return { color: { set: () => undefined }, specular: { set: () => undefined } };
                 return globe;
               };
             },
@@ -948,14 +1053,14 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
       geometry: { type: 'Polygon', coordinates: [] },
     };
 
-    it("opens the popup of a country-only Hop picked in the hop list at its shaded country, and scrolls the globe into view (#45)", async () => {
+    it("opens the popup of a country-only Hop picked in the hop list at its shaded country, the globe already in view (#45)", async () => {
       const view = await placedRoute([UNITED_STATES]);
 
       hopButton('Hop 2').click();
       view.detectChanges();
 
       expect(screen.getByRole('dialog', { name: 'Hop 2' }).closest('.globe-view')).not.toBeNull();
-      expect(globeScrolls()).toBe(1);
+      expect(globeScrolls()).toBe(0);
     });
 
     it("opens a Hop's popup on the globe when it is picked from its shaded country's list (#45)", async () => {
@@ -973,7 +1078,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
       expect(globeScrolls()).toBe(0);
     });
 
-    it('scrolls the globe into view when a Placed Hop is picked from the hop list, again on each pick, leaving focus on its button', async () => {
+    it('opens the popup of a Placed Hop picked from the hop list on the globe, on each pick, without scrolling, leaving focus on its button', async () => {
       const view = await placedRoute();
       const button = hopButton('Hop 3');
       button.focus();
@@ -981,14 +1086,13 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
       button.click();
       view.detectChanges();
 
-      expect(globeScrolls()).toBe(1);
-      expect(scrolled()).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+      expect(globeScrolls()).toBe(0);
       expect(screen.getByRole('dialog', { name: 'Hop 3' }).closest('.globe-view')).not.toBeNull();
       expect(document.activeElement).toBe(button);
 
       button.click();
       view.detectChanges();
-      expect(globeScrolls()).toBe(2);
+      expect(globeScrolls()).toBe(0);
     });
 
     it('does not scroll the page when a marker on the globe is clicked', async () => {
@@ -1002,24 +1106,25 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
       expect(globeScrolls()).toBe(0);
     });
 
-    it('leaves the globe where it is for a Hop with no marker, whose popup opens under its row', async () => {
+    it('leaves the globe where it is for a Hop with no marker, whose popup opens at its chip (#72)', async () => {
       const view = await placedRoute();
 
       hopButton('Hop 2').click();
       view.detectChanges();
 
-      expect(within(screen.getByRole('region', { name: 'Hops' })).getByRole('dialog', { name: 'Hop 2' })).toBeTruthy();
+      expect(atChip(screen.getByRole('dialog', { name: 'Hop 2' }))).toBe(true);
       expect(globeScrolls()).toBe(0);
     });
   });
 
-  it('without WebGL, opens the popup under the row', async () => {
+  it('without WebGL, opens the popup at its chip (#72)', async () => {
     const view = await tracedRoute(false);
 
     hopButton('Hop 2').click();
     view.detectChanges();
 
-    const dialog = within(screen.getByRole('region', { name: 'Hops' })).getByRole('dialog', { name: 'Hop 2' });
+    const dialog = screen.getByRole('dialog', { name: 'Hop 2' });
+    expect(atChip(dialog)).toBe(true);
     expect(dialog.textContent).toContain('Not placed: country only');
   });
 });
