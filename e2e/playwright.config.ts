@@ -11,6 +11,10 @@ export default defineConfig({
   testDir: '.',
   outputDir: '../test-results',
   forbidOnly: !!process.env['CI'],
+  // One browser at a time. Each test draws the globe in software WebGL (SwiftShader), and two of them
+  // at once (trace-route and accessibility in parallel) starve the page's main thread: tab clicks took
+  // 8-15 s and the first three trace-route tests timed out, on build/mvp as on #70.
+  workers: 1,
   retries: process.env['CI'] ? 1 : 0,
   reporter: process.env['CI'] ? [['list'], ['github']] : 'list',
   use: {
