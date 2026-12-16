@@ -444,7 +444,7 @@ describe('GlobeViewComponent (ADR-0001)', () => {
     expect(htmlElementAt(globe, 2).textContent).toContain('Popup of Hop 4');
   });
 
-  it('shows no popup while no marker is selected: a Hop with no marker has its popup in the hop list', async () => {
+  it('shows no popup while no marker is selected: a Hop with no marker has its popup at its chip in the Hop strip', async () => {
     const { globe, container } = await renderWithPopup([ORIGIN, HOP]);
 
     expect(globe.last('htmlElementsData')?.[0]).toHaveLength(2);

@@ -92,7 +92,7 @@ describe('hopPoint: where the camera turns for a Hop (FR-14)', () => {
   });
 });
 
-describe('isPopupOnGlobe: whether the open popup sits on the globe rather than in the hop list (FR-17, #45)', () => {
+describe('isPopupOnGlobe: whether the open popup sits on the globe rather than at its chip in the Hop strip (FR-17, #45)', () => {
   const route = { markers: [HOP], countries: [IN_SWEDEN, IN_SINGAPORE] };
   const withShapes = new Set([SE]);
 
@@ -104,12 +104,12 @@ describe('isPopupOnGlobe: whether the open popup sits on the globe rather than i
     expect(isPopupOnGlobe({ ...route, countries: [{ ...IN_SWEDEN, selected: true }] }, withShapes)).toBe(true);
   });
 
-  it('is in the hop list for a Hop in a country with no shape, or before the shapes are loaded', () => {
+  it('is at its chip in the Hop strip for a Hop in a country with no shape, or before the shapes are loaded', () => {
     expect(isPopupOnGlobe({ ...route, countries: [{ ...IN_SINGAPORE, selected: true }] }, withShapes)).toBe(false);
     expect(isPopupOnGlobe({ ...route, countries: [{ ...IN_SWEDEN, selected: true }] }, new Set())).toBe(false);
   });
 
-  it('is in the hop list when nothing on the globe is selected', () => {
+  it('is at its chip in the Hop strip when nothing on the globe is selected', () => {
     expect(isPopupOnGlobe(route, withShapes)).toBe(false);
   });
 });

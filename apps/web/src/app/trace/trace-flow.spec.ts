@@ -791,8 +791,10 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
 
   const hopButton = (name: string) =>
     within(region('Hops')).getByRole('button', { name });
+  /** Whether a popup is at its chip in the Hop strip (#72), rather than on the globe or in the hop list. */
+  const atChip = (dialog: HTMLElement) => dialog.closest('app-hop-strip') !== null && !region('Hops').contains(dialog);
 
-  it('opens an Unplaced Hop under its row in the hop list, never on the globe, saying why it is not there', async () => {
+  it('opens an Unplaced Hop at its chip in the Hop strip, never on the globe, saying why it is not there (#72)', async () => {
     const view = await tracedRoute(true);
 
     hopButton('Hop 2').click();
@@ -802,7 +804,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     expect(dialog.textContent).toContain('1.8 / 2.1 / 2.6 ms');
     expect(dialog.textContent).toContain('Not placed: country only');
     expect(dialog.closest('.globe-view')).toBeNull();
-    expect(dialog.closest('tr')?.previousElementSibling).toBe(hopButton('Hop 2').closest('tr'));
+    expect(atChip(dialog)).toBe(true);
   });
 
   it("opens a Placed Hop's popup on the globe, at its marker", async () => {
@@ -861,7 +863,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('opens every popup under its row when the globe could not be loaded (FR-27)', async () => {
+  it('opens every popup at its chip when the globe could not be loaded (FR-27, #72)', async () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const view = await renderApp({ webGl: true, globe: () => Promise.reject(new Error('chunk failed')) });
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -873,8 +875,9 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     hopButton('Hop 3').click();
     view.detectChanges();
 
-    const dialog = within(region('Hops')).getByRole('dialog', { name: 'Hop 3' });
+    const dialog = screen.getByRole('dialog', { name: 'Hop 3' });
     expect(dialog.closest('.globe-view')).toBeNull();
+    expect(atChip(dialog)).toBe(true);
     quiet.mockRestore();
   });
 
@@ -1040,24 +1043,25 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
       expect(globeScrolls()).toBe(0);
     });
 
-    it('leaves the globe where it is for a Hop with no marker, whose popup opens under its row', async () => {
+    it('leaves the globe where it is for a Hop with no marker, whose popup opens at its chip (#72)', async () => {
       const view = await placedRoute();
 
       hopButton('Hop 2').click();
       view.detectChanges();
 
-      expect(within(region('Hops')).getByRole('dialog', { name: 'Hop 2' })).toBeTruthy();
+      expect(atChip(screen.getByRole('dialog', { name: 'Hop 2' }))).toBe(true);
       expect(globeScrolls()).toBe(0);
     });
   });
 
-  it('without WebGL, opens the popup under the row', async () => {
+  it('without WebGL, opens the popup at its chip (#72)', async () => {
     const view = await tracedRoute(false);
 
     hopButton('Hop 2').click();
     view.detectChanges();
 
-    const dialog = within(region('Hops')).getByRole('dialog', { name: 'Hop 2' });
+    const dialog = screen.getByRole('dialog', { name: 'Hop 2' });
+    expect(atChip(dialog)).toBe(true);
     expect(dialog.textContent).toContain('Not placed: country only');
   });
 });
