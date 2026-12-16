@@ -21,6 +21,14 @@ describe('ReplayControls (FR-22)', () => {
     expect(region.textContent).toContain('A replay of measured round-trip times, not live packets.');
   });
 
+  it('describes play/pause as that Replay, so it says so where it is the only control shown (#73)', async () => {
+    await renderControls();
+
+    expect(
+      screen.queryByRole('button', { name: 'Pause', description: 'A replay of measured round-trip times, not live packets.' }),
+    ).not.toBeNull();
+  });
+
   it('pauses from the Pause button while playing', async () => {
     const { togglePlaying } = await renderControls({ playing: true });
 

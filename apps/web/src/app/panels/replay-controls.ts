@@ -15,8 +15,8 @@ import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/repl
       <!-- The hint says what the controls play; the heading names the region for assistive technology. -->
       <h2 id="replay-heading" class="visually-hidden">Replay</h2>
       <div class="controls">
-        <button type="button" class="play" (click)="togglePlaying.emit()">{{ clock().playing ? 'Pause' : 'Play' }}</button>
-        <button type="button" (click)="restart.emit()">Restart</button>
+        <button type="button" class="play" aria-describedby="replay-hint" (click)="togglePlaying.emit()">{{ clock().playing ? 'Pause' : 'Play' }}</button>
+        <button type="button" class="restart" (click)="restart.emit()">Restart</button>
         <fieldset role="radiogroup" aria-labelledby="replay-speed-legend">
           <legend id="replay-speed-legend">Speed</legend>
           <span class="speeds">
@@ -34,7 +34,7 @@ import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/repl
           </span>
         </fieldset>
       </div>
-      <p class="hint">A replay of measured round-trip times, not live packets.</p>
+      <p id="replay-hint" class="hint">A replay of measured round-trip times, not live packets.</p>
     </section>
   `,
   styles: `
@@ -113,6 +113,24 @@ import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/repl
       margin: 0;
       color: var(--faint);
       font-size: 0.6875rem;
+    }
+    /*
+     * #73: on a narrow screen, where the strip sits above the bottom sheet, only play/pause shows. The
+     * hint still describes it for assistive technology; About & privacy says the same for everyone.
+     */
+    @media (max-width: 47.5rem) {
+      .restart,
+      fieldset {
+        display: none;
+      }
+      .hint {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
     }
   `,
 })

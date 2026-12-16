@@ -228,44 +228,110 @@ app-viewer-tabs {
   padding: 1.5rem 2rem;
 }
 
+/* The sheet's handle and its collapsing are a narrow screen's (#73); the docked panel shows everything. */
+.sheet-handle {
+  display: none;
+}
+
+.panel-details {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
 /*
- * Narrow screens: the globe above the panel, and the page scrolls. The bottom sheet is #73's;
- * until then this only keeps everything usable.
+ * #73, FR-28: narrow screens. The stage fills the screen down to a bottom sheet that holds the
+ * panel, with the Hop strip just above the sheet. Collapsed, the sheet shows the header, the URL
+ * form and the phase steps (and any error box); its handle expands it to show the tabs, whose panel
+ * scrolls inside it as on a wide screen. Expanded, it leaves a third of the screen to the globe, so a
+ * Lesson and the Hop it is about stay in view together. The page never scrolls.
  */
 @media (max-width: 47.5rem) {
   :host {
-    display: flex;
-    flex-direction: column;
-    height: auto;
-    overflow: visible;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
   }
 
   .stage {
-    order: -1;
-  }
-
-  .stage app-globe-view {
-    height: 55svh;
+    grid-column: 1;
+    grid-row: 1;
   }
 
   .panel {
-    border-right: 0;
+    grid-column: 1;
+    grid-row: 2;
+    max-height: 90dvh;
     border-top: 1px solid var(--line);
+    border-right: 0;
+    border-radius: 1rem 1rem 0 0;
+    /* It rises over the strip's band a little, so the sheet reads as lifted off the stage. */
+    margin-top: -0.75rem;
+    box-shadow: 0 -0.5rem 1.5rem rgb(0 0 0 / 40%);
+    z-index: 1;
+  }
+
+  .panel.expanded {
+    height: 66dvh;
+  }
+
+  /*
+   * Expanded, the whole sheet scrolls, so a Lesson gets its height: the header and the URL form
+   * scroll away under the handle and the tabs, which stay. The page itself still never scrolls.
+   */
+  .panel.expanded,
+  .panel.sheet-dragging {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .panel-main,
+  .panel-details {
+    flex: none;
   }
 
   .tabpanel {
     overflow: visible;
+    scrollbar-gutter: auto;
   }
 
-  /* The Replay controls take a row of their own above the chips. Play/pause only is #73's. */
+  .sheet-handle {
+    display: block;
+    flex: none;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--surface);
+    border-radius: 1rem 1rem 0 0;
+  }
+
+  app-viewer-tabs {
+    position: sticky;
+    top: 1.75rem;
+    z-index: 1;
+    background: var(--surface);
+  }
+
+  .panel-head {
+    padding-top: 0;
+  }
+
+  /* The name and the About & privacy button carry the header; the tagline gives the globe its room. */
+  .tagline {
+    display: none;
+  }
+
+  .panel-controls {
+    padding-bottom: 0.875rem;
+  }
+
+  /* Collapsed, the tabs and the credits wait under the handle; while dragged the sheet shows them. */
+  .panel:not(.expanded, .sheet-dragging) :is(.panel-details, .credits) {
+    display: none;
+  }
+
+  /* The strip's band clears the sheet's lifted edge. */
   .stage-strip {
-    flex-wrap: wrap;
-  }
-
-  .strip-replay {
-    flex-basis: 100%;
-    padding: 0 0 0.5rem;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+    padding-bottom: 1.375rem;
   }
 }

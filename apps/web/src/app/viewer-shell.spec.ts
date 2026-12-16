@@ -430,6 +430,80 @@ describe('The Walkthrough tab (#69)', () => {
   });
 });
 
+describe('The bottom sheet on a narrow screen (#73)', () => {
+  /** The sheet's handle. Only a narrow screen shows it, and the harness's page is never narrow: it is found hidden. */
+  const handle = () => screen.getByRole('button', { name: 'Trace details', hidden: true });
+  /** The part of the sheet the handle shows and hides. */
+  const details = () => {
+    const id = handle().getAttribute('aria-controls');
+    const region = id === null ? null : document.getElementById(id);
+    if (region === null) throw new Error('the handle controls nothing');
+    return region;
+  };
+
+  async function readyApp() {
+    const app = await renderApp();
+    const send = app.submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+    return app;
+  }
+
+  it('starts collapsed, and its handle expands and collapses it, saying which it is', async () => {
+    const { click } = await renderApp();
+    expect(handle().getAttribute('aria-expanded')).toBe('false');
+
+    click(handle());
+    expect(handle().getAttribute('aria-expanded')).toBe('true');
+
+    click(handle());
+    expect(handle().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('keeps the header, the URL form and the phase steps out of the part it expands, and the tabs in it', async () => {
+    const { submit } = await renderApp();
+    submit();
+
+    for (const always of [
+      screen.getByRole('heading', { level: 1, name: 'Voyager' }),
+      screen.getByRole('button', { name: 'About & privacy' }),
+      screen.getByLabelText('Website URL'),
+      screen.getByTestId('phase-announcement'),
+    ]) {
+      expect(details().contains(always)).toBe(false);
+    }
+    expect(details().contains(tablist())).toBe(true);
+    expect(details().contains(tabpanel())).toBe(true);
+  });
+
+  it('keeps a failed Trace\'s error box out of the part it expands, so a collapsed sheet still shows it', async () => {
+    const { submit } = await renderApp();
+    const send = submit();
+    send('failed', { code: 'TRACE_SOURCE_UNAVAILABLE', message: 'Globalping is down.', at: AT });
+
+    expect(details().contains(screen.getByRole('alert'))).toBe(false);
+  });
+
+  it('expands when "Walk through this Trace" opens the Walkthrough', async () => {
+    const { click } = await readyApp();
+    click(tab('Walkthrough'));
+
+    click(screen.getByRole('button', { name: 'Walk through this Trace' }));
+
+    expect(handle().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('expands when an "Explain" link opens its Lesson', async () => {
+    const { click } = await readyApp();
+    expect(handle().getAttribute('aria-expanded')).toBe('false');
+
+    click(screen.getByRole('button', { name: 'Explain the Path' }));
+
+    expect(handle().getAttribute('aria-expanded')).toBe('true');
+    expect(selectedTab()).toBe(tab('Walkthrough'));
+  });
+});
+
 describe('The stage (#69)', () => {
   it('shows the 2D route summary in the globe’s place, outside the tabs, without WebGL', async () => {
     await renderApp();

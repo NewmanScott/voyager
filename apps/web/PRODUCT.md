@@ -36,7 +36,7 @@ A live, real measurement, not an illustration. Every Hop, location and timing co
 - Location sources, in order: RIPE IPmap, the city code in a Hop's hostname, then GeoLite2. Locations are always labelled approximate.
 - No accounts, history or database.
 - **Dark theme only.** A light theme is out of scope.
-- **Desktop first.** On narrow screens the globe stays full screen and the panels become a bottom sheet. A fully designed mobile layout is out of scope.
+- **Desktop first.** On narrow screens the globe stays full screen and the panel becomes a bottom sheet, with the Hop strip just above it (FR-28).
 - Without WebGL, the globe is replaced by the hop list and a static 2D route summary.
 - The Walkthrough explains the Trace the Viewer ran, whatever Trace Source measured it (a Trace that failed over its Target or Route shows its error box first, then gets the Lessons for what did happen and one on why, ending on "Try another URL"; an outage or a server error gets no Walkthrough); there is no prepared example Walkthrough. Lesson text is hand-written and filled with the Trace's numbers; nothing is generated, and nothing is explained that the Trace did not measure (for example, no TLS version, which is not kept). Each Lesson names who measured it: DNS is resolved by the Voyager server, the Route and the HTTP Check by the Probe (or the Voyager server when it traced the Route itself); Limits says it is about the Trace as a whole. Amber marks selection and focus only; measured data is drawn in its own colours.
 - Domain terms come from `GLOSSARY.md` at the repo root (Hop, Route, Origin, Probe, Destination, Placed and Unplaced, Replay, Viewer, Walkthrough, Lesson, and so on). Copy uses them. "Router" is avoided.

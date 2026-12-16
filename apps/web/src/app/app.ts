@@ -1,8 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  type ElementRef,
+  ElementRef,
   Injector,
+  type Signal,
   afterNextRender,
   computed,
   effect,
@@ -30,6 +31,7 @@ import { HttpCheckPanel } from './panels/http-check-panel';
 import { PhaseIndicator } from './panels/phase-indicator';
 import { ReplayControls } from './panels/replay-controls';
 import { selectionDetails } from './panels/route-text';
+import { SheetHandle } from './panels/sheet-handle';
 import { TraceSummaryPanel } from './panels/trace-summary';
 import { ViewerLocationControl } from './panels/viewer-location-control';
 import { type ViewerTab, ViewerTabs, viewerTabId } from './panels/viewer-tabs';
@@ -64,6 +66,7 @@ import { hopExplanations } from './walkthrough/hop-explanations';
     ViewerLocationControl,
     WalkthroughPanel,
     ViewerTabs,
+    SheetHandle,
   ],
 })
 export class App {
@@ -175,7 +178,15 @@ export class App {
    * focus as the Walkthrough tab opens; coming back to the tab leaves the focus on the tab (#69).
    */
   protected readonly lessonAsked = signal(false);
+  /**
+   * On a narrow screen the panel is a bottom sheet (#73, FR-28): collapsed, it shows the header, the
+   * URL form and the phase steps; expanded, the tabs too. A wide screen shows everything either way.
+   */
+  protected readonly sheetExpanded = signal(false);
   private readonly tabpanel = viewChild.required<ElementRef<HTMLElement>>('tabpanel');
+  private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');
+  private readonly panelDetails = viewChild.required<ElementRef<HTMLElement>>('panelDetails');
+  private readonly sheetHandle: Signal<ElementRef<HTMLElement>> = viewChild.required(SheetHandle, { read: ElementRef });
   /** The ready Lessons, so a panel's "Explain" link shows only when its Lesson can open (#60, #61, #64). */
   protected readonly readyLessons = computed(
     () => new Set(this.lessons().flatMap((lesson) => (lesson.status === 'ready' ? [lesson.id] : []))),
@@ -266,6 +277,8 @@ export class App {
     const lesson = id === null ? firstReadyLesson(this.lessons()) : readyLesson(this.lessons(), id);
     if (lesson === null) return;
     this.lessonAsked.set(true);
+    // On a narrow screen the Lesson asked for is in the sheet's expanded part (#73).
+    this.sheetExpanded.set(true);
     this.showTab('walkthrough');
     this.openLessonId.set(lesson.id);
     const hop = atHop ?? lessonHop(lesson);
@@ -294,6 +307,12 @@ export class App {
     if (tab === this.tab()) return;
     this.tab.set(tab);
     this.tabpanel().nativeElement.scrollTop = 0;
+    // An expanded bottom sheet scrolls as a whole (#73): scrolled past the tabs, it goes back to them,
+    // just under its handle. The docked panel never scrolls as a whole, so this leaves it alone.
+    const pastTabs =
+      this.sheetHandle().nativeElement.getBoundingClientRect().bottom -
+      this.panelDetails().nativeElement.getBoundingClientRect().top;
+    if (pastTabs > 0) this.panel().nativeElement.scrollTop -= pastTabs;
   }
 
   /** Closes the Walkthrough; its entry point, back in its place, takes the focus. */
