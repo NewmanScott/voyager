@@ -267,24 +267,37 @@ test.describe('the Replay (#25)', () => {
 
     const current = strip.locator('[aria-current="step"]');
     await expect(current).toHaveCount(1);
-    // The recorded Route is Origin, Hop 3 and Hop 5 on the globe: over a loop the mark visits each.
-    // At 0.25x each leg takes 800 ms, so a slow software-rendered frame can't skip one.
+    // The recorded Route is Origin, Hop 3 and Hop 5 on the globe: from a restart the mark visits each
+    // in turn. Every change of mark is recorded as it happens (#77), however busy the page is, rather
+    // than looked for now and then; at 0.25x each leg takes 800 ms, so no frame can skip one.
     await replay.getByRole('combobox', { name: 'Speed' }).selectOption('0.25');
-    const marked = await strip.evaluate(
-      // The e2e project has no DOM types: the element is typed by what is read.
-      async (list: { querySelector(selector: string): { textContent: string | null } | null }, until: number) => {
-        const names = new Set<string>();
-        const end = performance.now() + until;
-        while (performance.now() < end && names.size < 3) {
+    // The e2e project has no DOM types: what is used of the list and the page is typed.
+    interface Marks { marks?: Promise<string[]> }
+    await strip.evaluate((list: { querySelector(selector: string): { textContent: string | null } | null }, until: number) => {
+      const page = globalThis as unknown as Marks & {
+        MutationObserver: new (callback: () => void) => { observe(target: unknown, options: object): void; disconnect(): void };
+      };
+      page.marks = new Promise((resolve) => {
+        const names: string[] = [];
+        const observer = new page.MutationObserver(note);
+        function note() {
           const name = /^(Origin|Hop \d+)/.exec(list.querySelector('[aria-current="step"]')?.textContent?.trim() ?? '')?.[1];
-          if (name !== undefined) names.add(name);
-          await new Promise((resolve) => setTimeout(resolve, 16));
+          if (name !== undefined && names.at(-1) !== name) names.push(name);
+          if (names.slice(-3).join() === 'Origin,Hop 3,Hop 5') done();
         }
-        return [...names];
-      },
-      10_000,
-    );
-    expect(marked.sort()).toEqual(['Hop 3', 'Hop 5', 'Origin']);
+        function done() {
+          observer.disconnect();
+          resolve(names);
+        }
+        observer.observe(list, { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
+        note();
+        setTimeout(done, until);
+      });
+    }, 10_000);
+    await replay.getByRole('button', { name: 'Restart' }).click();
+    const marked = await page.evaluate(() => (globalThis as unknown as Marks).marks ?? Promise.resolve([]));
+    // Before the restart the mark may have been anywhere: from it on, it is the Route in order.
+    expect(marked.slice(-3)).toEqual(['Origin', 'Hop 3', 'Hop 5']);
     // The packet's chip is followed into view, except while a Hop is selected: its chip stays in view.
     await expect(current).toBeInViewport({ ratio: 0.9 });
     // At 4x the packet loops back to the Origin, at the strip's other end, within the wait. Chosen
