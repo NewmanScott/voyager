@@ -184,10 +184,16 @@ app-viewer-tabs {
   overflow: hidden;
 }
 
+/*
+ * Its own stacking context (#76): globe.gl stacks its markers and the Replay's packet by depth, with
+ * z-indexes that grow with the Route, so they stay under a popup opened at a chip in the strip.
+ */
 .stage-view {
   position: relative;
+  isolation: isolate;
   min-width: 0;
   min-height: 0;
+  background: var(--bg);
 }
 
 .stage app-globe-view {

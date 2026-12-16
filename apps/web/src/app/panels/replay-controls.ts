@@ -15,10 +15,25 @@ import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/repl
       <!-- The hint says what the controls play; the heading names the region for assistive technology. -->
       <h2 id="replay-heading" class="visually-hidden">Replay</h2>
       <div class="controls">
-        <button type="button" class="play" aria-describedby="replay-hint" (click)="togglePlaying.emit()">{{ clock().playing ? 'Pause' : 'Play' }}</button>
-        <button type="button" class="restart" (click)="restart.emit()">Restart</button>
+        <!-- #76: drawn, not written, so the controls leave the strip's band to its chips. Named for assistive technology. -->
+        <button type="button" class="play icon" [attr.aria-label]="clock().playing ? 'Pause' : 'Play'" aria-describedby="replay-hint" (click)="togglePlaying.emit()">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            @if (clock().playing) {
+              <rect x="3.5" y="3" width="3" height="10" rx="0.75" />
+              <rect x="9.5" y="3" width="3" height="10" rx="0.75" />
+            } @else {
+              <path d="M5 3.25v9.5a.5.5 0 0 0 .76.43l7.6-4.75a.5.5 0 0 0 0-.86L5.76 2.82A.5.5 0 0 0 5 3.25z" />
+            }
+          </svg>
+        </button>
+        <button type="button" class="restart icon" aria-label="Restart" (click)="restart.emit()">
+          <svg viewBox="0 0 16 16" aria-hidden="true" class="stroke">
+            <path d="M3.5 8a4.5 4.5 0 1 0 1.32-3.18" />
+            <path d="M4.5 2v3h3" />
+          </svg>
+        </button>
         <fieldset role="radiogroup" aria-labelledby="replay-speed-legend">
-          <legend id="replay-speed-legend">Speed</legend>
+          <legend id="replay-speed-legend" class="visually-hidden">Speed</legend>
           <span class="speeds">
             @for (speed of SPEEDS; track speed) {
               <label>
@@ -38,11 +53,18 @@ import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/repl
     </section>
   `,
   styles: `
-    /* FR-46: compact, at the Hop strip's left end: one row of controls over the hint. */
+    /*
+     * FR-46: compact, at the Hop strip's left end: one row of controls over the hint, which wraps to
+     * the row's width rather than widening the controls' end of the band (#76).
+     */
     .replay {
       display: grid;
+      grid-template-columns: min-content;
       gap: 0.3125rem;
       font-size: 0.75rem;
+    }
+    .controls {
+      width: max-content;
     }
     .controls {
       display: flex;
@@ -54,21 +76,32 @@ import { REPLAY_SPEEDS, type ReplayClock, type ReplaySpeed } from '../globe/repl
       min-height: 1.75rem;
       padding: 0.125rem 0.625rem;
     }
-    /* Wide enough for "Pause" or "Play", so the row never shifts as it toggles. */
-    .play {
-      min-width: 3.75rem;
+    /* Square, drawn controls: the same size playing or paused, so the row never shifts as it toggles. */
+    .icon {
+      display: inline-grid;
+      place-items: center;
+      width: 1.75rem;
+      padding: 0;
+    }
+    svg {
+      width: 0.875rem;
+      height: 0.875rem;
+      fill: currentColor;
+    }
+    svg.stroke {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
     fieldset {
       display: flex;
       gap: 0.375rem;
       align-items: center;
-      margin: 0 0 0 0.25rem;
+      margin: 0 0 0 0.125rem;
       border: 0;
       padding: 0;
-    }
-    legend {
-      float: left;
-      color: var(--muted);
     }
     /* The speeds as one segmented control: native radios, so the arrow keys move between them. */
     .speeds {
