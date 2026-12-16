@@ -36,6 +36,8 @@ class FakeGlobe {
             this.calls.push([method, args]);
             if (method === 'pointOfView' && args.length === 0) return this.pov;
             if (method === 'globeMaterial' && args.length === 0) return this.material;
+            // A stand-in projection: x follows longitude, y latitude, from (300, 200).
+            if (method === 'getScreenCoords') return { x: 300 + (args[1] as number), y: 200 - (args[0] as number) };
             return proxy;
           };
         },
@@ -193,46 +195,50 @@ describe('GlobeViewComponent: the Replay packet (FR-19)', () => {
     packet = signal(PACKET);
   });
 
-  /** The packet as globe.gl is given it: its element and where it is placed. */
-  function packetOf(fake: FakeGlobe) {
-    const [data] = fake.last('htmlElementsData') ?? [];
-    if (!Array.isArray(data)) throw new Error('No HTML elements given to the globe');
-    const index = data.findIndex((_datum, i) => htmlElementAt(fake, i).classList.contains('globe-packet'));
-    if (index === -1) return null;
-    const read = (method: string) => (fake.last(method)?.[0] as (datum: unknown) => number)(data[index]);
-    return { element: htmlElementAt(fake, index), lat: read('htmlLat'), lng: read('htmlLng'), altitude: read('htmlAltitude') };
-  }
+  /**
+   * The packet is placed over the globe by the view itself, at its point's place on screen, so a
+   * Replay frame never makes globe.gl draw the scene again (#77).
+   */
+  const packetIn = (container: Element) => container.querySelector<HTMLElement>('.globe-packet');
 
-  it('draws the packet at its point, above the globe on its arc', async () => {
-    const { globe } = await renderGlobe({ packet });
-    const fake = globe();
-    if (!fake) throw new Error('no globe');
+  it('draws the packet at its point on screen, above the globe on its arc', async () => {
+    const { globe, container } = await renderGlobe({ packet });
 
-    expect(packetOf(fake)).toMatchObject({ lat: 45, lng: -40, altitude: 0.2 });
-    expect(packetOf(fake)?.element.getAttribute('aria-hidden')).toBe('true');
+    expect(globe()?.last('getScreenCoords')).toEqual([45, -40, 0.2]);
+    const dot = packetIn(container);
+    expect(dot?.hidden).toBe(false);
+    expect(dot?.style.transform).toContain('translate(260px, 155px)');
+    expect(dot?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('draws no packet without a Replay', async () => {
-    const { globe } = await renderGlobe({ packet: signal(null) });
-    const fake = globe();
-    if (!fake) throw new Error('no globe');
+    const { container } = await renderGlobe({ packet: signal(null) });
 
-    expect(packetOf(fake)).toBeNull();
+    expect(packetIn(container)).toBeNull();
   });
 
-  it('moves the packet at once, without handing globe.gl the arcs again', async () => {
-    const { globe, detectChanges } = await renderGlobe({ packet });
+  it('moves the packet at once, handing globe.gl nothing to draw again (#77)', async () => {
+    const { globe, detectChanges, container } = await renderGlobe({ packet });
     const fake = globe();
     if (!fake) throw new Error('no globe');
-    const arcsGiven = fake.calls.filter(([method]) => method === 'arcsData').length;
+    const given = () => fake.calls.filter(([method]) => method.endsWith('Data')).length;
+    const before = given();
 
     packet.set({ lat: 46, lng: -39, altitude: 0.21 });
     detectChanges();
 
-    expect(packetOf(fake)).toMatchObject({ lat: 46, lng: -39, altitude: 0.21 });
-    expect(fake.calls.filter(([method]) => method === 'arcsData')).toHaveLength(arcsGiven);
-    // A tween would trail the packet behind its point.
-    expect(fake.last('htmlTransitionDuration')).toEqual([0]);
+    expect(packetIn(container)?.style.transform).toContain('translate(261px, 154px)');
+    expect(given()).toBe(before);
+  });
+
+  it('hides the packet while the globe is between it and the camera, as it hides the markers', async () => {
+    const { detectChanges, container } = await renderGlobe({ packet });
+
+    // The camera looks down on (10°, 20°): the far side of the Earth is out of sight.
+    packet.set({ lat: -10, lng: -160, altitude: 0.2 });
+    detectChanges();
+
+    expect(packetIn(container)?.hidden).toBe(true);
   });
 
   it('changes nothing but the packet as it moves: no marker, label or popup is touched each frame (#68 P1)', async () => {
@@ -243,7 +249,12 @@ describe('GlobeViewComponent: the Replay packet (FR-19)', () => {
     if (!Array.isArray(data)) throw new Error('No HTML elements given to the globe');
     const changed: string[] = [];
     const observer = new MutationObserver((records) => {
-      for (const record of records) changed.push(`${(record.target as Element).className} ${record.type} ${record.attributeName ?? ''}`);
+      for (const record of records) {
+        const target = record.target as Element;
+        // The packet's own place is the one thing that changes.
+        if (target.classList.contains('globe-packet') && record.attributeName === 'style') continue;
+        changed.push(`${target.className} ${record.type} ${record.attributeName ?? ''}`);
+      }
     });
     for (const target of [container, ...data.map((_datum, i) => htmlElementAt(fake, i))]) {
       observer.observe(target, { subtree: true, attributes: true, childList: true, characterData: true });
@@ -254,7 +265,6 @@ describe('GlobeViewComponent: the Replay packet (FR-19)', () => {
     await settle();
 
     expect(changed).toEqual([]);
-    expect(packetOf(fake)).toMatchObject({ lat: 46, lng: -39, altitude: 0.21 });
     observer.disconnect();
   });
 
@@ -262,6 +272,56 @@ describe('GlobeViewComponent: the Replay packet (FR-19)', () => {
     const { globe } = await renderGlobe();
 
     expect(globe()?.last('arcAltitudeAutoScale')).toEqual([ARC_ALTITUDE_AUTO_SCALE]);
+  });
+});
+
+describe('GlobeViewComponent: the globe renders only while something on it changes (#77)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Whether globe.gl's render loop runs now, by the last call that started or stopped it. */
+  const rendering = (fake: FakeGlobe | undefined) =>
+    [...(fake?.calls ?? [])].reverse().find(([method]) => method === 'pauseAnimation' || method === 'resumeAnimation')?.[0] !==
+    'pauseAnimation';
+
+  it('stops rendering once the globe settles, even while a Replay plays', async () => {
+    const packet = signal<PacketPoint | null>({ lat: 45, lng: -40, altitude: 0.2 });
+    const { globe, detectChanges } = await renderGlobe({ packet });
+    vi.advanceTimersByTime(5000);
+    expect(rendering(globe())).toBe(false);
+
+    packet.set({ lat: 46, lng: -39, altitude: 0.21 });
+    detectChanges();
+    expect(rendering(globe())).toBe(false);
+  });
+
+  it('renders again while the Route changes, and stops after', async () => {
+    const { globe, rerender, detectChanges } = await renderGlobe();
+    vi.advanceTimersByTime(5000);
+
+    await rerender({ partialUpdate: true, inputs: { arcs: [GAP, SOLID] } });
+    detectChanges();
+    expect(rendering(globe())).toBe(true);
+
+    vi.advanceTimersByTime(5000);
+    expect(rendering(globe())).toBe(false);
+  });
+
+  it('renders while the camera turns, and while the pointer is over the globe, for its hover and clicks', async () => {
+    const { globe, container } = await renderGlobe();
+    vi.advanceTimersByTime(5000);
+
+    screen.getByRole('button', { name: 'Zoom in' }).click();
+    expect(rendering(globe())).toBe(true);
+    vi.advanceTimersByTime(5000);
+    expect(rendering(globe())).toBe(false);
+
+    container.querySelector('.globe-canvas')?.dispatchEvent(new Event('pointermove'));
+    expect(rendering(globe())).toBe(true);
   });
 });
 

@@ -127,7 +127,13 @@ app-globe-view {
   border-radius: 50%;
   background: #fff4e0;
   box-shadow: 0 0 0 1.5px var(--globe-background);
-  transform: translate(-50%, -50%);
+}
+
+/* #77: over the globe, placed by the view; its inline transform puts its centre on its point. */
+.globe-view > .globe-packet {
+  position: absolute;
+  top: 0;
+  left: 0;
 }
 
 /*
