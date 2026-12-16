@@ -248,18 +248,29 @@ test.describe('the Replay (#25)', () => {
     const current = strip.locator('[aria-current="step"]');
     await expect(current).toHaveCount(1);
     // The recorded Route is Origin, Hop 3 and Hop 5 on the globe: over a loop the mark visits each.
-    const seen = new Set<string>();
-    const end = Date.now() + 5000;
-    while (Date.now() < end && seen.size < 3) {
-      const name = /^(Origin|Hop \d+)/.exec((await current.textContent()) ?? '')?.[1];
-      if (name !== undefined) seen.add(name);
-      await page.waitForTimeout(20);
-    }
-    expect([...seen].sort()).toEqual(['Hop 3', 'Hop 5', 'Origin']);
+    // At 0.25x each leg takes 800 ms, so a slow software-rendered frame can't skip one.
+    await replay.getByRole('radio', { name: '0.25×' }).check();
+    const marked = await strip.evaluate(
+      // The e2e project has no DOM types: the element is typed by what is read.
+      async (list: { querySelector(selector: string): { textContent: string | null } | null }, until: number) => {
+        const names = new Set<string>();
+        const end = performance.now() + until;
+        while (performance.now() < end && names.size < 3) {
+          const name = /^(Origin|Hop \d+)/.exec(list.querySelector('[aria-current="step"]')?.textContent?.trim() ?? '')?.[1];
+          if (name !== undefined) names.add(name);
+          await new Promise((resolve) => setTimeout(resolve, 16));
+        }
+        return [...names];
+      },
+      10_000,
+    );
+    expect(marked.sort()).toEqual(['Hop 3', 'Hop 5', 'Origin']);
     // The packet's chip is followed into view, except while a Hop is selected: its chip stays in view.
     await expect(current).toBeInViewport({ ratio: 0.9 });
     const last = strip.getByRole('button', { name: /^Hop 6/ });
     await last.click();
+    // At 4x the packet loops back to the Origin, at the strip's other end, within the wait.
+    await replay.getByRole('radio', { name: '4×' }).check();
     await page.mouse.move(0, 0);
     await page.waitForTimeout(3000);
     await expect(last).toBeInViewport({ ratio: 0.9 });
