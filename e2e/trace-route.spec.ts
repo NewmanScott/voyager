@@ -13,10 +13,10 @@ async function scrollsSideways(region: Locator): Promise<boolean> {
   // The e2e project has no DOM types: the properties read are typed.
   return region.evaluate((element) => {
     interface Box { scrollWidth: number; clientWidth: number; querySelectorAll(selector: string): Iterable<Box> }
-    const style = (globalThis as unknown as { getComputedStyle(box: Box): { overflowX: string } }).getComputedStyle;
+    const view = globalThis as unknown as { getComputedStyle(box: Box): { overflowX: string } };
     const root = element as unknown as Box;
     const boxes = [root, ...root.querySelectorAll('*')];
-    return boxes.some((box) => box.scrollWidth > box.clientWidth + 1 && ['auto', 'scroll'].includes(style(box).overflowX));
+    return boxes.some((box) => box.scrollWidth > box.clientWidth + 1 && ["auto", "scroll"].includes(view.getComputedStyle(box).overflowX));
   });
 }
 
