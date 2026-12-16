@@ -18,7 +18,6 @@
     "@angular/platform-browser": "^21.2.0",
     "@angular/router": "^21.2.0",
     "@omnedia/ngx-number-ticker": "^4.0.1",
-    "@omnedia/ngx-starry-sky": "^4.0.1",
     "@voyager/contracts": "0.0.0",
     "globe.gl": "^2.46.2",
     "rxjs": "~7.8.0",
