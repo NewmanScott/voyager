@@ -94,6 +94,10 @@ test('an enriched Hop shows its approximate location, or why it is not placed on
 });
 
 test("the globe's markers are small and round, never stretched by the page's button height (#78)", async ({ page }) => {
+  // Software-rendered WebGL (SwiftShader, as on a CI runner): the markers reach the page only when
+  // the globe draws, which can lag Ready by seconds there, as in the #43 test below.
+  test.slow();
+  const slowGlobe = { timeout: 15_000 };
   await page.goto('/');
   const submit = page.getByRole('button', { name: 'Trace route' });
   await expect(submit).toBeEnabled();
@@ -103,7 +107,7 @@ test("the globe's markers are small and round, never stretched by the page's but
 
   // The recorded Route places the Origin, Hop 3 and Hop 5 on the globe.
   const markers = page.locator('.globe-marker');
-  await expect(markers).toHaveCount(3);
+  await expect(markers).toHaveCount(3, slowGlobe);
   for (const marker of await markers.all()) {
     const box = await marker.boundingBox();
     if (box === null) throw new Error('a marker is not rendered');
