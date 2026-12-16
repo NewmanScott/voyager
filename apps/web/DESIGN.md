@@ -200,7 +200,7 @@ Gently rounded, small radii: 0.375rem for buttons, inputs, popups and the error 
 
 **Replay controls.** At the strip's left end, one row: drawn play/pause and restart icon buttons (2.25rem square, the page's button size, named for assistive technology) and one compact native Speed select (0.25× to 4×). The Faint hint "A replay of measured round-trip times, not live packets." sits in the globe's caption row beside "Locations are approximate.", and describes play/pause for assistive technology (#68).
 
-**Hop popup.** A Raised box with the Popup shadow: the Hop's title, a two-column definition list (Muted terms), the location source in Muted and a "Not placed" reason in Warn. Denser on a phone (0.75rem) so it leaves the globe room.
+**Hop popup.** A Raised box with the Popup shadow: the Hop's title (Body size, 700), a two-column definition list (Muted terms), the location source in Muted and a "Not placed" reason in Warn. Text at Label size (0.8125rem); denser on a phone (0.75rem) so it leaves the globe room.
 
 **Notices.** Warnings in a Warn-tinted box with a Warn hairline; the error box in Danger tones, always first in the panel.
 

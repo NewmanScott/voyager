@@ -59,7 +59,7 @@ import { type RoundTripsLesson, roundTripsView } from '../round-trips';
     }
     /* Data colours, at least 3:1 against the panel: grey for the limit light sets, blue for the measurement, red for one that beats it. Amber stays for selection. */
     .floor {
-      background: #8b93a7;
+      background: var(--faint);
     }
     .measured {
       background: var(--data);

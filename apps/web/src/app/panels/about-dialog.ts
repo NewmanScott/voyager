@@ -93,7 +93,8 @@ import { ChangeDetectionStrategy, Component, type ElementRef, viewChild } from '
     }
     h2 {
       margin: 0;
-      font-size: 1.125rem;
+      /* The Name size on the type ramp, as the page's own name (#68). */
+      font-size: 1.25rem;
       font-weight: 700;
       letter-spacing: -0.01em;
       color: var(--text);

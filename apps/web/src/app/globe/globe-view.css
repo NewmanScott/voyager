@@ -195,7 +195,7 @@ app-globe-view {
   background: var(--raised);
   color: var(--text);
   box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
-  font-size: 0.85rem;
+  font-size: 0.8125rem;
   text-align: left;
 }
 
