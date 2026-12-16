@@ -569,35 +569,6 @@ describe('GlobeViewComponent (ADR-0001)', () => {
     expect(loadFailure).not.toHaveBeenCalled();
   });
 
-  describe('reveal (#43)', () => {
-    /** Spies on the test setup's stub: jsdom has no scrollIntoView. */
-    const scrolled = () => vi.spyOn(Element.prototype, 'scrollIntoView');
-
-    it('scrolls the globe into view smoothly, by as little as it takes, leaving focus where it is', async () => {
-      const { fixture } = await renderGlobe();
-      const outside = document.createElement('button');
-      document.body.appendChild(outside);
-      outside.focus();
-
-      fixture.componentInstance.reveal();
-
-      expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'smooth' });
-      expect(scrolled().mock.contexts[0]).toBe(fixture.nativeElement);
-      expect(document.activeElement).toBe(outside);
-      outside.remove();
-    });
-
-    it('scrolls at once when the Viewer prefers reduced motion', async () => {
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-      vi.spyOn(window, 'matchMedia').mockReturnValue(Object.assign(reduced, { matches: true }));
-      const { fixture } = await renderGlobe();
-
-      fixture.componentInstance.reveal();
-
-      expect(scrolled()).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'auto' });
-    });
-  });
-
   describe('countries of country-only Hops (#45)', () => {
     /** The shaded countries among the polygons given to the globe: those that are not land. */
     function shaded(globe: FakeGlobe): object[] {

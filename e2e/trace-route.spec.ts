@@ -117,7 +117,7 @@ test('a Hop can be inspected from the hop list by keyboard, with why it is not o
   await expect(page.getByRole('dialog', { name: 'Hop 4' })).toContainText('Silent: did not answer');
 });
 
-test('picking a Placed Hop from the hop list brings the globe into view, with its popup open (#43)', async ({ page }) => {
+test('picking a Placed Hop from the hop list opens its popup on the globe, which is always in view (#43, #69)', async ({ page }) => {
   // Software-rendered WebGL (SwiftShader, as on a CI runner) keeps the page busy drawing the globe.
   test.slow();
   // 1.1.1.1 is anycast, so never placed: the real stream is passed through with the Destination

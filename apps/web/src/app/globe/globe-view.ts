@@ -232,7 +232,6 @@ export class GlobeViewComponent {
   protected readonly ZOOM_STEP = ZOOM_STEP;
   protected readonly BACKGROUND_COLOUR = BACKGROUND_COLOUR;
   protected readonly loadFailed = signal(false);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly globe = signal<GlobeInstance | null>(null);
   private readonly library = signal<GlobeLibrary | null>(null);
   /** The country shapes by code, once loaded; none until then, or if they could not be. */
@@ -389,16 +388,6 @@ export class GlobeViewComponent {
       const point = untracked(() => hopPoint(hopId, this.markers(), this.shaded(), this.clickedAt));
       if (point !== null) globe.pointOfView({ lat: point.lat, lng: point.lng }, CAMERA_MS);
     });
-  }
-
-  /**
-   * Scrolls the globe into view, by as little as it takes, so a popup opened from the hop list far
-   * below can be seen (FR-14, #43). Smooth, unless the Viewer prefers reduced motion. Focus stays
-   * where it is (NFR-4).
-   */
-  reveal(): void {
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.host.nativeElement.scrollIntoView({ block: 'nearest', behavior: reducedMotion ? 'auto' : 'smooth' });
   }
 
   /** Multiplies the camera altitude by `factor`: below 1 zooms in (FR-16). */

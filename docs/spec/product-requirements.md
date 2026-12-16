@@ -78,7 +78,7 @@ The goal is a polished, technically honest experience that shows frontend archit
 - **FR-11:** Every Hop is listed in TTL order, with its kind (Responding, Silent or Internal).
 - **FR-12:** Each row shows the hop number, IP or "Internal hop" or "No response", hostname, ASN, city/country, average RTT and loss %.
 - **FR-13:** Unplaced Hops carry a marker with the reason: no location, country only, or implausible location.
-- **FR-14:** Hovering a row highlights its globe marker. Clicking or pressing Enter focuses the globe on the Hop and opens its popup (FR-17), on the globe or at the Hop's chip in the Hop strip (FR-43), never under the row. The list is fully usable by keyboard.
+- **FR-14:** Hovering a row highlights its globe marker. Clicking or pressing Enter focuses the globe on the Hop and opens its popup (FR-17), on the globe or at the Hop's chip in the Hop strip (FR-43), never under the row. The globe is always in view beside the panel or above the bottom sheet (FR-41, FR-28), so a pick never scrolls the page (#68). The list is fully usable by keyboard.
 
 ### 5.5 Globe
 

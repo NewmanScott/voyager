@@ -3,7 +3,6 @@ import {
   Component,
   ElementRef,
   Injector,
-  type Signal,
   afterNextRender,
   computed,
   effect,
@@ -186,9 +185,7 @@ export class App {
    */
   protected readonly sheetExpanded = signal(false);
   private readonly tabpanel = viewChild.required<ElementRef<HTMLElement>>('tabpanel');
-  private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');
-  private readonly panelDetails = viewChild.required<ElementRef<HTMLElement>>('panelDetails');
-  private readonly sheetHandle: Signal<ElementRef<HTMLElement>> = viewChild.required(SheetHandle, { read: ElementRef });
+  private readonly sheetHandle = viewChild.required(SheetHandle);
   /** The ready Lessons, so a panel's "Explain" link shows only when its Lesson can open (#60, #61, #64). */
   protected readonly readyLessons = computed(
     () => new Set(this.lessons().flatMap((lesson) => (lesson.status === 'ready' ? [lesson.id] : []))),
@@ -208,7 +205,6 @@ export class App {
   private readonly injector = inject(Injector);
 
   private readonly urlInput = viewChild.required<ElementRef<HTMLInputElement>>('urlInput');
-  private readonly globe = viewChild(GlobeViewComponent);
 
   private readonly state = this.warmup.state;
   protected readonly version = computed(() => {
@@ -233,15 +229,6 @@ export class App {
   protected select(selection: HopSelection | null): void {
     this.selectedHop.set(selection);
     if (typeof selection === 'number') this.focusedHopId.set({ hopId: selection });
-  }
-
-  /**
-   * A Hop picked in the hop list, far below the globe: when its popup opens on the globe, the globe
-   * scrolls into view so the Viewer sees it, on every pick (FR-14, #43). A marker click never scrolls.
-   */
-  protected onListSelect(selection: HopSelection | null): void {
-    this.select(selection);
-    if (selection !== null && this.popupOnGlobe()) this.globe()?.reveal();
   }
 
   protected onMarkerClick(marker: GlobeMarker): void {
@@ -309,12 +296,8 @@ export class App {
     if (tab === this.tab()) return;
     this.tab.set(tab);
     this.tabpanel().nativeElement.scrollTop = 0;
-    // An expanded bottom sheet scrolls as a whole (#73): scrolled past the tabs, it goes back to them,
-    // just under its handle. The docked panel never scrolls as a whole, so this leaves it alone.
-    const pastTabs =
-      this.sheetHandle().nativeElement.getBoundingClientRect().bottom -
-      this.panelDetails().nativeElement.getBoundingClientRect().top;
-    if (pastTabs > 0) this.panel().nativeElement.scrollTop -= pastTabs;
+    // An expanded bottom sheet scrolled past the tabs goes back to them (#73).
+    this.sheetHandle().revealControlled();
   }
 
   /** Closes the Walkthrough; its entry point, back in its place, takes the focus. */

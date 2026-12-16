@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, input, model } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, input, model } from '@angular/core';
 import { isSheetDrag, sheetDragHeight, sheetExpandedAfterDrag } from './bottom-sheet';
 
 /** A press on the handle in progress: where it began, and how tall the sheet was then. */
@@ -79,6 +80,8 @@ export class SheetHandle {
   /** The sheet, which follows the pointer while it is dragged. */
   readonly sheet = input.required<HTMLElement>();
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly document = inject(DOCUMENT);
   private press: Press | null = null;
   /** A drag just ended: the click the browser fires after it is not a tap. */
   private dragged = false;
@@ -128,5 +131,17 @@ export class SheetHandle {
     sheet.classList.remove('sheet-dragging');
     sheet.style.removeProperty('height');
     this.expanded.set(sheetExpandedAfterDrag(this.expanded(), press.startY - event.clientY));
+  }
+
+  /**
+   * An expanded sheet scrolls as a whole (#73): scrolled past the top of the part this handle shows
+   * and hides, it goes back there, just under the handle. The docked panel has no handle in view and
+   * never scrolls as a whole, so there this does nothing.
+   */
+  revealControlled(): void {
+    const controlled = this.document.getElementById(this.controls());
+    if (controlled === null) return;
+    const pastTop = this.host.nativeElement.getBoundingClientRect().bottom - controlled.getBoundingClientRect().top;
+    if (pastTop > 0) this.sheet().scrollTop -= pastTop;
   }
 }

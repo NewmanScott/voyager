@@ -50,7 +50,7 @@
       }
     </div>
 
-    <div #panelDetails id="panel-details" class="panel-details">
+    <div id="panel-details" class="panel-details">
       <app-viewer-tabs
         [selected]="tab()"
         panelId="viewer-tabpanel"
@@ -155,7 +155,7 @@
                 [hops]="trace.hops()"
                 [(highlightedHop)]="highlightedHop"
                 [selectedHop]="selectedHop()"
-                (selectedHopChange)="onListSelect($event)"
+                (selectedHopChange)="select($event)"
                 [explanations]="hopExplanations()"
                 (explain)="openWalkthrough($event.lesson, $event.hop)"
               />
