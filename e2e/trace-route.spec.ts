@@ -12,9 +12,10 @@ async function openTab(page: Page, name: 'Trace' | 'Walkthrough' | 'Hops' | 'HTT
 async function scrollsSideways(region: Locator): Promise<boolean> {
   // The e2e project has no DOM types: the properties read are typed.
   return region.evaluate((element) => {
-    interface Box { scrollWidth: number; clientWidth: number }
+    interface Box { scrollWidth: number; clientWidth: number; querySelectorAll(selector: string): Iterable<Box> }
     const style = (globalThis as unknown as { getComputedStyle(box: Box): { overflowX: string } }).getComputedStyle;
-    const boxes = [element, ...element.querySelectorAll('*')] as unknown as Box[];
+    const root = element as unknown as Box;
+    const boxes = [root, ...root.querySelectorAll('*')];
     return boxes.some((box) => box.scrollWidth > box.clientWidth + 1 && ['auto', 'scroll'].includes(style(box).overflowX));
   });
 }
