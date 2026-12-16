@@ -311,6 +311,36 @@ describe('GlobeViewComponent: the globe renders only while something on it chang
     expect(rendering(globe())).toBe(false);
   });
 
+  it('resizes the globe once its box stops changing, as when the phone sheet is dragged, not on every step', async () => {
+    let resized: (() => void) | undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    const { globe } = await renderGlobe();
+    const sizes = () => globe()?.calls.filter(([method]) => method === 'width').length ?? 0;
+    const before = sizes();
+    vi.advanceTimersByTime(5000);
+
+    for (let step = 0; step < 5; step++) {
+      resized?.();
+      vi.advanceTimersByTime(50);
+    }
+    expect(sizes()).toBe(before);
+    expect(rendering(globe())).toBe(false);
+
+    vi.advanceTimersByTime(150);
+    expect(sizes()).toBe(before + 1);
+    expect(rendering(globe())).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
   it('renders while the camera turns, and while the pointer is over the globe, for its hover and clicks', async () => {
     const { globe, container } = await renderGlobe();
     vi.advanceTimersByTime(5000);

@@ -145,6 +145,8 @@ const CAMERA_MS = 600;
 const DATA_RENDER_MS = 1100;
 const CAMERA_SETTLE_MS = 100;
 const POINTER_RENDER_MS = 300;
+/** How long the globe's box must hold its size before the globe is resized to it (#77). */
+const RESIZE_SETTLE_MS = 150;
 /**
  * How close the camera comes to frame a ready Route (#68): a region with the Earth's curve in view, so a Route in one city still
  * shows where it is on the Earth rather than streets nobody can read off a globe.
@@ -338,9 +340,17 @@ export class GlobeViewComponent {
           }
           this.globe.set(globe);
           if (typeof ResizeObserver !== 'undefined') {
+            // Resized once the box holds still (#77): dragging the phone's sheet changes it on every
+            // step, and each new size would draw the whole scene again. Meanwhile the canvas keeps its
+            // size, clipped by the stage.
+            let settle: ReturnType<typeof setTimeout> | undefined;
             resizeObserver = new ResizeObserver(() => {
-              this.globe()?.width(element.clientWidth).height(element.clientHeight);
-              this.renders?.wake(DATA_RENDER_MS);
+              clearTimeout(settle);
+              settle = setTimeout(() => {
+                if (destroyed) return;
+                this.globe()?.width(element.clientWidth).height(element.clientHeight);
+                this.renders?.wake(CAMERA_SETTLE_MS);
+              }, RESIZE_SETTLE_MS);
             });
             resizeObserver.observe(element);
           }
