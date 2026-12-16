@@ -213,7 +213,6 @@ const POPUP_INSET_PX = 8;
       height: 0.4375rem;
       border-radius: 50%;
       background: #fff4e0;
-      box-shadow: 0 1px 4px rgb(255 170 80 / 55%);
     }
     .chip.current {
       border-color: var(--text);

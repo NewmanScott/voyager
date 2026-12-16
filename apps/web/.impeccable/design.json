@@ -131,11 +131,6 @@
         "name": "sheet",
         "value": "0 -0.5rem 1.5rem rgb(0 0 0 / 40%)",
         "purpose": "The phone's bottom sheet."
-      },
-      {
-        "name": "packet-glow",
-        "value": "0 1px 4px rgb(255 170 80 / 55%)",
-        "purpose": "The current chip's packet dot."
       }
     ],
     "motion": [

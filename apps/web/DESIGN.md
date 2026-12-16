@@ -134,7 +134,7 @@ A night palette of three blue-black layers, cool grey text, one warm accent rese
 ### Secondary
 - **Data Blue** (#7fb0ec): measured values that need a colour of their own: average RTT on Hop chips, the DNS "Destination" badge (with Space as its ink), the round-trip and waterfall figures in Lessons.
 - **Viewer Blue** (#7cb8ff): only the Viewer Location's open ring on the globe, so it never reads as part of the Route.
-- **Packet Pale** (#fff4e0): the Replay's packet and the current chip's dot, with an amber-tinted glow.
+- **Packet Pale** (#fff4e0): the Replay's packet (ringed in Space to stand off its arc) and the current chip's dot. No glow, and never amber (#68).
 
 ### Neutral
 - **Space** (#0b1020): the page, the stage and the globe's surroundings; also the URL field's well and the ink on light buttons.
@@ -179,7 +179,6 @@ Flat by default: depth is the three tonal layers (Space, Surface, Raised) and ha
 - Popup (`0 8px 24px rgb(0 0 0 / 45%)`): Hop popups and a shaded country's list.
 - Dialog (`0 16px 48px rgb(0 0 0 / 55%)`): About & privacy.
 - Sheet (`0 -0.5rem 1.5rem rgb(0 0 0 / 40%)`): the phone's bottom sheet over the strip.
-- Packet glow (`0 1px 4px rgb(255 170 80 / 55%)`): the current chip's dot, echoing the packet on the globe.
 
 **The Nothing Floats Without a Reason Rule.** A shadow means the element sits over the globe or the stage. Panels, chips and buttons stay flat.
 
