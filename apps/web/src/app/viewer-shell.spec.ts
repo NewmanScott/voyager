@@ -401,3 +401,147 @@ describe('The stage (#69)', () => {
     expect(tabpanel().contains(route)).toBe(false);
   });
 });
+
+describe('The Hop strip (#70)', () => {
+  const strip = () => screen.getByRole('list', { name: 'The Route, Hop by Hop' });
+  const chips = () => within(strip()).getAllByRole('button');
+  const chip = (name: string | RegExp) => within(strip()).getByRole('button', { name });
+  /**
+   * What a screen reader reads for each chip: its own text, with no `aria-label` over it, so the name
+   * always holds the visible text (WCAG 2.5.3, axe's label-content-name-mismatch).
+   */
+  const chipNames = () =>
+    chips().map((c) => {
+      expect(c.hasAttribute('aria-label')).toBe(false);
+      return c.textContent.replace(/\s+/g, ' ').trim();
+    });
+
+  /** The Recording's Hops once enriched: Hop 3 placed in Ashburn, the Destination anycast, Hop 5 with no location. */
+  const ENRICHED: Hop[] = HOPS.map((hop): Hop => {
+    if (hop.kind !== 'responding') return { ...hop, enriched: true };
+    const enriched = { ...hop, enriched: true as const };
+    if (hop.index === 3)
+      return {
+        ...enriched,
+        location: { city: 'Ashburn', country: 'US', point: { lat: 39.04, lng: -77.49 }, accuracyRadiusKm: 20 },
+        placement: { placed: true, source: 'ipmap' },
+      };
+    if (hop.ip === DESTINATION_IP) return { ...enriched, placement: { placed: false, reason: 'anycast' } };
+    return { ...enriched, placement: { placed: false, reason: 'no-location' } };
+  });
+
+  async function readyApp(options: { webGl?: boolean } = {}) {
+    const app = await renderApp(options);
+    const send = app.submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ hops: ENRICHED }));
+    return app;
+  }
+
+  it('is not there before any Trace, nor before the Trace has an Origin or a Hop', async () => {
+    const { submit } = await renderApp();
+    expect(screen.queryByRole('list', { name: 'The Route, Hop by Hop' })).toBeNull();
+
+    const send = submit();
+    send('phase', { phase: 'tracing', at: AT });
+    expect(screen.queryByRole('list', { name: 'The Route, Hop by Hop' })).toBeNull();
+
+    send('origin', RECORDING.origin);
+    expect(chipNames()).toEqual(['Origin, Ashburn, US']);
+  });
+
+  it('adds a chip for each Hop as it streams in from the Recording, in Route order', async () => {
+    const { submit } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'tracing', at: AT });
+    const [first, second] = HOPS;
+
+    send('hop', first);
+    expect(chipNames()).toEqual(['Hop 1, Internal hop, 0.5 ms average round trip']);
+    send('hop', second);
+    expect(chips()).toHaveLength(2);
+
+    for (const hop of HOPS.slice(2)) send('hop', hop);
+    expect(chipNames().map((name) => name.split(',')[0])).toEqual(['Hop 1', 'Hop 2', 'Hop 3', 'Hop 4', 'Hop 5', 'Hop 6']);
+  });
+
+  it('names each chip by its Hop number, place or quiet label and average round-trip time, the Destination marked', async () => {
+    await readyApp();
+
+    expect(chipNames()).toEqual([
+      'Origin, Ashburn, US',
+      'Hop 1, Internal hop, 0.5 ms average round trip',
+      'Hop 2, Internal hop, 1.3 ms average round trip',
+      'Hop 3, Ashburn, US, 2.1 ms average round trip',
+      'Hop 4, No response',
+      'Hop 5, No location, 3.4 ms average round trip',
+      'Hop 6, Destination, Anycast, 3.6 ms average round trip',
+    ]);
+  });
+
+  it('selects a Hop on a click, as its hop-list row does, and follows a selection made in the Hops tab', async () => {
+    const { click } = await readyApp();
+    click(tab(/^Hops/));
+
+    click(chip(/^Hop 3/));
+    expect(chip(/^Hop 3/).getAttribute('aria-expanded')).toBe('true');
+    expect(within(tabpanel()).getByRole('button', { name: 'Hop 3' }).getAttribute('aria-expanded')).toBe('true');
+    expect(within(tabpanel()).getByRole('dialog', { name: 'Hop 3' })).toBeTruthy();
+
+    click(within(tabpanel()).getByRole('button', { name: 'Hop 5' }));
+    expect(chip(/^Hop 5/).getAttribute('aria-expanded')).toBe('true');
+    expect(chip(/^Hop 3/).getAttribute('aria-expanded')).toBe('false');
+
+    click(chip(/^Origin/));
+    expect(chip(/^Origin/).getAttribute('aria-expanded')).toBe('true');
+    expect(chip(/^Hop 5/).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('is one tab stop: the arrow keys, Home and End move between chips, and the selected chip is the stop', async () => {
+    const { click, press } = await readyApp();
+    expect(chips().map((c) => c.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
+
+    chip(/^Origin/).focus();
+    press('ArrowRight');
+    expect(document.activeElement).toBe(chip(/^Hop 1/));
+    press('End');
+    expect(document.activeElement).toBe(chip(/^Hop 6/));
+    press('ArrowRight');
+    expect(document.activeElement).toBe(chip(/^Hop 6/));
+    press('ArrowLeft');
+    expect(document.activeElement).toBe(chip(/^Hop 5/));
+    press('Home');
+    expect(document.activeElement).toBe(chip(/^Origin/));
+    // Moving the focus never selects: Enter or Space (a click) does.
+    expect(chips().every((c) => c.getAttribute('aria-expanded') === 'false')).toBe(true);
+
+    click(tab(/^Hops/));
+    const hop4 = within(tabpanel()).getByRole('button', { name: 'Hop 4' });
+    hop4.focus();
+    click(hop4);
+    expect(chips().map((c) => c.tabIndex)).toEqual([-1, -1, -1, -1, 0, -1, -1]);
+  });
+
+  it('stays on the stage beside the 2D route summary without WebGL, outside the tabs', async () => {
+    await readyApp();
+
+    const stage = screen.getByRole('region', { name: 'Route map' });
+    expect(stage.contains(screen.getByRole('region', { name: 'Route' }))).toBe(true);
+    expect(stage.contains(strip())).toBe(true);
+    expect(tabpanel().contains(strip())).toBe(false);
+  });
+
+  it('sits on the stage under the globe with WebGL', async () => {
+    await readyApp({ webGl: true });
+
+    expect(screen.getByRole('region', { name: 'Route map' }).contains(strip())).toBe(true);
+  });
+
+  it('is gone with the last Trace when a new one starts', async () => {
+    const { submit } = await readyApp();
+
+    submit('https://example.org/');
+
+    expect(screen.queryByRole('list', { name: 'The Route, Hop by Hop' })).toBeNull();
+  });
+});

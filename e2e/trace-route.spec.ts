@@ -417,6 +417,53 @@ test.describe('the docked panel at 1100 px (#69)', () => {
     expect(await pageScrolls()).toBe(false);
     await expect(page.getByRole('tabpanel')).toHaveCSS('overflow-y', 'auto');
   });
+  test('the Hop strip lies under the globe and its zoom controls, follows a selection from the Hops tab, and works by keyboard (#70)', async ({ page }) => {
+    await page.goto('/');
+    const submit = page.getByRole('button', { name: 'Trace route' });
+    await expect(submit).toBeEnabled();
+    await expect(page.getByRole('list', { name: 'The Route, Hop by Hop' })).toHaveCount(0);
+    await page.getByLabel('Website URL').fill('http://1.1.1.1/');
+    await submit.click();
+    await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
+
+    const strip = page.getByRole('list', { name: 'The Route, Hop by Hop' });
+    const chips = strip.getByRole('button');
+    await expect(chips).toHaveCount(1 + 6);
+    // Chrome puts a space between the chip's block-level parts, before each comma.
+    await expect(chips.last()).toHaveAccessibleName(/^Hop 6\s?, Destination\s?, Anycast\s?, 3\.6 ms average round trip$/);
+
+    // Under the globe, reaching the bottom of the screen, with the zoom controls above it.
+    const globe = page.locator('app-globe-view, app-globe-fallback');
+    const stripBox = await strip.boundingBox();
+    const globeBox = await globe.boundingBox();
+    if (stripBox === null || globeBox === null) throw new Error('the strip or the globe is not rendered');
+    expect(globeBox.y + globeBox.height).toBeLessThanOrEqual(stripBox.y + 1);
+    expect(stripBox.y + stripBox.height).toBeGreaterThan(800 - 40);
+    const zoomOut = page.getByRole('button', { name: 'Zoom out' });
+    if ((await zoomOut.count()) > 0) {
+      const zoomBox = await zoomOut.boundingBox();
+      if (zoomBox === null) throw new Error('the zoom controls are not rendered');
+      expect(zoomBox.y + zoomBox.height).toBeLessThanOrEqual(stripBox.y);
+    }
+
+    // A selection made in the Hops tab marks its chip and brings it into view.
+    await openTab(page, 'Hops');
+    await page.getByRole('region', { name: 'Hops' }).getByRole('button', { name: 'Hop 6' }).click();
+    await expect(chips.last()).toHaveAttribute('aria-expanded', 'true');
+    await expect(chips.last()).toBeInViewport({ ratio: 1 });
+
+    // One tab stop: the selected chip. The arrow keys move between chips; Enter or Space selects.
+    await chips.last().focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await expect(chips.nth(4)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(chips.nth(4)).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('region', { name: 'Hops' }).getByRole('dialog', { name: 'Hop 4' })).toBeVisible();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Space');
+    await expect(chips.first()).toHaveAttribute('aria-expanded', 'true');
+  });
 });
 
 test('About & privacy opens as a modal dialog over the page, and Escape gives the focus back to its button (#74)', async ({ page }) => {

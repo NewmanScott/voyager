@@ -169,9 +169,14 @@ app-viewer-tabs {
   color: var(--muted);
 }
 
-/* The globe, or without WebGL the 2D route summary, fills the stage. */
+/*
+ * The globe, or without WebGL the 2D route summary, fills the stage above the Hop strip (#70). The
+ * strip has its own band rather than floating over the globe, so the zoom controls and the caption
+ * stay clear of it.
+ */
 .stage {
-  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   grid-column: 2;
   grid-row: 1;
   min-width: 0;
@@ -179,8 +184,20 @@ app-viewer-tabs {
   overflow: hidden;
 }
 
+.stage-view {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
 .stage app-globe-view {
   height: 100%;
+}
+
+.stage-strip {
+  padding: 0.5rem 0.75rem 0.625rem;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
 }
 
 .stage app-globe-fallback {
