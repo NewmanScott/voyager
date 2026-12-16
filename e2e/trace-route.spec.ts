@@ -570,7 +570,7 @@ test.describe('the bottom sheet at 390 px (#73)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Voyager' })).toBeInViewport();
     await expect(page.getByRole('button', { name: 'About & privacy' })).toBeInViewport();
     await expect(page.getByLabel('Website URL')).toBeInViewport();
-    await expect(page.getByTestId('phase-announcement')).toBeInViewport();
+    await expect(page.locator('app-phase-indicator .phases')).toBeInViewport();
     await expect(page.getByRole('tablist')).toBeHidden();
     expect(await pageScrolls(page), 'the page scrolls').toBe(false);
 

@@ -277,8 +277,30 @@ app-viewer-tabs {
     z-index: 1;
   }
 
+  /*
+   * Expanded, the sheet stops short of the screen's top by the strip's band and at least 200 px of
+   * globe (#68), so a Lesson and the Hop it is about stay in view together.
+   */
   .panel.expanded {
-    height: 66dvh;
+    height: min(66dvh, calc(100dvh - 18.5rem));
+  }
+
+  /*
+   * Expanded, the top folds to the name row, the URL field and the phase indicator (#68): the field's
+   * label and the server status are left to assistive technology, and the gaps tighten.
+   */
+  .panel.expanded :is(.url-form label, .server-status) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .panel.expanded .panel-controls {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
   }
 
   /*
