@@ -14,6 +14,8 @@ import {
   viewChild,
 } from '@angular/core';
 import type { Hop, Origin } from '@voyager/contracts';
+import { edgeFades, popupLeft, revealScrollLeft } from '../core/strip-scroll';
+import { rovingIndex } from '../core/roving-focus';
 import { type HopSelection, KEEPS_POPUP } from '../trace/selection';
 import { hopChip, originChip } from './route-text';
 
@@ -27,7 +29,7 @@ const POPUP_INSET_PX = 8;
  * one chip per Hop. It shares the page's one selection and highlight (FR-14) with the globe and the
  * hop list: a click selects, a hover or the focus highlights, and a selection made elsewhere marks
  * its chip and scrolls it into view. During a Replay the chip of the Hop the packet is at is marked
- * current and followed into view (#71, FR-46). One tab stop; the arrow keys, Home and End move between chips.
+ * current and followed into view (#71, FR-44). One tab stop; the arrow keys, Home and End move between chips.
  *
  * The popup it is given as content (#72) opens above the selected chip and follows it as the strip
  * scrolls, kept inside the strip's ends: the page gives it the popup of a Hop with no marker on the
@@ -255,9 +257,7 @@ export class HopStrip {
   protected readonly tabStop = computed(() => {
     const focused = this.focused();
     if (focused !== null) return focused;
-    const selected = this.selectedHop();
-    const position = this.chips().findIndex((chip) => chip.selection === selected);
-    return Math.max(position, 0);
+    return Math.max(this.chipIndex(this.selectedHop()), 0);
   });
 
   /** The pointer is over the strip, so the Replay leaves its scroll alone. */
@@ -291,7 +291,7 @@ export class HopStrip {
     });
     // The popup given as content opens at the selected chip. Placed when the selection or the chips
     // change, and when the popup changes size (it arrives, or its Hop is enriched); never on every
-    // render, as the Replay renders the page each frame.
+    // render, as the Replay marks a new chip several times a second.
     afterRenderEffect(() => {
       this.selectedHop();
       this.chips();
@@ -314,8 +314,16 @@ export class HopStrip {
 
   /** Moves this chip into focus, so the Viewer is taken to the Hop there (a Lesson's "Show Hop N"). */
   focusChip(selection: HopSelection): void {
-    const position = this.chips().findIndex((chip) => chip.selection === selection);
-    this.list().nativeElement.querySelectorAll<HTMLButtonElement>('button')[position]?.focus();
+    this.chipButton(this.chipIndex(selection))?.focus();
+  }
+
+  /** Where the chip of `selection` is in the strip; -1 when it has none. */
+  private chipIndex(selection: HopSelection | null): number {
+    return this.chips().findIndex((chip) => chip.selection === selection);
+  }
+
+  private chipButton(position: number): HTMLButtonElement | undefined {
+    return this.list().nativeElement.querySelectorAll<HTMLButtonElement>('button')[position];
   }
 
   /**
@@ -325,57 +333,45 @@ export class HopStrip {
   protected placePopup(): void {
     const popup = this.popup().nativeElement;
     if (popup.childElementCount === 0) return;
-    const position = this.chips().findIndex((chip) => chip.selection === this.selectedHop());
-    const chip = this.list().nativeElement.querySelectorAll<HTMLButtonElement>('button')[position];
+    const chip = this.chipButton(this.chipIndex(this.selectedHop()));
     // Placed against its containing block: this strip, or the page's band around it and the Replay
     // controls (#71), so the popup may reach over them rather than cover them.
     const host = popup.offsetParent instanceof HTMLElement ? popup.offsetParent : popup.parentElement;
     if (chip === undefined || host === null) return;
-    const chipStart = chip.getBoundingClientRect().left - host.getBoundingClientRect().left;
-    const latest = host.clientWidth - popup.offsetWidth - POPUP_INSET_PX;
-    popup.style.left = `${String(Math.max(POPUP_INSET_PX, Math.min(chipStart, latest)))}px`;
+    const left = popupLeft({
+      chipStart: chip.getBoundingClientRect().left - host.getBoundingClientRect().left,
+      hostWidth: host.clientWidth,
+      popupWidth: popup.offsetWidth,
+      inset: POPUP_INSET_PX,
+    });
+    popup.style.left = `${String(left)}px`;
   }
 
   /** Fades an edge only when chips lie beyond it. */
   protected measureFades(): void {
-    const { scrollLeft, scrollWidth, clientWidth } = this.list().nativeElement;
-    this.fadeStart.set(scrollLeft > 1);
-    this.fadeEnd.set(scrollLeft + clientWidth < scrollWidth - 1);
+    const { start, end } = edgeFades(this.list().nativeElement);
+    this.fadeStart.set(start);
+    this.fadeEnd.set(end);
   }
 
   private scrollToChip(selection: HopSelection | null): void {
     if (selection === null) return;
-    const position = this.chips().findIndex((chip) => chip.selection === selection);
     const list = this.list().nativeElement;
-    const item = list.children.item(position);
+    const item = list.children.item(this.chipIndex(selection));
     if (!(item instanceof HTMLElement)) return;
     const start = item.offsetLeft - list.offsetLeft;
-    const end = start + item.offsetWidth;
-    let left: number;
-    if (start - SCROLL_MARGIN_PX < list.scrollLeft) left = start - SCROLL_MARGIN_PX;
-    else if (end + SCROLL_MARGIN_PX > list.scrollLeft + list.clientWidth) left = end + SCROLL_MARGIN_PX - list.clientWidth;
-    else return;
     // Smooth by the strip's CSS, unless the Viewer prefers reduced motion.
-    list.scrollLeft = Math.max(left, 0);
+    const left = revealScrollLeft({ start, end: start + item.offsetWidth }, list, SCROLL_MARGIN_PX);
+    if (left !== null) list.scrollLeft = left;
   }
 
   protected onKeydown(event: KeyboardEvent): void {
     const current = this.focused();
     if (current === null) return;
-    const last = this.chips().length - 1;
-    const next =
-      event.key === 'ArrowRight'
-        ? Math.min(current + 1, last)
-        : event.key === 'ArrowLeft'
-          ? Math.max(current - 1, 0)
-          : event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? last
-              : null;
+    const next = rovingIndex(event.key, current, this.chips().length);
     if (next === null) return;
     event.preventDefault();
-    this.list().nativeElement.querySelectorAll<HTMLButtonElement>('button')[next]?.focus();
+    this.chipButton(next)?.focus();
   }
 
   /**

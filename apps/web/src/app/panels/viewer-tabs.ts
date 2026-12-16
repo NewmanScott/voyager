@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output } from '@angular/core';
+import { rovingIndex } from '../core/roving-focus';
 import { KEEPS_POPUP } from '../trace/selection';
 
 /** The panel's tabs (#69), in order. */
@@ -112,16 +113,8 @@ export class ViewerTabs {
 
   /** Arrow keys move to the next or previous tab, wrapping round; Home and End to the first and last. */
   protected onKey(event: KeyboardEvent): void {
-    const index = VIEWER_TABS.indexOf(this.selected());
-    const last = VIEWER_TABS.length - 1;
-    const moves: Partial<Record<string, number>> = {
-      ArrowRight: index === last ? 0 : index + 1,
-      ArrowLeft: index === 0 ? last : index - 1,
-      Home: 0,
-      End: last,
-    };
-    const to = moves[event.key];
-    const tab = to === undefined ? undefined : VIEWER_TABS[to];
+    const to = rovingIndex(event.key, VIEWER_TABS.indexOf(this.selected()), VIEWER_TABS.length, { wrap: true });
+    const tab = to === null ? undefined : VIEWER_TABS[to];
     if (tab === undefined) return;
     event.preventDefault();
     this.selectedChange.emit(tab);

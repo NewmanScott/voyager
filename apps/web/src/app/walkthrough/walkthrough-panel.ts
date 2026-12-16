@@ -11,7 +11,8 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { PREFERS_REDUCED_MOTION } from '../globe/replay-player';
+import { PREFERS_REDUCED_MOTION } from '../core/reduced-motion';
+import { edgeFades } from '../core/strip-scroll';
 import { KEEPS_POPUP } from '../trace/selection';
 import { DnsRecordsFigure } from './figures/dns-records-figure';
 import { NetworksFigure } from './figures/networks-figure';
@@ -354,8 +355,7 @@ export class WalkthroughPanel {
   }
 
   protected measureRail(): void {
-    const { scrollLeft, clientWidth, scrollWidth } = this.rail().nativeElement;
-    this.railFades.set({ start: scrollLeft > 1, end: scrollLeft + clientWidth < scrollWidth - 1 });
+    this.railFades.set(edgeFades(this.rail().nativeElement));
   }
 
   protected go(lesson: ReadyLesson | null): void {
