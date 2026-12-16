@@ -1,5 +1,6 @@
 import type { GeoPoint, Hop } from '@voyager/contracts';
-import type { GlobeMarker, GlobeRoute } from './globe-route';
+import type { HopSelection } from '../trace/selection';
+import { type GlobeMarker, type GlobeRoute, selectionOf } from './globe-route';
 
 /**
  * The Replay engine (FR-19 to FR-21): pure, so it reads no clock. The page's clock advances by
@@ -44,6 +45,9 @@ export function advance(clock: ReplayClock, dtMs: number): ReplayClock {
 export interface ReplaySegment {
   /** The id of the arc it follows. */
   id: string;
+  /** The Hops (or the Origin) at its ends, so the Hop strip can mark where the packet is (#71). */
+  from: HopSelection;
+  to: HopSelection;
   start: GeoPoint;
   end: GeoPoint;
   /** The minimum RTT at its end minus at its start; the Origin counts as 0 ms. */
@@ -67,8 +71,15 @@ function minRttMs(marker: GlobeMarker | undefined, hops: readonly Hop[]): number
 /** The Replay's segments: the Route's drawn arcs, in Route order. */
 export function replaySegments({ markers, arcs }: GlobeRoute, hops: readonly Hop[]): ReplaySegment[] {
   const marker = (id: string) => markers.find((candidate) => candidate.id === id);
+  // Every arc joins two of the Route's markers; only the Origin's has no Hop.
+  const selection = (id: string): HopSelection => {
+    const found = marker(id);
+    return found === undefined ? 'origin' : selectionOf(found);
+  };
   return arcs.map((arc) => ({
     id: arc.id,
+    from: selection(arc.fromId),
+    to: selection(arc.toId),
     start: { lat: arc.startLat, lng: arc.startLng },
     end: { lat: arc.endLat, lng: arc.endLng },
     deltaRttMs: minRttMs(marker(arc.toId), hops) - minRttMs(marker(arc.fromId), hops),
@@ -92,6 +103,19 @@ export function packetAt(segments: readonly ReplaySegment[], elapsedMs: number):
     start += duration;
   }
   return { kind: 'at-destination' };
+}
+
+/**
+ * The Hop the packet is at after `elapsedMs` of Replay time (#71): the last marker it reached, so
+ * the start of the arc it is travelling, or the Destination while it waits there. `null` when there
+ * is no Replay.
+ */
+export function replayCurrentHop(segments: readonly ReplaySegment[], elapsedMs: number): HopSelection | null {
+  const position = packetAt(segments, elapsedMs);
+  if (position === null) return null;
+  const segment = position.kind === 'travelling' ? segments[position.segment] : segments.at(-1);
+  if (segment === undefined) return null;
+  return position.kind === 'travelling' ? segment.from : segment.to;
 }
 
 /**

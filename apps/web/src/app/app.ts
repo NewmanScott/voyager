@@ -17,7 +17,7 @@ import { isPopupOnGlobe } from './globe/country-shading';
 import { GlobeFallback } from './globe/globe-fallback';
 import { type GlobeMarker, selectionOf, toGlobeRoute } from './globe/globe-route';
 import { GlobeViewComponent, type HopFocus } from './globe/globe-view';
-import { replayPacket, replaySegments } from './globe/replay';
+import { replayCurrentHop, replayPacket, replaySegments } from './globe/replay';
 import { ReplayPlayer } from './globe/replay-player';
 import { WEBGL_AVAILABLE } from './globe/webgl';
 import { AboutDialog } from './panels/about-dialog';
@@ -118,6 +118,11 @@ export class App {
   protected readonly packet = computed(() => {
     const clock = this.replay.clock();
     return clock === null || !this.replayable() ? null : replayPacket(this.replaySegments(), clock.elapsedMs);
+  });
+  /** The Hop the packet is at, which the Hop strip marks in step with the globe (#71); `null` with no Replay. */
+  protected readonly replayHop = computed(() => {
+    const clock = this.replay.clock();
+    return clock === null || !this.replayable() ? null : replayCurrentHop(this.replaySegments(), clock.elapsedMs);
   });
 
   protected readonly viewerLocation = inject(ViewerLocationService);

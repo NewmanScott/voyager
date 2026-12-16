@@ -9,7 +9,7 @@ import { HEALTH_RETRY_DELAY_MS } from './core/health-warmup';
 import { RUNTIME_CONFIG } from './core/runtime-config';
 import { EVENT_SOURCE_FACTORY, type EventSourceLike } from './core/trace-stream';
 import { GLOBE_LIBRARY } from './globe/globe-view';
-import { ANIMATION_FRAMES, PREFERS_REDUCED_MOTION } from './globe/replay-player';
+import { ANIMATION_FRAMES, type AnimationFrames, PREFERS_REDUCED_MOTION } from './globe/replay-player';
 import { WEBGL_AVAILABLE } from './globe/webgl';
 
 const API = 'https://api.test';
@@ -93,8 +93,37 @@ function readyTrace(overrides: Partial<Trace> = {}): Trace {
   };
 }
 
-/** Renders the page; without WebGL by default, as jsdom has none (FR-27). */
-async function renderApp({ webGl = false }: { webGl?: boolean } = {}) {
+/** Animation frames the test fires by hand, so it can move the Replay's clock. */
+class FakeFrames implements AnimationFrames {
+  private readonly callbacks = new Map<number, (timeMs: number) => void>();
+  private nextId = 1;
+  private nowMs = 0;
+
+  request(callback: (timeMs: number) => void): number {
+    const id = this.nextId++;
+    this.callbacks.set(id, callback);
+    return id;
+  }
+
+  cancel(id: number): void {
+    this.callbacks.delete(id);
+  }
+
+  /** Fires the frames waiting now, `ms` after the last ones. */
+  tick(ms: number): void {
+    this.nowMs += ms;
+    const waiting = [...this.callbacks.values()];
+    this.callbacks.clear();
+    for (const callback of waiting) callback(this.nowMs);
+  }
+}
+
+/** Renders the page; without WebGL by default, as jsdom has none (FR-27). By default the Replay's frames never fire. */
+async function renderApp({
+  webGl = false,
+  frames = { request: () => 1, cancel: () => undefined },
+  reducedMotion = false,
+}: { webGl?: boolean; frames?: AnimationFrames; reducedMotion?: boolean } = {}) {
   FakeEventSource.instances.length = 0;
   const view = await render(App, {
     providers: [
@@ -105,8 +134,8 @@ async function renderApp({ webGl = false }: { webGl?: boolean } = {}) {
       { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: API } },
       { provide: HEALTH_RETRY_DELAY_MS, useValue: 0 },
       { provide: EVENT_SOURCE_FACTORY, useValue: (url: string) => new FakeEventSource(url) },
-      { provide: ANIMATION_FRAMES, useValue: { request: () => 1, cancel: () => undefined } },
-      { provide: PREFERS_REDUCED_MOTION, useValue: () => false },
+      { provide: ANIMATION_FRAMES, useValue: frames },
+      { provide: PREFERS_REDUCED_MOTION, useValue: () => reducedMotion },
     ],
   });
   const http = TestBed.inject(HttpTestingController);
@@ -618,5 +647,127 @@ describe('The Hop strip (#70)', () => {
     submit('https://example.org/');
 
     expect(screen.queryByRole('list', { name: 'The Route, Hop by Hop' })).toBeNull();
+  });
+});
+
+describe('Replay in the Hop strip (#71)', () => {
+  const strip = () => screen.getByRole('list', { name: 'The Route, Hop by Hop' });
+  const chip = (name: RegExp) => within(strip()).getByRole('button', { name });
+  const replay = () => screen.queryByRole('region', { name: 'Replay' });
+  /** The chips marked as where the Replay's packet is. */
+  const current = () =>
+    within(strip())
+      .getAllByRole('button')
+      .filter((c) => c.getAttribute('aria-current') === 'step')
+      .map((c) => c.textContent.replace(/\s+/g, ' ').trim().split(',')[0]);
+
+  /**
+   * The Recording's Hops once enriched, with Hops 3, 5 and 6 (the Destination) placed. Each ΔRTT is
+   * under 5 ms, so each of the three arcs takes 200 ms at 1x, and the packet then waits 1.5 s at the
+   * Destination before the Replay loops.
+   */
+  const POINTS: Record<number, { lat: number; lng: number; city: string }> = {
+    3: { lat: 39.04, lng: -77.49, city: 'Ashburn' },
+    5: { lat: 40.71, lng: -74.01, city: 'New York' },
+    6: { lat: 42.36, lng: -71.06, city: 'Boston' },
+  };
+  const PLACED: Hop[] = HOPS.map((hop): Hop => {
+    if (hop.kind !== 'responding') return { ...hop, enriched: true };
+    const point = POINTS[hop.index];
+    if (point === undefined) return { ...hop, enriched: true, placement: { placed: false, reason: 'no-location' } };
+    return {
+      ...hop,
+      enriched: true,
+      location: { city: point.city, country: 'US', point: { lat: point.lat, lng: point.lng }, accuracyRadiusKm: 20 },
+      placement: { placed: true, source: 'ipmap' },
+    };
+  });
+
+  async function replaying(options: { webGl?: boolean; reducedMotion?: boolean } = {}) {
+    const frames = new FakeFrames();
+    const app = await renderApp({ webGl: true, frames, ...options });
+    const send = app.submit();
+    send('origin', RECORDING.origin);
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ hops: PLACED }));
+    /** Lets `ms` of real time pass, frame by frame. */
+    const wait = (ms: number) => {
+      frames.tick(0);
+      frames.tick(ms);
+      app.detectChanges();
+    };
+    return { ...app, wait };
+  }
+
+  it("puts the Replay controls at the strip's left end, before the first chip", async () => {
+    await replaying();
+
+    const controls = replay();
+    expect(controls).not.toBeNull();
+    expect(screen.getByRole('region', { name: 'Route map' }).contains(controls)).toBe(true);
+    expect(before(controls as HTMLElement, chip(/^Origin/))).toBe(true);
+  });
+
+  it('marks the chip of the Hop the packet is at, in step with the globe, looping back to the Origin', async () => {
+    const { wait } = await replaying();
+    expect(current()).toEqual(['Origin']);
+
+    wait(250);
+    expect(current()).toEqual(['Hop 3']);
+    wait(200);
+    expect(current()).toEqual(['Hop 5']);
+    wait(200);
+    expect(current()).toEqual(['Hop 6']);
+    // At the Destination for 1.5 s, then the Replay loops.
+    wait(1400);
+    expect(current()).toEqual(['Hop 6']);
+    wait(200);
+    expect(current()).toEqual(['Origin']);
+  });
+
+  it('keeps the mark where it is while paused, and takes it back to the Origin on Restart', async () => {
+    const { wait, click } = await replaying();
+    wait(250);
+
+    click(within(replay() as HTMLElement).getByRole('button', { name: 'Pause' }));
+    wait(500);
+    expect(current()).toEqual(['Hop 3']);
+
+    click(within(replay() as HTMLElement).getByRole('button', { name: 'Restart' }));
+    expect(current()).toEqual(['Origin']);
+  });
+
+  it('marks the Origin of a Replay that starts paused under reduced motion (FR-23)', async () => {
+    await replaying({ reducedMotion: true });
+
+    expect(within(replay() as HTMLElement).getByRole('button', { name: 'Play' })).toBeTruthy();
+    expect(current()).toEqual(['Origin']);
+  });
+
+  it('marks no chip before the Trace is ready, when there is no Replay yet (FR-22)', async () => {
+    const { submit } = await renderApp({ webGl: true });
+    const send = submit();
+    send('origin', RECORDING.origin);
+    for (const hop of PLACED) send('hop', hop);
+
+    expect(replay()).toBeNull();
+    expect(current()).toEqual([]);
+  });
+
+  it('marks no chip without WebGL, where there is no Replay (FR-27)', async () => {
+    await replaying({ webGl: false });
+
+    expect(replay()).toBeNull();
+    expect(current()).toEqual([]);
+  });
+
+  it('keeps the selection apart from the mark', async () => {
+    const { wait, click } = await replaying();
+    click(chip(/^Hop 5/));
+    wait(250);
+
+    expect(current()).toEqual(['Hop 3']);
+    expect(chip(/^Hop 5/).getAttribute('aria-expanded')).toBe('true');
+    expect(chip(/^Hop 3/).getAttribute('aria-expanded')).toBe('false');
   });
 });

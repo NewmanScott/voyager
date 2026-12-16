@@ -226,13 +226,63 @@ test.describe('the Replay (#25)', () => {
     await expect(replay.getByRole('radio', { name: '2×' })).toBeChecked();
   });
 
-  test('starts paused when the Viewer prefers reduced motion (FR-23)', async ({ page }) => {
+  test('starts paused when the Viewer prefers reduced motion (FR-23), the strip following it without smooth scrolling (#71)', async ({ page }) => {
     test.slow();
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const replay = await traceToReady(page);
 
     await expect(replay.getByRole('button', { name: 'Play' })).toBeVisible();
     await expect(page.locator('.globe-packet')).toHaveCount(1);
+    const strip = page.getByRole('list', { name: 'The Route, Hop by Hop' });
+    await expect(strip.locator('[aria-current="step"]')).toHaveText(/^Origin/);
+    await expect(strip).toHaveCSS('scroll-behavior', 'auto');
+  });
+
+  test("sits at the Hop strip's left end, and marks the chip of the Hop the packet is at as it moves (#71)", async ({ page }) => {
+    test.slow();
+    const replay = await traceToReady(page);
+    const strip = page.getByRole('list', { name: 'The Route, Hop by Hop' });
+
+    const controls = await replay.boundingBox();
+    const chips = await strip.boundingBox();
+    expect(controls && chips, 'both are on screen').toBeTruthy();
+    if (controls && chips) {
+      expect(controls.x + controls.width, 'the controls come first, at the left end').toBeLessThanOrEqual(chips.x);
+      expect(controls.y < chips.y + chips.height && chips.y < controls.y + controls.height, 'in one band').toBe(true);
+    }
+
+    const current = strip.locator('[aria-current="step"]');
+    await expect(current).toHaveCount(1);
+    // The recorded Route is Origin, Hop 3 and Hop 5 on the globe: over a loop the mark visits each.
+    // At 0.25x each leg takes 800 ms, so a slow software-rendered frame can't skip one.
+    await replay.getByRole('radio', { name: '0.25×' }).check();
+    const marked = await strip.evaluate(
+      // The e2e project has no DOM types: the element is typed by what is read.
+      async (list: { querySelector(selector: string): { textContent: string | null } | null }, until: number) => {
+        const names = new Set<string>();
+        const end = performance.now() + until;
+        while (performance.now() < end && names.size < 3) {
+          const name = /^(Origin|Hop \d+)/.exec(list.querySelector('[aria-current="step"]')?.textContent?.trim() ?? '')?.[1];
+          if (name !== undefined) names.add(name);
+          await new Promise((resolve) => setTimeout(resolve, 16));
+        }
+        return [...names];
+      },
+      10_000,
+    );
+    expect(marked.sort()).toEqual(['Hop 3', 'Hop 5', 'Origin']);
+    // The packet's chip is followed into view, except while a Hop is selected: its chip stays in view.
+    await expect(current).toBeInViewport({ ratio: 0.9 });
+    // At 4x the packet loops back to the Origin, at the strip's other end, within the wait. Chosen
+    // first: a click outside a chip's popup (#72) closes it.
+    await replay.getByRole('radio', { name: '4×' }).check();
+    const last = strip.getByRole('button', { name: /^Hop 6/ });
+    await last.click();
+    await expect(last).toHaveAttribute('aria-expanded', 'true');
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(3000);
+    await expect(last).toHaveAttribute('aria-expanded', 'true');
+    await expect(last).toBeInViewport({ ratio: 0.9 });
   });
 });
 
