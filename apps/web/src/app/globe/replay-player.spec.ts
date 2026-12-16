@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { effect } from '@angular/core';
-import { ANIMATION_FRAMES, PREFERS_REDUCED_MOTION, ReplayPlayer, type AnimationFrames } from './replay-player';
+import { PREFERS_REDUCED_MOTION } from '../core/reduced-motion';
+import { ANIMATION_FRAMES, ReplayPlayer, type AnimationFrames } from './replay-player';
 
 /** Frames the test fires by hand, at the times it chooses. */
 class FakeFrames implements AnimationFrames {

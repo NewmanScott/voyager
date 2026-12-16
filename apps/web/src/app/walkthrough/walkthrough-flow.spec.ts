@@ -8,7 +8,8 @@ import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
 import { EVENT_SOURCE_FACTORY, type EventSourceLike } from '../core/trace-stream';
 import { GLOBE_LIBRARY } from '../globe/globe-view';
-import { ANIMATION_FRAMES, PREFERS_REDUCED_MOTION } from '../globe/replay-player';
+import { PREFERS_REDUCED_MOTION } from '../core/reduced-motion';
+import { ANIMATION_FRAMES } from '../globe/replay-player';
 import { WEBGL_AVAILABLE } from '../globe/webgl';
 
 const API = 'https://api.test';

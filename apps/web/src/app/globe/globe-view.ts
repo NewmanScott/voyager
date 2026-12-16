@@ -128,7 +128,7 @@ const ARC_COLOUR = `rgba(${ARC_RGB}, 0.9)`;
 const FAINT_ARC_COLOUR = `rgba(${ARC_RGB}, 0.35)`;
 /** The space's colour, which the markers' edges and the gap labels are cut from. The stylesheet reads it as `--globe-background`. */
 const BACKGROUND_COLOUR = '#0b1020';
-/** The canvas itself is clear, so the page's space (and its stars, FR-47) shows around the globe. */
+/** The canvas itself is clear, so the page's space (and its stars, FR-45) shows around the globe. */
 const CLEAR = 'rgba(0, 0, 0, 0)';
 const LAND_COLOUR = '#24483f';
 const LAND_ALTITUDE = 0.004;

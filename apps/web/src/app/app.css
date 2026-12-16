@@ -201,7 +201,7 @@ app-viewer-tabs {
 }
 
 /*
- * FR-46: the Replay controls at the strip's left end, then the chips, one band along the stage. A
+ * FR-44: the Replay controls at the strip's left end, then the chips, one band along the stage. A
  * popup at a chip (#72) is placed against the whole band, so it opens above the band and may reach
  * over the controls' end of it, never over the controls themselves.
  */

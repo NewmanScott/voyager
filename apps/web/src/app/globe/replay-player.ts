@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, InjectionToken, computed, inject, signal } from '@angular/core';
+import { PREFERS_REDUCED_MOTION } from '../core/reduced-motion';
 import { advance, startClock, type ReplayClock, type ReplaySpeed } from './replay';
 
 /** The browser's animation frames, so tests can fire them by hand. */
@@ -15,12 +16,6 @@ export const ANIMATION_FRAMES = new InjectionToken<AnimationFrames>('ANIMATION_F
       cancelAnimationFrame(id);
     },
   }),
-});
-
-/** Whether the Viewer prefers reduced motion, asked when a Replay starts (FR-23). */
-export const PREFERS_REDUCED_MOTION = new InjectionToken<() => boolean>('PREFERS_REDUCED_MOTION', {
-  providedIn: 'root',
-  factory: () => () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
 });
 
 /**

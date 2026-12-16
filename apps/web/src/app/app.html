@@ -204,7 +204,7 @@
 <!-- FR-15: the main view, filling the rest of the screen. Without WebGL the 2D route summary takes its place (FR-27). -->
 <section class="stage" aria-label="Route map">
   <div class="stage-view">
-    <!-- FR-47: still stars behind a working globe, seen through its clear background; never behind the 2D summary. -->
+    <!-- FR-45: still stars behind a working globe, seen through its clear background; never behind the 2D summary. -->
     @if (globeWorking()) {
       <app-space-backdrop />
     }
@@ -235,7 +235,7 @@
 
   <!--
     FR-43: the Route in order under the globe, or beside the 2D route summary (FR-27), once the Trace has an Origin or a Hop.
-    FR-46: the Replay controls sit at its left end, so playing the Route and seeing its Hops are one control. They are
+    FR-44: the Replay controls sit at its left end, so playing the Route and seeing its Hops are one control. They are
     hidden until there is a Replay, and without WebGL (FR-22, FR-27). The chip of the Hop the packet is at is marked current.
   -->
   @if (trace.origin() !== null || trace.hops().length > 0) {

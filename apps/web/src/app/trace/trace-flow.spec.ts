@@ -8,7 +8,8 @@ import { EVENT_SOURCE_FACTORY, type EventSourceLike } from '../core/trace-stream
 import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
 import { GLOBE_LIBRARY, type GlobeLibrary } from '../globe/globe-view';
-import { ANIMATION_FRAMES, PREFERS_REDUCED_MOTION } from '../globe/replay-player';
+import { PREFERS_REDUCED_MOTION } from '../core/reduced-motion';
+import { ANIMATION_FRAMES } from '../globe/replay-player';
 import { WEBGL_AVAILABLE } from '../globe/webgl';
 import { TraceStore } from './trace-store';
 
@@ -585,7 +586,7 @@ describe('The Trace summary (FR-10)', () => {
   });
 });
 
-describe("The Trace summary's numbers count up once (FR-47, #76)", () => {
+describe("The Trace summary's numbers count up once (FR-45, #76)", () => {
   const SUMMARY: TraceSummary = {
     hopCount: { total: 4, responding: 2, silent: 1, internal: 1, placed: 0 },
     destinationReached: true,

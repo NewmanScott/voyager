@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { REPLAY_SPEEDS, type ReplaySpeed } from '../globe/replay';
 
 /**
- * The Replay's controls (FR-22), at the Hop strip's left end (FR-46): play or pause, restart, and
+ * The Replay's controls (FR-22), at the Hop strip's left end (FR-44): play or pause, restart, and
  * the speed. It says what the animation is: measured round-trip times replayed, never captured
  * packets (principle 3). Native buttons and radios, so every control works from the keyboard with a
  * visible label.
@@ -54,7 +54,7 @@ import { REPLAY_SPEEDS, type ReplaySpeed } from '../globe/replay';
   `,
   styles: `
     /*
-     * FR-46: compact, at the Hop strip's left end: one row of controls over the hint, which wraps to
+     * FR-44: compact, at the Hop strip's left end: one row of controls over the hint, which wraps to
      * the row's width rather than widening the controls' end of the band (#76).
      */
     .replay {
