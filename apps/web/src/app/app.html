@@ -1,5 +1,10 @@
-<!-- #69: the docked panel holds everything to read; the stage beside it holds the globe. On a wide screen the page never scrolls: the tab panel does. -->
-<div class="panel">
+<!--
+  #69: the docked panel holds everything to read; the stage beside it holds the globe. On a wide screen the page never scrolls: the tab panel does.
+  #73, FR-28: on a narrow screen the panel is a bottom sheet under the stage. Collapsed it shows the header, the URL form and the
+  phase steps; its handle expands it to show the tabs too.
+-->
+<div #panel class="panel" [class.expanded]="sheetExpanded()">
+  <app-sheet-handle class="sheet-handle" [(expanded)]="sheetExpanded" controls="panel-details" [sheet]="panel" />
   <header class="panel-head">
     <div class="brand">
       <h1>Voyager</h1>
@@ -45,140 +50,142 @@
       }
     </div>
 
-    <app-viewer-tabs
-      [selected]="tab()"
-      panelId="viewer-tabpanel"
-      [hopCount]="trace.hops().length"
-      (selectedChange)="onTabChange($event)"
-    />
+    <div #panelDetails id="panel-details" class="panel-details">
+      <app-viewer-tabs
+        [selected]="tab()"
+        panelId="viewer-tabpanel"
+        [hopCount]="trace.hops().length"
+        (selectedChange)="onTabChange($event)"
+      />
 
-    <div #tabpanel id="viewer-tabpanel" class="tabpanel" role="tabpanel" tabindex="0" [attr.aria-labelledby]="tabId()">
-      @switch (tab()) {
-        @case ('trace') {
-          <!-- FR-9: a ready Trace shows its Warnings. -->
-          @if (trace.phase() === 'ready') {
-            @for (warning of trace.warnings(); track $index) {
-              <p class="notice">{{ warning.message }}</p>
+      <div #tabpanel id="viewer-tabpanel" class="tabpanel" role="tabpanel" tabindex="0" [attr.aria-labelledby]="tabId()">
+        @switch (tab()) {
+          @case ('trace') {
+            <!-- FR-9: a ready Trace shows its Warnings. -->
+            @if (trace.phase() === 'ready') {
+              @for (warning of trace.warnings(); track $index) {
+                <p class="notice">{{ warning.message }}</p>
+              }
+            }
+
+            @if (trace.summary(); as summary) {
+              <app-trace-summary
+                [summary]="summary"
+                [destination]="trace.enrichedDestination()"
+                [explainable]="readyLessons().has('path')"
+                (explain)="openWalkthrough('path')"
+              />
+            }
+
+            <!-- The Destination IP, even for an IP-literal Target, which has no DNS panel (security.md §4). -->
+            @if (trace.destination(); as destination) {
+              <section class="destination" aria-labelledby="destination-heading">
+                <h2 id="destination-heading">Destination</h2>
+                <p>
+                  <code>{{ destination.ip }}</code>
+                  @if (destination.foundBy === 'ipLiteral') {
+                    — you typed an IP address, so there was no DNS lookup.
+                  } @else {
+                    — picked from DNS.
+                  }
+                </p>
+              </section>
+            }
+
+            @if (!trace.summary() && !trace.destination()) {
+              <p class="empty">
+                @switch (trace.phase()) {
+                  @case ('idle') {
+                    Type a website above. Its Destination appears here once DNS has picked it, and the Trace summary once the Trace is ready.
+                  }
+                  @case ('failed') {
+                    This Trace has no Destination or summary.
+                  }
+                  @default {
+                    The Destination appears here once DNS has picked it, and the Trace summary once the Trace is ready.
+                  }
+                }
+              </p>
+            }
+
+            <!-- FR-24: asked for only from this control; hidden where there is no globe to draw it on (FR-27). -->
+            @if (globeWorking()) {
+              <app-viewer-location-control
+                [text]="viewerLocationView().text"
+                [locating]="viewerLocationView().locating"
+                (locate)="viewerLocation.locate()"
+              />
             }
           }
 
-          @if (trace.summary(); as summary) {
-            <app-trace-summary
-              [summary]="summary"
-              [destination]="trace.enrichedDestination()"
-              [explainable]="readyLessons().has('path')"
-              (explain)="openWalkthrough('path')"
-            />
+          @case ('walkthrough') {
+            <!-- #59: never opens by itself. -->
+            @if (openLesson(); as lesson) {
+              <app-walkthrough-panel
+                [lessons]="lessons()"
+                [lesson]="lesson"
+                [hopAtChip]="lessonHopAtChip()"
+                [globe]="globeWorking()"
+                [focusOnOpen]="lessonAsked()"
+                (lessonChange)="openWalkthrough($event)"
+                [failed]="trace.phase() === 'failed'"
+                (showInStrip)="showInStrip($event)"
+                (tryAnother)="onFailureAction('edit')"
+                (closed)="closeWalkthrough()"
+              />
+            } @else if (walkthroughReady()) {
+              <div class="walkthrough-entry">
+                <p id="walkthrough-lead">A Walkthrough explains this Trace Lesson by Lesson, with its own measured numbers.</p>
+                <button #walkthroughEntry type="button" class="primary" aria-describedby="walkthrough-lead" (click)="openWalkthrough()">
+                  Walk through this Trace
+                </button>
+              </div>
+            } @else if (trace.phase() === 'failed') {
+              <p class="empty">This kind of failure has no Walkthrough. The message above says what to do next.</p>
+            } @else {
+              <p class="empty">A Walkthrough of the Trace appears here as soon as Voyager has accepted the website to trace.</p>
+            }
           }
 
-          <!-- The Destination IP, even for an IP-literal Target, which has no DNS panel (security.md §4). -->
-          @if (trace.destination(); as destination) {
-            <section class="destination" aria-labelledby="destination-heading">
-              <h2 id="destination-heading">Destination</h2>
-              <p>
-                <code>{{ destination.ip }}</code>
-                @if (destination.foundBy === 'ipLiteral') {
-                  — you typed an IP address, so there was no DNS lookup.
+          @case ('hops') {
+            <!-- FR-6: Hops appear as they are discovered, during tracing. -->
+            @if (trace.hops().length > 0) {
+              <!-- FR-14: linked to the globe both ways. Popups open on the globe or at the Hop's chip in the strip (#72), never here. -->
+              <app-hop-list
+                [hops]="trace.hops()"
+                [(highlightedHop)]="highlightedHop"
+                [selectedHop]="selectedHop()"
+                (selectedHopChange)="onListSelect($event)"
+                [explanations]="hopExplanations()"
+                (explain)="openWalkthrough($event.lesson, $event.hop)"
+              />
+            } @else if (trace.running() || trace.phase() === 'idle') {
+              <p class="empty">Hops appear here one by one as the Route is traced.</p>
+            } @else {
+              <p class="empty">This Trace found no Hops.</p>
+            }
+          }
+
+          @case ('http-dns') {
+            <!-- FR-10: from the same Probe as the Route (ADR-0003). -->
+            @if (trace.httpCheck(); as httpCheck) {
+              <app-http-check-panel [check]="httpCheck" [explainable]="readyLessons().has('http')" (explain)="openWalkthrough('http')" />
+            }
+            @if (trace.dns(); as dns) {
+              <app-dns-panel [dns]="dns" [explainable]="readyLessons().has('dns')" (explain)="openWalkthrough('dns')" />
+            }
+            @if (!trace.httpCheck() && !trace.dns()) {
+              <p class="empty">
+                @if (trace.running() || trace.phase() === 'idle') {
+                  DNS appears here once the lookup is done, and the HTTP Check once it has been made.
                 } @else {
-                  — picked from DNS.
+                  This Trace has no DNS answer or HTTP Check.
                 }
               </p>
-            </section>
-          }
-
-          @if (!trace.summary() && !trace.destination()) {
-            <p class="empty">
-              @switch (trace.phase()) {
-                @case ('idle') {
-                  Type a website above. Its Destination appears here once DNS has picked it, and the Trace summary once the Trace is ready.
-                }
-                @case ('failed') {
-                  This Trace has no Destination or summary.
-                }
-                @default {
-                  The Destination appears here once DNS has picked it, and the Trace summary once the Trace is ready.
-                }
-              }
-            </p>
-          }
-
-          <!-- FR-24: asked for only from this control; hidden where there is no globe to draw it on (FR-27). -->
-          @if (globeWorking()) {
-            <app-viewer-location-control
-              [text]="viewerLocationView().text"
-              [locating]="viewerLocationView().locating"
-              (locate)="viewerLocation.locate()"
-            />
+            }
           }
         }
-
-        @case ('walkthrough') {
-          <!-- #59: never opens by itself. -->
-          @if (openLesson(); as lesson) {
-            <app-walkthrough-panel
-              [lessons]="lessons()"
-              [lesson]="lesson"
-              [hopAtChip]="lessonHopAtChip()"
-              [globe]="globeWorking()"
-              [focusOnOpen]="lessonAsked()"
-              (lessonChange)="openWalkthrough($event)"
-              [failed]="trace.phase() === 'failed'"
-              (showInStrip)="showInStrip($event)"
-              (tryAnother)="onFailureAction('edit')"
-              (closed)="closeWalkthrough()"
-            />
-          } @else if (walkthroughReady()) {
-            <div class="walkthrough-entry">
-              <p id="walkthrough-lead">A Walkthrough explains this Trace Lesson by Lesson, with its own measured numbers.</p>
-              <button #walkthroughEntry type="button" class="primary" aria-describedby="walkthrough-lead" (click)="openWalkthrough()">
-                Walk through this Trace
-              </button>
-            </div>
-          } @else if (trace.phase() === 'failed') {
-            <p class="empty">This kind of failure has no Walkthrough. The message above says what to do next.</p>
-          } @else {
-            <p class="empty">A Walkthrough of the Trace appears here as soon as Voyager has accepted the website to trace.</p>
-          }
-        }
-
-        @case ('hops') {
-          <!-- FR-6: Hops appear as they are discovered, during tracing. -->
-          @if (trace.hops().length > 0) {
-            <!-- FR-14: linked to the globe both ways. Popups open on the globe or at the Hop's chip in the strip (#72), never here. -->
-            <app-hop-list
-              [hops]="trace.hops()"
-              [(highlightedHop)]="highlightedHop"
-              [selectedHop]="selectedHop()"
-              (selectedHopChange)="onListSelect($event)"
-              [explanations]="hopExplanations()"
-              (explain)="openWalkthrough($event.lesson, $event.hop)"
-            />
-          } @else if (trace.running() || trace.phase() === 'idle') {
-            <p class="empty">Hops appear here one by one as the Route is traced.</p>
-          } @else {
-            <p class="empty">This Trace found no Hops.</p>
-          }
-        }
-
-        @case ('http-dns') {
-          <!-- FR-10: from the same Probe as the Route (ADR-0003). -->
-          @if (trace.httpCheck(); as httpCheck) {
-            <app-http-check-panel [check]="httpCheck" [explainable]="readyLessons().has('http')" (explain)="openWalkthrough('http')" />
-          }
-          @if (trace.dns(); as dns) {
-            <app-dns-panel [dns]="dns" [explainable]="readyLessons().has('dns')" (explain)="openWalkthrough('dns')" />
-          }
-          @if (!trace.httpCheck() && !trace.dns()) {
-            <p class="empty">
-              @if (trace.running() || trace.phase() === 'idle') {
-                DNS appears here once the lookup is done, and the HTTP Check once it has been made.
-              } @else {
-                This Trace has no DNS answer or HTTP Check.
-              }
-            </p>
-          }
-        }
-      }
+      </div>
     </div>
   </main>
 
