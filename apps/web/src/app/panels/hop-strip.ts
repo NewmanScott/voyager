@@ -2,9 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   type ElementRef,
-  afterEveryRender,
+  DestroyRef,
+  afterNextRender,
   afterRenderEffect,
   computed,
+  inject,
   input,
   output,
   signal,
@@ -211,6 +213,7 @@ export class HopStrip {
 
   private readonly list = viewChild.required<ElementRef<HTMLOListElement>>('list');
   private readonly popup = viewChild.required<ElementRef<HTMLElement>>('popup');
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly chips = computed(() => {
     const origin = this.origin();
@@ -247,9 +250,26 @@ export class HopStrip {
         this.measureFades();
       });
     });
-    // The popup given as content opens at the selected chip; it may arrive, or change size, on any render.
-    afterEveryRender(() => {
-      this.placePopup();
+    // The popup given as content opens at the selected chip. Placed when the selection or the chips
+    // change, and when the popup changes size (it arrives, or its Hop is enriched); never on every
+    // render, as the Replay renders the page each frame.
+    afterRenderEffect(() => {
+      this.selectedHop();
+      this.chips();
+      untracked(() => {
+        this.placePopup();
+      });
+    });
+    afterNextRender(() => {
+      // jsdom has no ResizeObserver.
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(() => {
+        this.placePopup();
+      });
+      observer.observe(this.popup().nativeElement);
+      this.destroyRef.onDestroy(() => {
+        observer.disconnect();
+      });
     });
   }
 

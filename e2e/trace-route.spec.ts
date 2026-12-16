@@ -466,7 +466,9 @@ test.describe('the docked panel at 1100 px (#69)', () => {
     await expect(chips.nth(4)).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(chips.nth(4)).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByRole('region', { name: 'Hops' }).getByRole('dialog', { name: 'Hop 4' })).toBeVisible();
+    // A Silent Hop has no marker: its popup opens at its chip, never in the Hops tab (#72).
+    await expect(page.locator('app-hop-strip').getByRole('dialog', { name: 'Hop 4' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('region', { name: 'Hops' }).getByRole('dialog')).toHaveCount(0);
     await page.keyboard.press('Home');
     await page.keyboard.press('Space');
     await expect(chips.first()).toHaveAttribute('aria-expanded', 'true');
