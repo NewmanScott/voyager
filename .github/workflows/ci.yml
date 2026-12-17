@@ -35,7 +35,7 @@ jobs:
   e2e:
     name: End-to-end (Playwright, fake Trace Source)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -45,7 +45,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       # Starts the API (TRACE_SOURCE=fake) and the web dev server itself: e2e/playwright.config.ts.
-      - run: npm run e2e
+      - run: npm run build:contracts && npx playwright test -c e2e/playwright.config.ts --repeat-each 3 --retries 0
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
