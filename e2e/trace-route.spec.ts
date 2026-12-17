@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { API_BASE_URL } from './servers';
 
 /** Opens a tab of the docked panel by clicking it, as a Viewer would (#69). */
@@ -19,11 +20,6 @@ async function scrollsSideways(region: Locator): Promise<boolean> {
     return boxes.some((box) => box.scrollWidth > box.clientWidth + 1 && ['auto', 'scroll'].includes(view.getComputedStyle(box).overflowX));
   });
 }
-
-test.beforeEach(async ({ page }) => {
-  // The runtime config the static site would serve, pointing at the API started for this run.
-  await page.route('**/config.json', (route) => route.fulfill({ json: { apiBaseUrl: API_BASE_URL } }));
-});
 
 test('submitting a Target streams its Route into the hop list until the Trace is ready', async ({ page }) => {
   await page.goto('/');

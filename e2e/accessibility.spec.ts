@@ -1,6 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { type Page } from '@playwright/test';
 import { expectNoAccessibilityViolations } from './axe';
 import { API_BASE_URL, WEB_PORT } from './servers';
+import { expect, test } from './fixtures';
 
 const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
 
@@ -22,11 +23,6 @@ const WIDTHS = [
   { width: 1100, height: 800 },
   { width: 390, height: 844 },
 ];
-
-test.beforeEach(async ({ page }) => {
-  // The runtime config the static site would serve, pointing at the API started for this run.
-  await page.route('**/config.json', (route) => route.fulfill({ json: { apiBaseUrl: API_BASE_URL } }));
-});
 
 for (const viewport of WIDTHS) {
   test.describe(`at ${viewport.width} px`, () => {
