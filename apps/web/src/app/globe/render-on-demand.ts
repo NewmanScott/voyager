@@ -1,8 +1,9 @@
 /**
- * Frames drawn after a wake before the loop may stop, however long they take (#80). three-globe
+ * Frames drawn after new data before the loop may stop, however long they take (#80). three-globe
  * takes new data in on a later tick, and its HTML elements reach the page only on a frame drawn
  * after that; on software WebGL one frame can outlast the whole time asked for. With the time
- * alone, the popup test failed 14 of 20 runs on CI, and the markers test 7 of 20.
+ * alone, the popup test failed 14 of 20 runs on CI, and the markers test 7 of 20. A pointer or
+ * camera wake asks for none: on CI, three frames after every pointer event doubled the e2e run.
  */
 const MIN_FRAMES = 3;
 
@@ -17,8 +18,8 @@ export interface RenderLoop {
  * whole scene every animation frame, even when nothing moves; in software WebGL that alone kept
  * the page's main thread busy all the time, so every click waited seconds. Each change wakes the
  * loop for as long as it needs to show (a transition, a camera move, a hover check); once the
- * latest of them is over, and at least `MIN_FRAMES` frames have been drawn since it, the next frame
- * stops the loop and stays on screen. Only a frame stops it, never a timer, so a frame is always
+ * latest of them is over, and at least `MIN_FRAMES` frames have been drawn since the latest new
+ * data, the next frame stops the loop and stays on screen. Only a frame stops it, never a timer, so a frame is always
  * drawn once the time is over (#80).
  */
 export class RenderOnDemand {
@@ -42,16 +43,22 @@ export class RenderOnDemand {
     this.nextFrame();
   }
 
-  /** Renders for at least `ms` from now. */
+  /** Renders for at least `ms` from now, and the frame after: for the pointer and the camera. */
   wake(ms: number): void {
     if (this.stopped) return;
     this.until = Math.max(this.until, Date.now() + ms);
-    this.framesLeft = MIN_FRAMES;
     if (!this.running) {
       this.running = true;
       this.loop.resumeAnimation();
       this.nextFrame();
     }
+  }
+
+  /** Renders for at least `ms` from now, and `MIN_FRAMES` frames: for new data on the globe. */
+  wakeForNewData(ms: number): void {
+    if (this.stopped) return;
+    this.framesLeft = MIN_FRAMES;
+    this.wake(ms);
   }
 
   /** The globe is gone: never render or call back again. */

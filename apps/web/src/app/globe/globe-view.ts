@@ -388,7 +388,7 @@ export class GlobeViewComponent {
       const library = this.library();
       if (globe === null || library === null) return;
       globe.polygonsData([...library.land, ...this.shadedPolygons()]);
-      this.renders?.wake(DATA_RENDER_MS);
+      this.renders?.wakeForNewData(DATA_RENDER_MS);
     });
 
     // The elements on the globe change only with the Route, the popup and the Viewer Location, never
@@ -410,7 +410,7 @@ export class GlobeViewComponent {
       if (open === null) this.park(this.countryList().nativeElement);
       for (const [key, placed] of this.placed) if (!elements.includes(placed)) this.placed.delete(key);
       globe.htmlElementsData(elements);
-      this.renders?.wake(DATA_RENDER_MS);
+      this.renders?.wakeForNewData(DATA_RENDER_MS);
     });
 
     // The Replay's packet moves every frame: only its own place on screen changes (#77).
@@ -425,7 +425,7 @@ export class GlobeViewComponent {
       const globe = this.globe();
       if (globe === null) return;
       globe.arcsData([...this.arcs()]);
-      this.renders?.wake(DATA_RENDER_MS);
+      this.renders?.wakeForNewData(DATA_RENDER_MS);
     });
 
     // A new Route starts out of sight as often as not: turn to its first marker once it appears.
