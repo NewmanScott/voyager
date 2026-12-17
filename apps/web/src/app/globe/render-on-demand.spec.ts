@@ -28,7 +28,8 @@ describe('RenderOnDemand: the globe renders only while something on it changes (
 
     vi.advanceTimersByTime(999);
     expect(loop.running).toBe(true);
-    vi.advanceTimersByTime(1);
+    // The first frame after the time stops it (#80): fake timers draw one every 16 ms.
+    vi.advanceTimersByTime(16);
     expect(loop.calls).toEqual(['pause']);
   });
 
@@ -43,7 +44,7 @@ describe('RenderOnDemand: the globe renders only while something on it changes (
     expect(loop.running).toBe(true);
     vi.advanceTimersByTime(599);
     expect(loop.running).toBe(true);
-    vi.advanceTimersByTime(1);
+    vi.advanceTimersByTime(16);
     expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
   });
 
@@ -60,7 +61,7 @@ describe('RenderOnDemand: the globe renders only while something on it changes (
     renders.wake(100);
     vi.advanceTimersByTime(1099 - 800);
     expect(loop.running).toBe(true);
-    vi.advanceTimersByTime(1);
+    vi.advanceTimersByTime(16);
     expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
   });
 
@@ -69,7 +70,7 @@ describe('RenderOnDemand: the globe renders only while something on it changes (
     const loop = new FakeLoop();
     const renders = new RenderOnDemand(loop, 100, () => frames.push(Date.now()));
 
-    vi.advanceTimersByTime(100);
+    vi.advanceTimersByTime(100 + 16);
     const whileRendering = frames.length;
     expect(whileRendering).toBeGreaterThan(0);
     vi.advanceTimersByTime(1000);
@@ -131,6 +132,18 @@ describe('RenderOnDemand on a slow device, where one frame outlasts the time ask
     expect(loop.running).toBe(true);
     drawFrame();
     expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
+  });
+
+  it('draws one more frame once the time is over, even when its frames were drawn before it', () => {
+    const loop = new FakeLoop();
+    new RenderOnDemand(loop, 1000);
+    drawFrame();
+    drawFrame();
+    drawFrame();
+    vi.advanceTimersByTime(1000);
+    expect(loop.running).toBe(true);
+    drawFrame();
+    expect(loop.calls).toEqual(['pause']);
   });
 
   it('a later wake asks for its own frames, even if earlier ones were drawn', () => {
