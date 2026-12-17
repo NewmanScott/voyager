@@ -51,3 +51,54 @@ for (let run = 0; run < 3; run++) {
     }
   });
 }
+
+for (let run = 0; run < 3; run++) {
+  test(`probe43 ${run}: where the placed Hop's popup goes`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const placeDestination = (hop: unknown): unknown =>
+      typeof hop === 'object' && hop !== null && 'index' in hop && hop.index === 6 && 'enriched' in hop && hop.enriched
+        ? { ...hop, location: { city: 'Washington', country: 'US', point: { lat: 38.9, lng: -77.04 }, accuracyRadiusKm: 20 }, placement: { placed: true, source: 'geolite2' } }
+        : hop;
+    let fulfilled = 0;
+    await page.route(`${API_BASE_URL}/api/v1/traces/*/events`, async (route) => {
+      const response = await route.fetch();
+      const text = await response.text();
+      const body = text.replace(/^event: (\w+)\ndata: (.*)$/gm, (_l, event: string, data: string) => {
+        const parsed: unknown = JSON.parse(data);
+        const changed = event === 'hop' ? placeDestination(parsed)
+          : event === 'completed' && typeof parsed === 'object' && parsed !== null && 'hops' in parsed && Array.isArray(parsed.hops)
+            ? { ...parsed, hops: parsed.hops.map(placeDestination) } : parsed;
+        return `event: ${event}\ndata: ${JSON.stringify(changed)}`;
+      });
+      fulfilled++;
+      console.log(`probe43 ${run}: events request ${fulfilled}, ${text.length} bytes, hop-6 lines ${(text.match(/"index":6/g) ?? []).length}`);
+      await route.fulfill({ response, body });
+    });
+    await page.goto('/');
+    await page.getByLabel('Website URL').fill('http://1.1.1.1/');
+    await page.getByRole('button', { name: 'Trace route' }).click();
+    await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready', { timeout: 30_000 });
+    await page.getByRole('tab', { name: /^Hops/ }).click();
+    const hopButton = page.getByRole('region', { name: 'Hops' }).getByRole('button', { name: 'Hop 6' });
+    await hopButton.focus();
+    await page.keyboard.press('Enter');
+    for (let i = 0; i < 6; i++) {
+      const state = await page.evaluate(() => {
+        const d = (globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<{ getAttribute(n: string): string | null; parentElement: { className: string; tagName: string } | null; closest(s: string): unknown; textContent: string | null }> } }).document;
+        const dialogs = Array.from(d.querySelectorAll('[role="dialog"]')).map((e) => ({
+          label: e.getAttribute('aria-label') ?? e.getAttribute('aria-labelledby'),
+          parent: e.parentElement ? `${e.parentElement.tagName}.${e.parentElement.className}` : null,
+          inGlobe: !!e.closest('app-globe-view'),
+          inStrip: !!e.closest('app-hop-strip'),
+          text: (e.textContent ?? '').slice(0, 80),
+        }));
+        const markers = Array.from(d.querySelectorAll('.globe-marker')).map((m) => m.getAttribute('aria-label'));
+        const anchors = d.querySelectorAll('.globe-popup-anchor').length;
+        const row6 = Array.from(d.querySelectorAll('tr')).map((r) => r.textContent ?? '').find((t) => t.includes('Hop 6'))?.slice(0, 160);
+        return { dialogs, markers, anchors, row6 };
+      });
+      console.log(`probe43 ${run} sample ${i}: ${JSON.stringify(state)}`);
+      await page.waitForTimeout(2000);
+    }
+  });
+}
