@@ -117,6 +117,8 @@ test("the globe's markers are small and round, never stretched by the page's but
 });
 
 test('a Hop can be inspected from the hop list by keyboard, with why it is not on the globe (#24)', async ({ page }) => {
+  // Software-rendered WebGL (SwiftShader, as on a CI runner) keeps the page busy drawing the globe.
+  test.slow();
   await page.goto('/');
   const submit = page.getByRole('button', { name: 'Trace route' });
   await expect(submit).toBeEnabled();
@@ -530,6 +532,8 @@ test.describe('the docked panel at 1100 px (#69)', () => {
     await expect(page.getByRole('tabpanel')).toHaveCSS('overflow-y', 'auto');
   });
   test('the Hop strip lies under the globe and its zoom controls, follows a selection from the Hops tab, and works by keyboard (#70)', async ({ page }) => {
+    // Software-rendered WebGL (SwiftShader, as on a CI runner) keeps the page busy drawing the globe.
+    test.slow();
     await page.goto('/');
     const submit = page.getByRole('button', { name: 'Trace route' });
     await expect(submit).toBeEnabled();
