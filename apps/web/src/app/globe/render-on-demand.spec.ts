@@ -115,21 +115,29 @@ describe('RenderOnDemand on a slow device, where one frame outlasts the time ask
     vi.useRealTimers();
   });
 
-  it('keeps rendering after new data until a few frames are drawn, so the change reaches the screen', () => {
+  it('after new data, stops only on a frame drawn once three-globe has taken the data in', () => {
     const loop = new FakeLoop();
     const renders = new RenderOnDemand(loop, 0);
     drawFrame();
-    drawFrame();
-    drawFrame();
-    vi.advanceTimersByTime(0);
     expect(loop.calls).toEqual(['pause']);
 
     renders.wakeForNewData(100);
+    // One frame outlasts the time asked for, and the data's timer has not run yet.
+    vi.setSystemTime(Date.now() + 5000);
+    drawFrame();
+    expect(loop.running).toBe(true);
+    vi.advanceTimersByTime(16);
+    drawFrame();
+    expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
+  });
+
+  it('after new data, draws one frame more than the time, not a few (#80)', () => {
+    const loop = new FakeLoop();
+    const renders = new RenderOnDemand(loop, 0);
+    drawFrame();
+
+    renders.wakeForNewData(100);
     vi.advanceTimersByTime(5000);
-    expect(loop.running).toBe(true);
-    drawFrame();
-    drawFrame();
-    expect(loop.running).toBe(true);
     drawFrame();
     expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
   });
@@ -146,26 +154,9 @@ describe('RenderOnDemand on a slow device, where one frame outlasts the time ask
     expect(loop.calls).toEqual(['pause']);
   });
 
-  it('later new data asks for its own frames, even if earlier ones were drawn', () => {
-    const loop = new FakeLoop();
-    const renders = new RenderOnDemand(loop, 1000);
-    drawFrame();
-    drawFrame();
-    drawFrame();
-    renders.wakeForNewData(100);
-    vi.advanceTimersByTime(1000);
-    expect(loop.running).toBe(true);
-    drawFrame();
-    drawFrame();
-    drawFrame();
-    expect(loop.calls).toEqual(['pause']);
-  });
-
-  it('a pointer or camera wake asks only for its time and the frame after it, as frames are slow (#80)', () => {
+  it('a pointer or camera wake asks only for its time and the frame after it', () => {
     const loop = new FakeLoop();
     const renders = new RenderOnDemand(loop, 0);
-    drawFrame();
-    drawFrame();
     drawFrame();
     expect(loop.calls).toEqual(['pause']);
 
@@ -176,20 +167,31 @@ describe('RenderOnDemand on a slow device, where one frame outlasts the time ask
     expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
   });
 
-  it('a pointer wake while new data is drawn does not ask for more frames than the data', () => {
+  it('a pointer wake does not let the loop stop before new data is taken in', () => {
     const loop = new FakeLoop();
     const renders = new RenderOnDemand(loop, 0);
     drawFrame();
+
+    renders.wakeForNewData(100);
+    renders.wake(100);
+    vi.setSystemTime(Date.now() + 5000);
     drawFrame();
+    expect(loop.running).toBe(true);
+    vi.advanceTimersByTime(16);
+    drawFrame();
+    expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
+  });
+
+  it('takes no data in once the globe goes', () => {
+    const loop = new FakeLoop();
+    const renders = new RenderOnDemand(loop, 0);
     drawFrame();
 
     renders.wakeForNewData(100);
-    drawFrame();
-    renders.wake(100);
+    renders.stop();
     vi.advanceTimersByTime(5000);
     drawFrame();
-    expect(loop.running).toBe(true);
-    drawFrame();
-    expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(loop.calls).toEqual(['pause', 'resume']);
   });
 });
