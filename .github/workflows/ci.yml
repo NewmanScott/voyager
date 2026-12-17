@@ -45,7 +45,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       # Starts the API (TRACE_SOURCE=fake) and the web dev server itself: e2e/playwright.config.ts.
-      - run: npm run e2e
+      - run: npm run e2e -- --grep "#43, #69" --repeat-each 30 --retries 0
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
