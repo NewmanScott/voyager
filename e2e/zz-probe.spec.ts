@@ -80,9 +80,27 @@ for (let run = 0; run < 3; run++) {
     await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready', { timeout: 30_000 });
     await page.getByRole('tab', { name: /^Hops/ }).click();
     const hopButton = page.getByRole('region', { name: 'Hops' }).getByRole('button', { name: 'Hop 6' });
+    page.on('console', (m) => { if (m.text().startsWith('EV ')) console.log(`probe43 ${run} ${m.text()}`); });
+    await page.evaluate(() => {
+      const g = globalThis as unknown as { document: { addEventListener(t: string, f: (e: { type: string; target: { tagName?: string; textContent?: string | null; className?: unknown } | null; clientX?: number; isTrusted: boolean }) => void, c: boolean): void; activeElement: { tagName?: string; textContent?: string | null } | null }; console: { log(s: string): void } };
+      for (const type of ['keydown', 'keyup', 'click', 'mousedown', 'focusin', 'focusout']) {
+        g.document.addEventListener(type, (e) => {
+          const t = e.target;
+          g.console.log(`EV ${Math.round(performance.now())} ${e.type} ${t?.tagName ?? '?'} "${(t?.textContent ?? '').trim().slice(0, 30)}" x=${e.clientX ?? '-'} trusted=${e.isTrusted}`);
+        }, true);
+      }
+    });
     await hopButton.focus();
+    const focused = await page.evaluate(() => (globalThis as unknown as { document: { activeElement: { textContent: string | null } | null } }).document.activeElement?.textContent?.trim().slice(0, 40));
+    console.log(`probe43 ${run} focused before Enter: ${focused}`);
     await page.keyboard.press('Enter');
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 10; i++) {
+      const n = await page.locator('[role="dialog"]').count();
+      const chip = await page.locator('app-hop-strip .chip.selected').count();
+      console.log(`probe43 ${run} t+${i * 100}ms dialogs=${n} selectedChips=${chip}`);
+      await page.waitForTimeout(100);
+    }
+    for (let i = 0; i < 2; i++) {
       const state = await page.evaluate(() => {
         const d = (globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<{ getAttribute(n: string): string | null; parentElement: { className: string; tagName: string } | null; closest(s: string): unknown; textContent: string | null }> } }).document;
         const dialogs = Array.from(d.querySelectorAll('[role="dialog"]')).map((e) => ({
