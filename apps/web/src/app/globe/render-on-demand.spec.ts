@@ -35,7 +35,9 @@ describe('RenderOnDemand: the globe renders only while something on it changes (
   it('renders again when woken, for as long as it was asked, and stops once', () => {
     const loop = new FakeLoop();
     const renders = new RenderOnDemand(loop, 0);
-    vi.advanceTimersByTime(0);
+    // Its first frames (#80): fake timers draw one every 16 ms.
+    vi.advanceTimersByTime(100);
+    expect(loop.calls).toEqual(['pause']);
 
     renders.wake(600);
     expect(loop.running).toBe(true);
@@ -48,7 +50,9 @@ describe('RenderOnDemand: the globe renders only while something on it changes (
   it('keeps rendering until the latest of several wakes, resuming only once', () => {
     const loop = new FakeLoop();
     const renders = new RenderOnDemand(loop, 0);
-    vi.advanceTimersByTime(0);
+    // Its first frames (#80): fake timers draw one every 16 ms.
+    vi.advanceTimersByTime(100);
+    expect(loop.calls).toEqual(['pause']);
 
     renders.wake(1000);
     vi.advanceTimersByTime(800);
@@ -85,5 +89,62 @@ describe('RenderOnDemand: the globe renders only while something on it changes (
     expect(loop.calls).toEqual([]);
     renders.wake(100);
     expect(loop.calls).toEqual([]);
+  });
+});
+
+describe('RenderOnDemand on a slow device, where one frame outlasts the time asked for (#80)', () => {
+  /** Frames run only when the test draws them, as when software WebGL takes seconds per frame. */
+  let pending: FrameRequestCallback[] = [];
+  const drawFrame = (): void => {
+    const callbacks = pending;
+    pending = [];
+    for (const callback of callbacks) callback(Date.now());
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    pending = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => pending.push(callback));
+    vi.stubGlobal('cancelAnimationFrame', () => {
+      pending = [];
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('keeps rendering after a wake until a few frames are drawn, so the change reaches the screen', () => {
+    const loop = new FakeLoop();
+    const renders = new RenderOnDemand(loop, 0);
+    drawFrame();
+    drawFrame();
+    drawFrame();
+    vi.advanceTimersByTime(0);
+    expect(loop.calls).toEqual(['pause']);
+
+    renders.wake(100);
+    vi.advanceTimersByTime(5000);
+    expect(loop.running).toBe(true);
+    drawFrame();
+    drawFrame();
+    expect(loop.running).toBe(true);
+    drawFrame();
+    expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
+  });
+
+  it('a later wake asks for its own frames, even if earlier ones were drawn', () => {
+    const loop = new FakeLoop();
+    const renders = new RenderOnDemand(loop, 1000);
+    drawFrame();
+    drawFrame();
+    drawFrame();
+    renders.wake(100);
+    vi.advanceTimersByTime(1000);
+    expect(loop.running).toBe(true);
+    drawFrame();
+    drawFrame();
+    drawFrame();
+    expect(loop.calls).toEqual(['pause']);
   });
 });
