@@ -17,19 +17,22 @@ export interface RenderLoop {
  * Runs globe.gl's render loop only while something on the globe changes (#77). globe.gl draws the
  * whole scene every animation frame, even when nothing moves; in software WebGL that alone kept
  * the page's main thread busy all the time, so every click waited seconds. Each change wakes the
- * loop for as long as it needs to show (a transition, a camera move, a hover check); the first
- * frame drawn once the latest of them is over, and once new data is taken in, stops the loop and
- * stays on screen. Only a frame stops it, never a timer, so a frame is always drawn once the time
- * is over (#80). It asks for no more frames than that: on a CI runner, where each frame is slow,
- * three frames after every wake doubled the e2e run.
+ * loop for as long as it needs to show (a transition, a camera move, a hover check), and a timer
+ * stops it once the latest of them is over. New data also needs a frame drawn once three-globe has
+ * taken it in (#80): until that frame, the timer leaves the loop running, and that frame stops it.
+ * Only new data waits for a frame: on a CI runner, where each frame is slow, waiting for one after
+ * every pointer and camera wake made the e2e run half as long again.
  */
 export class RenderOnDemand {
   private until: number;
   private running = true;
   private stopped = false;
+  private timer: ReturnType<typeof setTimeout> | null = null;
   private frame: number | null = null;
-  /** Runs once three-globe has taken the latest new data in; the loop goes on until it has. */
+  /** Runs once three-globe has taken the latest new data in. */
   private takingIn: ReturnType<typeof setTimeout> | null = null;
+  /** New data that no frame has shown yet: the loop goes on until one has. */
+  private dataUnshown = false;
 
   /**
    * `loop` is running when it is given: it renders for `settleMs` first. `onFrame`, if given, is
@@ -41,10 +44,11 @@ export class RenderOnDemand {
     private readonly onFrame?: () => void,
   ) {
     this.until = Date.now() + settleMs;
+    this.schedule();
     this.nextFrame();
   }
 
-  /** Renders for at least `ms` from now, and the frame after: for the pointer and the camera. */
+  /** Renders for at least `ms` from now: for the pointer and the camera. */
   wake(ms: number): void {
     if (this.stopped) return;
     this.until = Math.max(this.until, Date.now() + ms);
@@ -53,11 +57,13 @@ export class RenderOnDemand {
       this.loop.resumeAnimation();
       this.nextFrame();
     }
+    if (this.timer === null) this.schedule();
   }
 
-  /** Renders for at least `ms` from now, and a frame once the data is taken in: for new data. */
+  /** Renders for at least `ms` from now, and until a frame shows the data: for new data. */
   wakeForNewData(ms: number): void {
     if (this.stopped) return;
+    this.dataUnshown = true;
     if (this.takingIn !== null) clearTimeout(this.takingIn);
     this.takingIn = setTimeout(() => {
       this.takingIn = null;
@@ -68,25 +74,53 @@ export class RenderOnDemand {
   /** The globe is gone: never render or call back again. */
   stop(): void {
     this.stopped = true;
+    if (this.timer !== null) clearTimeout(this.timer);
     if (this.frame !== null) cancelAnimationFrame(this.frame);
     if (this.takingIn !== null) clearTimeout(this.takingIn);
+    this.timer = null;
     this.frame = null;
     this.takingIn = null;
   }
 
-  /** Calls `onFrame` on each frame, and stops the loop on the first frame that is due to. */
+  /** Stops the loop once the time is over, unless new data is still to be shown. */
+  private schedule(): void {
+    this.timer = setTimeout(
+      () => {
+        this.timer = null;
+        if (Date.now() < this.until) {
+          this.schedule();
+          return;
+        }
+        if (!this.dataUnshown) this.pause();
+      },
+      Math.max(0, this.until - Date.now()),
+    );
+  }
+
+  /** Calls `onFrame` on each frame, and stops the loop on the frame that shows new data, if due. */
   private nextFrame(): void {
     if (this.frame !== null) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = null;
       if (!this.running || this.stopped) return;
       this.onFrame?.();
-      if (this.takingIn === null && Date.now() >= this.until) {
-        this.running = false;
-        this.loop.pauseAnimation();
-        return;
+      if (this.dataUnshown && this.takingIn === null) {
+        this.dataUnshown = false;
+        if (Date.now() >= this.until) {
+          this.pause();
+          return;
+        }
       }
       this.nextFrame();
     });
+  }
+
+  private pause(): void {
+    this.running = false;
+    if (this.timer !== null) clearTimeout(this.timer);
+    if (this.frame !== null) cancelAnimationFrame(this.frame);
+    this.timer = null;
+    this.frame = null;
+    this.loop.pauseAnimation();
   }
 }
