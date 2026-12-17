@@ -28,31 +28,28 @@ describe('RenderOnDemand: the globe renders only while something on it changes (
 
     vi.advanceTimersByTime(999);
     expect(loop.running).toBe(true);
-    // The first frame after the time stops it (#80): fake timers draw one every 16 ms.
-    vi.advanceTimersByTime(16);
+    vi.advanceTimersByTime(1);
     expect(loop.calls).toEqual(['pause']);
   });
 
   it('renders again when woken, for as long as it was asked, and stops once', () => {
     const loop = new FakeLoop();
     const renders = new RenderOnDemand(loop, 0);
-    // Its first frames (#80): fake timers draw one every 16 ms.
-    vi.advanceTimersByTime(100);
+    vi.advanceTimersByTime(0);
     expect(loop.calls).toEqual(['pause']);
 
     renders.wake(600);
     expect(loop.running).toBe(true);
     vi.advanceTimersByTime(599);
     expect(loop.running).toBe(true);
-    vi.advanceTimersByTime(16);
+    vi.advanceTimersByTime(1);
     expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
   });
 
   it('keeps rendering until the latest of several wakes, resuming only once', () => {
     const loop = new FakeLoop();
     const renders = new RenderOnDemand(loop, 0);
-    // Its first frames (#80): fake timers draw one every 16 ms.
-    vi.advanceTimersByTime(100);
+    vi.advanceTimersByTime(0);
     expect(loop.calls).toEqual(['pause']);
 
     renders.wake(1000);
@@ -61,7 +58,7 @@ describe('RenderOnDemand: the globe renders only while something on it changes (
     renders.wake(100);
     vi.advanceTimersByTime(1099 - 800);
     expect(loop.running).toBe(true);
-    vi.advanceTimersByTime(16);
+    vi.advanceTimersByTime(1);
     expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
   });
 
@@ -115,49 +112,83 @@ describe('RenderOnDemand on a slow device, where one frame outlasts the time ask
     vi.useRealTimers();
   });
 
-  it('keeps rendering after a wake until a few frames are drawn, so the change reaches the screen', () => {
+  it('after new data, stops only on a frame drawn once three-globe has taken the data in', () => {
     const loop = new FakeLoop();
     const renders = new RenderOnDemand(loop, 0);
-    drawFrame();
-    drawFrame();
-    drawFrame();
     vi.advanceTimersByTime(0);
     expect(loop.calls).toEqual(['pause']);
 
-    renders.wake(100);
-    vi.advanceTimersByTime(5000);
-    expect(loop.running).toBe(true);
+    renders.wakeForNewData(100);
+    // One frame outlasts the time asked for, and the data's timer has not run yet.
+    vi.setSystemTime(Date.now() + 5000);
     drawFrame();
-    drawFrame();
     expect(loop.running).toBe(true);
+    vi.advanceTimersByTime(16);
     drawFrame();
     expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
   });
 
-  it('draws one more frame once the time is over, even when its frames were drawn before it', () => {
+  it('after new data, draws one frame more than the time, not a few (#80)', () => {
     const loop = new FakeLoop();
-    new RenderOnDemand(loop, 1000);
+    const renders = new RenderOnDemand(loop, 0);
+    vi.advanceTimersByTime(0);
+
+    renders.wakeForNewData(100);
+    vi.advanceTimersByTime(5000);
     drawFrame();
-    drawFrame();
-    drawFrame();
-    vi.advanceTimersByTime(1000);
-    expect(loop.running).toBe(true);
-    drawFrame();
-    expect(loop.calls).toEqual(['pause']);
+    expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
   });
 
-  it('a later wake asks for its own frames, even if earlier ones were drawn', () => {
+  it('after new data, stops on its time once a frame has shown the data', () => {
     const loop = new FakeLoop();
-    const renders = new RenderOnDemand(loop, 1000);
+    const renders = new RenderOnDemand(loop, 0);
+    vi.advanceTimersByTime(0);
+
+    renders.wakeForNewData(1100);
+    vi.advanceTimersByTime(16);
     drawFrame();
-    drawFrame();
-    drawFrame();
-    renders.wake(100);
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(1100 - 16 - 1);
     expect(loop.running).toBe(true);
-    drawFrame();
-    drawFrame();
-    drawFrame();
+    vi.advanceTimersByTime(1);
+    expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
+  });
+
+  it('a pointer or camera wake stops on its time, waiting for no frame', () => {
+    const loop = new FakeLoop();
+    const renders = new RenderOnDemand(loop, 0);
+    vi.advanceTimersByTime(0);
     expect(loop.calls).toEqual(['pause']);
+
+    renders.wake(300);
+    vi.advanceTimersByTime(300);
+    expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
+  });
+
+  it('a pointer wake does not let the loop stop before new data is taken in', () => {
+    const loop = new FakeLoop();
+    const renders = new RenderOnDemand(loop, 0);
+    vi.advanceTimersByTime(0);
+
+    renders.wakeForNewData(100);
+    renders.wake(100);
+    vi.setSystemTime(Date.now() + 5000);
+    drawFrame();
+    expect(loop.running).toBe(true);
+    vi.advanceTimersByTime(16);
+    drawFrame();
+    expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
+  });
+
+  it('takes no data in once the globe goes', () => {
+    const loop = new FakeLoop();
+    const renders = new RenderOnDemand(loop, 0);
+    vi.advanceTimersByTime(0);
+
+    renders.wakeForNewData(100);
+    renders.stop();
+    vi.advanceTimersByTime(5000);
+    drawFrame();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(loop.calls).toEqual(['pause', 'resume']);
   });
 });
