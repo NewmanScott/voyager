@@ -18,6 +18,8 @@ export default defineConfig({
   // CPU slowed 2.5x (CI's tab clicks were 2.3x slower than this machine's), the longest in 13 s.
   workers: 2,
   retries: process.env['CI'] ? 1 : 0,
+  // A test that passes only on its retry fails the run (#80): a flaky test is a bug, not noise.
+  failOnFlakyTests: !!process.env['CI'],
   reporter: process.env['CI'] ? [['list'], ['github']] : 'list',
   use: {
     baseURL: `http://localhost:${WEB_PORT}`,
