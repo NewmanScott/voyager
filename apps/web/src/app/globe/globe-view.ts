@@ -142,7 +142,7 @@ const CAMERA_MS = 600;
  * (a second by default); a camera move, for its tween and a frame after; the pointer, for the hover check globe.gl
  * makes every 50 ms and the damped drift of a drag or a wheel turn, which wakes it again as it goes.
  */
-const DATA_RENDER_MS = 1100;
+const DATA_RENDER_MS = 10_000;
 const CAMERA_SETTLE_MS = 100;
 const POINTER_RENDER_MS = 300;
 /** How long the globe's box must hold its size before the globe is resized to it (#77). */
