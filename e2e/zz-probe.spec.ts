@@ -94,11 +94,16 @@ for (let run = 0; run < 3; run++) {
     const focused = await page.evaluate(() => (globalThis as unknown as { document: { activeElement: { textContent: string | null } | null } }).document.activeElement?.textContent?.trim().slice(0, 40));
     console.log(`probe43 ${run} focused before Enter: ${focused}`);
     await page.keyboard.press('Enter');
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 24; i++) {
       const n = await page.locator('[role="dialog"]').count();
       const chip = await page.locator('app-hop-strip .chip.selected').count();
-      console.log(`probe43 ${run} t+${i * 100}ms dialogs=${n} selectedChips=${chip}`);
-      await page.waitForTimeout(100);
+      const more = await page.evaluate(() => {
+        const g = globalThis as unknown as { __draws?: number; document: { querySelectorAll(s: string): ArrayLike<{ isConnected: boolean; parentElement: { className: string } | null }> } };
+        const hosts = Array.from(g.document.querySelectorAll('app-hop-popup'));
+        return { draws: g.__draws ?? -1, anchors: g.document.querySelectorAll('.globe-popup-anchor').length, popupHosts: hosts.length, hostParent: hosts[0]?.parentElement?.className ?? null };
+      });
+      console.log(`probe43 ${run} t+${i * 250}ms dialogs=${n} selectedChips=${chip} ${JSON.stringify(more)}`);
+      await page.waitForTimeout(250);
     }
     for (let i = 0; i < 2; i++) {
       const state = await page.evaluate(() => {
