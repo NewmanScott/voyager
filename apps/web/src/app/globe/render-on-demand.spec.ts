@@ -179,7 +179,7 @@ describe('RenderOnDemand on a slow device, where one frame outlasts the time ask
     expect(loop.calls).toEqual(['pause', 'resume', 'pause']);
   });
 
-  it('takes no data in once the globe goes', () => {
+  it('after the globe goes, leaves no timer and never pauses', () => {
     const loop = new FakeLoop();
     const renders = new RenderOnDemand(loop, 0);
     vi.advanceTimersByTime(0);
