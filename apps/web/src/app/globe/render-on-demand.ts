@@ -1,7 +1,7 @@
 /**
- * How long after new data three-globe has taken it in (#80). globe.gl's layers take a change in on
- * a 1 ms timer (kapsule's debounce), not when it is given, and the HTML elements reach the page
- * only on a frame drawn after that. In software WebGL a frame can outlast the whole time asked for,
+ * How long after new data three-globe has taken it in (#80): one frame's time, well past the 1 ms
+ * it needs. three-globe takes new data in on a 1 ms timer (kapsule's debounce), not when it is
+ * given, and the HTML elements reach the page only on a frame drawn after that. In software WebGL a frame can outlast the whole time asked for,
  * and Chrome may draw it before the timer runs: with the time alone, the popup test failed 14 of
  * 20 runs on CI, and the markers test 7 of 20.
  */
@@ -19,7 +19,8 @@ export interface RenderLoop {
  * the page's main thread busy all the time, so every click waited seconds. Each change wakes the
  * loop for as long as it needs to show (a transition, a camera move, a hover check), and a timer
  * stops it once the latest of them is over. New data also needs a frame drawn once three-globe has
- * taken it in (#80): until that frame, the timer leaves the loop running, and that frame stops it.
+ * taken it in (#80): until that frame the timer leaves the loop running, and the loop stops on the
+ * timer or on that frame, whichever comes later.
  * Only new data waits for a frame: on a CI runner, where each frame is slow, waiting for one after
  * every pointer and camera wake made the e2e run half as long again.
  */
@@ -54,6 +55,8 @@ export class RenderOnDemand {
     this.until = Math.max(this.until, Date.now() + ms);
     if (!this.running) {
       this.running = true;
+      // globe.gl asks for its frame first, so the frame that pauses the loop runs after the render
+      // that shows the data, never before it (#80).
       this.loop.resumeAnimation();
       this.nextFrame();
     }
