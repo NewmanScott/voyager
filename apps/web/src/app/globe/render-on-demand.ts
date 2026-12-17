@@ -17,14 +17,14 @@ export interface RenderLoop {
  * whole scene every animation frame, even when nothing moves; in software WebGL that alone kept
  * the page's main thread busy all the time, so every click waited seconds. Each change wakes the
  * loop for as long as it needs to show (a transition, a camera move, a hover check); once the
- * latest of them is over, and at least `MIN_FRAMES` frames have been drawn since it, the loop
- * stops and the last frame stays on screen.
+ * latest of them is over, and at least `MIN_FRAMES` frames have been drawn since it, the next frame
+ * stops the loop and stays on screen. Only a frame stops it, never a timer, so a frame is always
+ * drawn once the time is over (#80).
  */
 export class RenderOnDemand {
   private until: number;
   private running = true;
   private stopped = false;
-  private timer: ReturnType<typeof setTimeout> | null = null;
   private frame: number | null = null;
   /** Frames still to draw before the loop may stop. */
   private framesLeft = MIN_FRAMES;
@@ -39,7 +39,6 @@ export class RenderOnDemand {
     private readonly onFrame?: () => void,
   ) {
     this.until = Date.now() + settleMs;
-    this.schedule();
     this.nextFrame();
   }
 
@@ -53,41 +52,13 @@ export class RenderOnDemand {
       this.loop.resumeAnimation();
       this.nextFrame();
     }
-    if (this.timer === null) this.schedule();
   }
 
   /** The globe is gone: never render or call back again. */
   stop(): void {
     this.stopped = true;
-    if (this.timer !== null) clearTimeout(this.timer);
-    if (this.frame !== null) cancelAnimationFrame(this.frame);
-    this.timer = null;
-    this.frame = null;
-  }
-
-  private schedule(): void {
-    this.timer = setTimeout(
-      () => {
-        this.timer = null;
-        if (Date.now() < this.until) {
-          this.schedule();
-          return;
-        }
-        // Frames still to draw: the last of them stops the loop.
-        if (this.framesLeft === 0) this.pause();
-      },
-      Math.max(0, this.until - Date.now()),
-    );
-  }
-
-  private pause(): void {
-    if (!this.running) return;
-    this.running = false;
-    if (this.timer !== null) clearTimeout(this.timer);
-    this.timer = null;
     if (this.frame !== null) cancelAnimationFrame(this.frame);
     this.frame = null;
-    this.loop.pauseAnimation();
   }
 
   /** Counts the frames drawn, calls `onFrame` on each, and stops the loop once it is due. */
@@ -99,7 +70,8 @@ export class RenderOnDemand {
       this.framesLeft = Math.max(0, this.framesLeft - 1);
       this.onFrame?.();
       if (this.framesLeft === 0 && Date.now() >= this.until) {
-        this.pause();
+        this.running = false;
+        this.loop.pauseAnimation();
         return;
       }
       this.nextFrame();
