@@ -1020,6 +1020,21 @@ describe('the Delegation Path (#92)', () => {
     expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
   });
 
+  it('is waited for when it settles after the Route, within HTTP_CHECK_TIMEOUT_MS: ready comes after it', async () => {
+    const api = await start({ traceSource: fakeSource({ delayDelegationPathMs: 100 }) }, { httpCheckTimeoutMs: 5_000 });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    const names = messages.map((m) => m.event.event);
+    const at = names.indexOf('delegationPath');
+    const ready = messages.findIndex((m) => m.event.event === 'phase' && m.event.data.phase === 'ready');
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(ready);
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', delegationPath: EXAMPLE_COM_PATH });
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
+  });
+
   it('is waited for no longer than HTTP_CHECK_TIMEOUT_MS, then left out quietly', async () => {
     const api = await start({ traceSource: fakeSource({ stallDelegationPath: true }) }, { httpCheckTimeoutMs: 30 });
     const { body } = await postTrace(api, 'https://example.com/');

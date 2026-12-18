@@ -45,15 +45,15 @@ A single HTTP request to the Target, made during a Trace, that records the respo
 _Avoid_: Ping, health check, fetch
 
 **Delegation Path**:
-The name servers a Probe asked in turn, from a root server to the Target's authoritative name server, to resolve the Target's hostname, each with the time its answer took. Every step but the last is a **Referral** (a server pointing to the servers one level down); the last is the **Answer**. It explains how a name is found; the Destination still comes from the Voyager server's own lookup.
+The name servers a Probe asked in turn, from a root server to the Target's authoritative name server, to resolve the Target's hostname, each with the time its answer took. Every reply but the last is a **Referral** (a server pointing to the servers one level down); the last is the **Answer**. It explains how a name is found; the Destination still comes from the Voyager server's own lookup.
 _Avoid_: DNS journey, lookup chain, DNS trace
 
 **Referral**:
-A step of a Delegation Path where a name server doesn't know the answer and points to the name servers for the zone one level down (the root to `com.`, `com.` to `example.com.`).
+A reply on a Delegation Path where a name server doesn't know the answer and points to the name servers for the zone one level down (the root to `com.`, `com.` to `example.com.`).
 _Avoid_: Hop, redirect
 
 **Answer**:
-The last step of a Delegation Path: the authoritative name server's reply for the Target's hostname. When the reply is an alias (a CNAME) for another name, the Delegation Path ends there; the other name's own servers aren't asked.
+The last reply on a Delegation Path: the authoritative name server's reply for the Target's hostname. When the reply is an alias (a CNAME) for another name, the Delegation Path ends there; the other name's own servers aren't asked.
 _Avoid_: Response, result
 
 **Trace Summary**:

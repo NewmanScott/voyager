@@ -352,7 +352,7 @@ describe('the DNS Lesson', () => {
     expect(lesson).toMatchObject({
       delegation: {
         measuredBy: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
-        steps: [
+        replies: [
           { zone: 'root', server: 'l.root-servers.net', time: 'under 1 ms', note: 'Referred the Probe to the servers for .com.' },
           { zone: '.com', server: 'd.gtld-servers.net', time: '11 ms', note: 'Referred the Probe to the servers for example.com.' },
           { zone: 'example.com', server: 'elliott.ns.cloudflare.com', time: '3 ms', note: 'The Answer.' },
@@ -370,13 +370,35 @@ describe('the DNS Lesson', () => {
 
     expect(lesson).toMatchObject({
       delegation: {
-        steps: [
+        replies: [
           { zone: 'root' },
           { zone: '.com' },
           { zone: 'example.com', note: "An alias for example.com.cdn.cloudflare.net; its own servers aren't shown." },
         ],
       },
     });
+    expect(dnsText(lesson)).toContain(
+      'then the servers for example.com, which answered with an alias for example.com.cdn.cloudflare.net.',
+    );
+    expect(dnsText(lesson)).not.toContain('which gave the Answer');
+  });
+
+  it('names the Voyager server as the one that asked, when it measured the Delegation Path', () => {
+    const server = { ...ORIGIN, kind: 'server' as const, label: 'Voyager API (local)' };
+    const lesson = dnsOf(trace({ phase: 'ready', ...RESOLVED, origin: server, delegationPath: EXAMPLE_COM_PATH }));
+
+    expect(lesson).toMatchObject({
+      delegation: {
+        measuredBy: 'Measured by the Voyager server: Voyager API (local)',
+        replies: [
+          { note: 'Referred the Voyager server to the servers for .com.' },
+          { note: 'Referred the Voyager server to the servers for example.com.' },
+          { note: 'The Answer.' },
+        ],
+      },
+    });
+    expect(dnsText(lesson)).toContain('The Voyager server also asked the name servers itself, one level at a time:');
+    expect(dnsText(lesson)).not.toContain('The Probe also asked');
   });
 
   it('leaves the ladder out, with no error, when there is no Delegation Path', () => {

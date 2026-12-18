@@ -32,6 +32,8 @@ export interface FakeTraceSourceOptions {
   failHttpCheck?: boolean;
   /** Tests: the Delegation Path never settles, until the HTTP Check's signal aborts. */
   stallDelegationPath?: boolean;
+  /** Tests: the Delegation Path settles this long after the run starts, as a slow resolution would. */
+  delayDelegationPathMs?: number;
   /** Tests: the Delegation Path can't be measured. */
   failDelegationPath?: boolean;
 }
@@ -69,6 +71,7 @@ export class FakeTraceSource implements TraceSource {
   private async delegationPath({ delegationHostname, httpCheckSignal }: TraceSourceRequest): Promise<DelegationPath | null> {
     if (delegationHostname === null) return null;
     if (this.options.stallDelegationPath) await delay(FOREVER_MS, undefined, { signal: httpCheckSignal });
+    if (this.options.delayDelegationPathMs) await delay(this.options.delayDelegationPathMs, undefined, { signal: httpCheckSignal });
     if (this.options.failDelegationPath) throw new TraceSourceUnavailable('The recording was told to fail the Delegation Path.');
     return this.options.recording.delegationPath ?? null;
   }

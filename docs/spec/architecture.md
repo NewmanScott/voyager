@@ -99,7 +99,7 @@ interface TraceRun {
   - Runs `traceroute -U -n -q 3 -m 30 -w 2 <ip>` with `execFile` (never a shell), with the IP as the only variable argument. It parses each line as it streams in.
   - Runs the HTTP Check with the pinned HTTP client ([security.md](./security.md) §5).
   - Its Origin is the API server, located through GeoLite2 on its own public IP.
-- **`FakeTraceSource`** (`TRACE_SOURCE=fake`): plays back the recording `FAKE_RECORDING` names (default `reachable`) from `packages/contracts/fixtures/recordings/` with no network access, for tests, offline work and the end-to-end test. The recorded Destination is swapped for the one being traced. Selected only by configuration, and for development and tests only: config refuses `TRACE_SOURCE=fake` when `NODE_ENV=production`, and the production image does not ship the recordings.
+- **`FakeTraceSource`** (`TRACE_SOURCE=fake`): plays back the recording `FAKE_RECORDING` names (default `reachable`) from `packages/contracts/fixtures/recordings/` with no network access, for tests, offline work and the end-to-end test. The recorded Destination is swapped for the one being traced. With `FAKE_DNS=true` the Target's hostname is answered from a recorded zone too, so the recording's Delegation Path plays back without the system resolver. Selected only by configuration, and for development and tests only: config refuses `TRACE_SOURCE=fake` when `NODE_ENV=production`, and the production image does not ship the recordings.
 - Fallback across sources is forbidden ([ADR-0002](../adr/0002-globalping-default-trace-source-no-silent-fallback.md)).
 
 ### 3.3 Trace lifecycle
@@ -228,6 +228,7 @@ src/app/
 | `TRUST_PROXY_HOPS` | `3` | How many proxy hops to trust when reading `X-Forwarded-For`: Render's sidecar, Render internal, Cloudflare edge ([spike 0001](../spikes/0001-render-network-feasibility.md)) |
 | `TRACE_SOURCE` | `globalping` | `globalping` (default) or `fake` (development and tests only: refused when `NODE_ENV=production`). `local` is not built (spike 0001) |
 | `FAKE_RECORDING` | `reachable` | Optional; `reachable` is the default. The recording `TRACE_SOURCE=fake` plays back, by file name in `packages/contracts/fixtures/recordings/`; a plain name only |
+| `FAKE_DNS` | `false` | Optional; `false` is the default. `true` answers DNS from a recorded zone (`example.com` only) instead of the system resolver, so a hostname Target resolves with no network access. Needs `TRACE_SOURCE=fake`; for tests only |
 | `GLOBALPING_API_URL` | `https://api.globalping.io/v1` | Optional; this is the default |
 | `GLOBALPING_TOKEN` | *(secret)* | Optional. Without it (or empty), Globalping is called unauthenticated, with lower limits. Never logged |
 | `DEFAULT_PROBE_LOCATION` | `Virginia+US` | Globalping `magic` location (terms join with `+`; a comma matches no Probe) |

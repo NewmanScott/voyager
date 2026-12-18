@@ -1,4 +1,4 @@
-import type { DelegationPath, DelegationStep, DnsResult, Origin } from '@voyager/contracts';
+import type { DelegationPath, DelegationReply, DnsResult, Origin } from '@voyager/contracts';
 import { isRunning } from '../trace/client-phase';
 import type { ReadyLessonBase, WaitingLesson, WalkthroughTrace } from './lesson';
 import { lookedUpBy, routeMeasurer } from './measurer';
@@ -29,7 +29,7 @@ export interface DelegationRow {
 /** The Delegation Path as the DNS Lesson shows it (#92): its own measurer, apart from the lookup's. */
 export interface DelegationLadder {
   measuredBy: string;
-  steps: DelegationRow[];
+  replies: DelegationRow[];
 }
 
 export interface DnsLesson extends ReadyLessonBase {
@@ -123,19 +123,25 @@ function zoneName(zone: string): string {
   return name.includes('.') ? name : `.${name}`;
 }
 
+/** Every name server's reply in the order the measurer asked, from the root down to the Answer. */
+function inOrder(path: DelegationPath): DelegationReply[] {
+  return [...path.referrals, path.answer];
+}
+
 function delegationLadder(path: DelegationPath, origin: Origin | null): DelegationLadder {
   const measurer = routeMeasurer(origin);
-  const zones = [...path.referrals, path.answer].map((step) => zoneName(step.zone));
-  const row = (step: DelegationStep, note: string): DelegationRow => ({
-    zone: zoneName(step.zone),
-    server: step.server,
-    time: lookupTime(step.timeMs),
+  const asker = measurer.name;
+  const zones = inOrder(path).map((reply) => zoneName(reply.zone));
+  const row = (reply: DelegationReply, note: string): DelegationRow => ({
+    zone: zoneName(reply.zone),
+    server: reply.server,
+    time: lookupTime(reply.timeMs),
     note,
   });
   return {
-    measuredBy: measurer.line ?? `Measured by ${measurer.name}`,
-    steps: [
-      ...path.referrals.map((step, index) => row(step, `Referred the Probe to the servers for ${zones[index + 1]}.`)),
+    measuredBy: measurer.line ?? `Measured by ${asker}`,
+    replies: [
+      ...path.referrals.map((reply, index) => row(reply, `Referred ${asker} to the servers for ${zones[index + 1]}.`)),
       row(
         path.answer,
         path.answer.alias === null ? 'The Answer.' : `An alias for ${path.answer.alias}; its own servers aren't shown.`,
@@ -144,13 +150,16 @@ function delegationLadder(path: DelegationPath, origin: Origin | null): Delegati
   };
 }
 
-/** The Delegation Path told as one sentence: who the Probe asked, in turn. */
-function delegationText(path: DelegationPath): string {
-  const asked = [...path.referrals, path.answer].map((step) => {
-    const zone = zoneName(step.zone);
+/** The Delegation Path told as one sentence: who the measurer asked, in turn, and what the last one said. */
+function delegationText(path: DelegationPath, origin: Origin | null): string {
+  const asker = routeMeasurer(origin).name;
+  const asked = inOrder(path).map((reply) => {
+    const zone = zoneName(reply.zone);
     return zone === 'root' ? 'a root server' : `the servers for ${zone}`;
   });
-  return `The Probe also asked the name servers itself, one level at a time: ${asked.join(', then ')}, which gave the Answer.`;
+  const answer = path.answer.alias === null ? 'which gave the Answer' : `which answered with an alias for ${path.answer.alias}`;
+  const sentence = `${asker} also asked the name servers itself, one level at a time: ${asked.join(', then ')}, ${answer}.`;
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
 export function dnsLesson(trace: WalkthroughTrace): DnsLesson | WaitingLesson | null {
@@ -181,7 +190,7 @@ export function dnsLesson(trace: WalkthroughTrace): DnsLesson | WaitingLesson | 
       ? null
       : `The answer for ${dns.destinationIp} came with a TTL of ${counted(ttl, 'second', 'seconds')}: resolvers may reuse it for that long before asking DNS again.`,
     asker,
-    trace.delegationPath === null ? null : delegationText(trace.delegationPath),
+    trace.delegationPath === null ? null : delegationText(trace.delegationPath, trace.origin),
   ].filter((paragraph) => paragraph !== null);
   return {
     id: 'dns',
