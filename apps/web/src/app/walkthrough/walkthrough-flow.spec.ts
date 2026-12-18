@@ -156,7 +156,7 @@ let detectChanges: () => void = () => undefined;
 const TAB_OF: Partial<Record<string, string | RegExp>> = {
   Summary: 'Trace',
   Destination: 'Trace',
-  'Your location': 'Trace',
+  Origin: 'Trace',
   Walkthrough: 'Walkthrough',
   Hops: /^Hops/,
   'HTTP Check': 'HTTP & DNS',

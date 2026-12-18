@@ -288,8 +288,8 @@ describe('The tabs (#69)', () => {
     expect(tabpanel().textContent).toContain('DNS appears here once the lookup is done');
   });
 
-  it('holds the Warnings, Summary, Destination and Viewer Location control on the Trace tab', async () => {
-    const { submit } = await renderApp({ webGl: true });
+  it('holds the Warnings, Summary, Destination and Origin on the Trace tab', async () => {
+    const { submit } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace({ warnings: [{ code: 'MULTIPLE_DESTINATIONS', message: 'Only one address is traced.', at: AT }] }));
@@ -298,11 +298,24 @@ describe('The tabs (#69)', () => {
     const warning = within(panel).getByText('Only one address is traced.');
     const summary = within(panel).getByRole('region', { name: 'Summary' });
     const destination = within(panel).getByRole('region', { name: 'Destination' });
-    const location = within(panel).getByRole('region', { name: 'Your location' });
+    const origin = within(panel).getByRole('region', { name: 'Origin' });
     expect(before(warning, summary)).toBe(true);
     expect(before(summary, destination)).toBe(true);
-    expect(before(destination, location)).toBe(true);
+    expect(before(destination, origin)).toBe(true);
     expect(within(panel).queryByRole('region', { name: 'Hops' })).toBeNull();
+  });
+
+  it("says on the Trace tab where the Trace was measured from and why, and never asks where the Viewer is (#86)", async () => {
+    const { submit } = await renderApp({ webGl: true });
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace());
+
+    const origin = within(tabpanel()).getByRole('region', { name: 'Origin' });
+    expect(origin.textContent.replace(/\s+/g, ' ')).toContain(
+      'Measured from a Probe in the United States, the country your IP address is in.',
+    );
+    expect(document.body.textContent).not.toMatch(/my location|not the trace origin/i);
   });
 
   it('holds the hop list on the Hops tab, and the HTTP Check then DNS on the HTTP & DNS tab', async () => {

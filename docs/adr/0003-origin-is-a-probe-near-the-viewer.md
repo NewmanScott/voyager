@@ -8,3 +8,4 @@ The HTTP Check runs from the same Probe, so every number on screen shares one Or
 
 - Each Trace uses 2 Globalping tests, which limits the app to about 200 Traces per hour.
 - Letting the Viewer pick the Probe location is deferred to after the MVP.
+- Update (#86): the Viewer's country is still used only to choose the Probe, is never logged, and the Trace tab states it as the reason for the Origin. The Viewer Location (a marker of where the Viewer is) was removed, so Viewers never wonder why Voyager wants their position.

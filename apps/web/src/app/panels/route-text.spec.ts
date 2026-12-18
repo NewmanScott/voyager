@@ -1,10 +1,11 @@
-import type { Destination, Hop, Origin, Placement, TraceSummary } from '@voyager/contracts';
+import type { Destination, Hop, Origin, Placement, TraceSummary, Warning } from '@voyager/contracts';
 import {
   destinationLocationText,
   destinationNetworkText,
   hopCountText,
   hopDetails,
   originDetails,
+  originStatementText,
   selectionDetails,
   toHopRow,
   totalRttText,
@@ -320,6 +321,46 @@ describe('originDetails: the popup of the Origin (FR-17)', () => {
       source: null,
       reason: null,
     });
+  });
+});
+
+describe('originStatementText: where the Trace was measured from, and why (#86)', () => {
+  const probeIn = (country: string | null, label = 'Globalping probe, Frankfurt, DE (AS3320)'): Origin => ({
+    kind: 'probe',
+    label,
+    network: { asn: 3320, organisation: 'Deutsche Telekom AG' },
+    location: { city: 'Frankfurt', country, point: { lat: 50.11, lng: 8.68 }, accuracyRadiusKm: 20 },
+  });
+  const fallback: Warning = {
+    code: 'PROBE_LOCATION_FALLBACK',
+    message: 'No Probe was found in GB, so the Route was measured from the default location (North America).',
+    at: '2026-12-17T10:00:00.000Z',
+  };
+
+  it("names the Probe's country and says it is the Viewer's, looked up but never stored", () => {
+    expect(originStatementText(probeIn('DE'), [])).toBe(
+      'Measured from a Probe in Germany, the country your IP address is in. ' +
+        'Voyager looks your country up on its own server, uses it only to choose the Probe, and never stores it.',
+    );
+  });
+
+  it('says the default location was used when the Probe location fell back', () => {
+    expect(originStatementText(probeIn('US'), [fallback])).toBe(
+      "Measured from a Probe in the United States, Voyager's default location, because your country had no Probe " +
+        "or couldn't be told from your IP address.",
+    );
+  });
+
+  it("names the Probe by its label when its country isn't known", () => {
+    expect(originStatementText(probeIn(null, 'Globalping probe (AS3320)'), [])).toBe(
+      'Measured from Globalping probe (AS3320), chosen by the country your IP address is in. ' +
+        'Voyager looks your country up on its own server, uses it only to choose the Probe, and never stores it.',
+    );
+  });
+
+  it("says a Trace from Voyager's own server was not chosen by the Viewer's country", () => {
+    const server: Origin = { ...probeIn('US'), kind: 'server', label: 'Voyager API (local)' };
+    expect(originStatementText(server, [])).toBe("Measured from Voyager's own server (Voyager API (local)).");
   });
 });
 

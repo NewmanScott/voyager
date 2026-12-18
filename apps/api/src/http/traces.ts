@@ -64,7 +64,8 @@ export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api
       const created = traces.create(request.body.url, { country });
       if (!created.ok) return sendProblem(reply, problem(created.code, created.message));
       const { trace } = created;
-      request.log.info({ traceId: trace.id, hostname: trace.target.hostname, viewerCountry: country }, 'Trace started');
+      // The Viewer's country only chooses the Probe: it is never logged (#86, security.md §9).
+      request.log.info({ traceId: trace.id, hostname: trace.target.hostname }, 'Trace started');
       const body: CreateTraceResponse = {
         traceId: trace.id,
         phase: trace.phase,

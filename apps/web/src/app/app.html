@@ -92,6 +92,14 @@
               </section>
             }
 
+            <!-- #86: where the Trace was measured from, and why: the Viewer's country only chooses the Probe. -->
+            @if (originStatement(); as statement) {
+              <section class="origin" aria-labelledby="origin-heading">
+                <h2 id="origin-heading">Origin</h2>
+                <p>{{ statement }}</p>
+              </section>
+            }
+
             @if (!trace.summary() && !trace.destination()) {
               <p class="empty">
                 @switch (trace.phase()) {
@@ -106,15 +114,6 @@
                   }
                 }
               </p>
-            }
-
-            <!-- FR-24: asked for only from this control; hidden where there is no globe to draw it on (FR-27). -->
-            @if (globeWorking()) {
-              <app-viewer-location-control
-                [text]="viewerLocationView().text"
-                [locating]="viewerLocationView().locating"
-                (locate)="viewerLocation.locate()"
-              />
             }
           }
 
@@ -218,7 +217,6 @@
         [packet]="packet"
         [replaying]="replayable()"
         [routeReady]="trace.phase() === 'ready'"
-        [viewer]="viewerLocationView().marker"
         (markerClick)="onMarkerClick($event)"
         (countryHopPick)="select($event)"
         (countryShapesLoad)="countriesWithShapes.set($event)"

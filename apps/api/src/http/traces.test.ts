@@ -703,6 +703,19 @@ describe("the Viewer's country, for choosing the Probe", () => {
     expect(spy.requests.map((request) => request.viewerCountry)).toEqual(['GB']);
   });
 
+  it('is never written to the logs (#86)', async () => {
+    const entries: Record<string, unknown>[] = [];
+    const logStream = { write: (line: string) => void entries.push(JSON.parse(line) as Record<string, unknown>) };
+    const api = await start({ traceSource: spyingSource(fakeSource()).source, viewerCountry: () => 'GB', logStream }, { logLevel: 'info' });
+    const res = await api.inject({ method: 'POST', url: '/api/v1/traces', payload: { url: 'https://example.com/' }, headers: forwarded, remoteAddress: '127.0.0.1' });
+    await readEvents(api, CreateTraceResponse.parse(res.json()).links.events);
+
+    const started = entries.find((entry) => entry['msg'] === 'Trace started');
+    expect(started).toBeDefined();
+    expect(Object.values(started ?? {})).not.toContain('GB');
+    expect(entries.filter((entry) => 'viewerCountry' in entry)).toEqual([]);
+  });
+
   it('is null when the lookup knows nothing about the IP', async () => {
     const spy = spyingSource(fakeSource());
     const api = await start({ traceSource: spy.source, viewerCountry: () => null });
