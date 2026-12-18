@@ -41,6 +41,14 @@ export function fakeDnsClient(zone: Record<string, FakeZoneEntry>): DnsClient {
   };
 }
 
+/**
+ * The zone `FAKE_DNS=true` answers from: example.com at the `reachable` recording's Destination,
+ * so a hostname Target plays back with no real lookup.
+ */
+export const FAKE_DNS_ZONE: Record<string, FakeZoneEntry> = {
+  'example.com': { A: [{ address: '93.184.215.14', ttl: 300 }] },
+};
+
 /** A `DnsClient` whose queries never answer until cancelled, like `node:dns` on `cancel()`. */
 export function hangingDnsClient(): DnsClient & { readonly cancelled: boolean } {
   const rejects: ((error: Error) => void)[] = [];

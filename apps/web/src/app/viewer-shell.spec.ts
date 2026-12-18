@@ -74,6 +74,7 @@ function readyTrace(overrides: Partial<Trace> = {}): Trace {
     expiresAt: '2026-12-13T10:10:00.000Z',
     source: null,
     dns: DNS,
+    delegationPath: null,
     destination: {
       ip: DESTINATION_IP,
       network: { asn: null, organisation: null },

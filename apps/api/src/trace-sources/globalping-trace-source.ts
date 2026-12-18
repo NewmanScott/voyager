@@ -237,7 +237,8 @@ export class GlobalpingTraceSource implements TraceSource {
     httpCheck.catch(() => {
       // Handled by whoever awaits `httpCheck`; a failed `mtr` also fails `hops`.
     });
-    return { origin, hops: this.hops(finished, progress), httpCheck, httpCheckWarnings };
+    // Measured on the Probe from #93; until then a Globalping Trace has no Delegation Path.
+    return { origin, hops: this.hops(finished, progress), httpCheck, httpCheckWarnings, delegationPath: Promise.resolve(null) };
   }
 
   /**

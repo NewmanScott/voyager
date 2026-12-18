@@ -56,6 +56,7 @@ function trace(overrides: Partial<WalkthroughTrace> = {}): WalkthroughTrace {
     phase: 'ready',
     target: { url: 'https://example.com/', hostname: 'example.com', scheme: 'https' },
     dns: null,
+    delegationPath: null,
     destination: { ip: DESTINATION_IP, foundBy: 'dns' },
     origin: ORIGIN,
     hops: ROUTE,

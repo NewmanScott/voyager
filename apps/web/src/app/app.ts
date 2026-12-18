@@ -149,6 +149,7 @@ export class App {
       phase: this.trace.phase(),
       target: this.trace.target(),
       dns: this.trace.dns(),
+      delegationPath: this.trace.delegationPath(),
       destination: this.trace.destination(),
       origin: this.trace.origin(),
       hops: this.trace.hops(),
