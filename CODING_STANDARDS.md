@@ -76,7 +76,7 @@ Severity: **MUST** rules are hard violations. **SHOULD** rules are judgement cal
 
 - **MUST** log with pino JSON, with the request ID and (where there is one) the Trace ID.
 - **MUST NOT** log a Viewer IP, except as the truncated salted hash. Never log secrets, tokens or full request headers.
-- **SHOULD** log Phase durations, the Trace Source, the Probe location and codes. That's what makes a production failure debuggable.
+- **SHOULD** log Phase durations, the Trace Source, the Origin's kind and codes, never where the Probe is (#86). That's what makes a production failure debuggable.
 
 ## 10. Config
 

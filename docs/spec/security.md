@@ -18,7 +18,7 @@ The API is public and unauthenticated. Any client can make it perform network ac
 | Command injection | No shell; `execFile` with a checked IP as the only variable argument (§6) |
 | Quota exhaustion and abuse | Per-IP, concurrency and app-wide limits; timeouts (§7) |
 | Revealing infrastructure | Internal Hops redacted; generic 500s; minimal `/health` (§8) |
-| Privacy | No storage; IPs hashed in logs; Viewer coordinates rounded and kept in the browser; only a Route's addresses go to RIPE IPmap (§9) |
+| Privacy | No storage; IPs hashed in logs; the Viewer's location never asked for and their country never logged; only a Route's addresses go to RIPE IPmap (§9) |
 
 ## 2. Principles
 
@@ -100,7 +100,7 @@ In the default Globalping configuration, the API makes no HTTP request to Target
 
 ## 9. Privacy and logging
 
-- Each log line is pino JSON. It records the request ID, Trace ID, Target hostname, Phase durations, Trace Source, Probe location and codes.
+- Each log line is pino JSON. It records the request ID, Trace ID, Target hostname, Phase durations, Trace Source, the Origin's kind and codes. Never where the Probe is: unless the fallback fired, that is the Viewer's country (#86).
 - Viewer IPs appear in logs only as a truncated salted hash, with the salt regenerated at each process start.
 - Rate-limit state is held in memory and expires with its window.
 - The Viewer's country is looked up in GeoLite2 City on our server, from the client IP derived through `TRUST_PROXY_HOPS`, and used only to choose the Probe; neither the country nor the IP is logged or stored (#86). The browser is never asked for its location, and the page states the Origin and why it was chosen (FR-24).

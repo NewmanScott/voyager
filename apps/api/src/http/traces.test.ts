@@ -716,6 +716,24 @@ describe("the Viewer's country, for choosing the Probe", () => {
     expect(entries.filter((entry) => 'viewerCountry' in entry)).toEqual([]);
   });
 
+  it.each([
+    ['a Probe in the Viewer\'s country', REACHABLE],
+    ['a Probe whose stated location is doubtful', ORIGIN_DOUBTFUL],
+  ])('is not given away by logging where the Origin is, for %s (#86)', async (_, recording) => {
+    const entries: Record<string, unknown>[] = [];
+    const logStream = { write: (line: string) => void entries.push(JSON.parse(line) as Record<string, unknown>) };
+    const api = await start({ traceSource: fakeSource({ recording }), logStream }, { logLevel: 'info' });
+    const { body } = await postTrace(api, `http://${recording.destinationIp}/`);
+    await readEvents(api, body.links.events);
+
+    const { origin } = Trace.parse((await getTrace(api, body.traceId)).json());
+    const places = [origin?.label, origin?.location.city].filter((place): place is string => typeof place === 'string');
+    expect(places.length).toBeGreaterThan(0);
+    const logged = JSON.stringify(entries);
+    for (const place of places) expect(logged).not.toContain(place);
+    expect(entries.filter((entry) => 'referenceCity' in entry)).toEqual([]);
+  });
+
   it('is null when the lookup knows nothing about the IP', async () => {
     const spy = spyingSource(fakeSource());
     const api = await start({ traceSource: spy.source, viewerCountry: () => null });
