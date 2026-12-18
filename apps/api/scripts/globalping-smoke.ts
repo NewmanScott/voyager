@@ -117,6 +117,12 @@ try {
   console.error('The HTTP Check failed:', error instanceof Error ? error.message : error);
 }
 for (const warning of run.httpCheckWarnings) console.log(`Warning ${warning.code}: ${warning.message}`);
+try {
+  console.log('Delegation Path:', JSON.stringify(await run.delegationPath));
+} catch (error) {
+  failed = true;
+  console.error('The Delegation Path failed:', error instanceof Error ? error.message : error);
+}
 
 if (values.record !== undefined) {
   const recording = GlobalpingExchanges.parse({

@@ -22,6 +22,7 @@ const BEHIND_CDN = await loadGlobalpingExchanges('behind-cdn');
 const HTTP_CHECK = await loadGlobalpingExchanges('http-check');
 const HTTP_REDIRECT = await loadGlobalpingExchanges('http-redirect');
 const HOST_OVERRIDE_REJECTED = await loadGlobalpingExchanges('host-override-rejected');
+const DELEGATION_PATH = await loadGlobalpingExchanges('delegation-path');
 
 /** The recorded run's requests, as the fake receives them with no token. */
 const recordedRequests = (exchanges: readonly GlobalpingExchange[]) =>
@@ -53,7 +54,7 @@ function source(exchanges: readonly GlobalpingExchange[], options: Partial<Globa
     },
     ...options,
   });
-  return { traceSource, requests: fake.requests, httpRequests: fake.httpRequests, waits };
+  return { traceSource, requests: fake.requests, httpRequests: fake.httpRequests, dnsRequests: fake.dnsRequests, waits };
 }
 
 function start(
@@ -598,5 +599,155 @@ describe('GlobalpingTraceSource: the HTTP Check (#20)', () => {
     await expect(run.httpCheck).rejects.toThrow('HTTP Check timed out');
     expect(httpRequests.filter((request) => request.method === 'GET')).toHaveLength(1);
     await expect(collect(run.hops)).resolves.toHaveLength(6);
+  });
+});
+
+describe('GlobalpingTraceSource: the Delegation Path (#93)', () => {
+  const recordedDnsPoll = finishedMeasurement(DELEGATION_PATH.exchanges);
+  const dnsId = z.object({ id: z.string() }).parse(recordedDnsPoll.response.body).id;
+  /** The dns measurement's creation, built: the recording kept only its finished poll. */
+  const dnsCreated = (body: unknown = { id: dnsId, probesCount: 1 }, status = 202): GlobalpingExchange => ({
+    request: { method: 'POST', path: '/measurements', body: { type: 'dns' } },
+    response: { status, etag: null, body },
+  });
+  /** The HTTP Check recording with a dns measurement beside it. */
+  const withDns = (...dns: GlobalpingExchange[]) => [...HTTP_CHECK.exchanges, ...dns];
+  const example = { hostname: 'example.com', delegationHostname: 'example.com', path: '/help/?lang=en' };
+  const DnsPollBody = z
+    .object({
+      results: z
+        .array(
+          z
+            .object({
+              result: z
+                .object({
+                  rawOutput: z.string(),
+                  hops: z.array(z.object({ answers: z.array(z.object({ name: z.string(), type: z.string() }).loose()) }).loose()),
+                })
+                .loose(),
+            })
+            .loose(),
+        )
+        .length(1),
+    })
+    .loose();
+  type DnsPollResult = z.infer<typeof DnsPollBody>['results'][number]['result'];
+  /** The recorded dns poll with its one result rewritten by `change`, and the measurement's status set to `status`. */
+  function rewrittenDnsPoll(change: (result: DnsPollResult) => Record<string, unknown>, status = 'finished'): GlobalpingExchange {
+    const body = DnsPollBody.parse(recordedDnsPoll.response.body);
+    const [first] = body.results;
+    if (!first) throw new Error('no result');
+    const results = [{ ...first, result: change(first.result) }];
+    return { ...recordedDnsPoll, response: { ...recordedDnsPoll.response, body: { ...body, status, results } } };
+  }
+  const pathFrom = (...dns: GlobalpingExchange[]) => start(source(withDns(...dns)).traceSource, example).delegationPath;
+
+
+  it("creates a dns measurement with trace on the mtr measurement's Probe and reads the Delegation Path from it", async () => {
+    const { traceSource, dnsRequests } = source(withDns(dnsCreated(), recordedDnsPoll));
+    const run = start(traceSource, example);
+
+    await expect(run.delegationPath).resolves.toEqual({
+      referrals: [
+        { zone: '.', server: 'l.root-servers.net', ip: '199.7.83.42', timeMs: 0 },
+        { zone: 'com.', server: 'd.gtld-servers.net', ip: '192.31.80.30', timeMs: 11 },
+      ],
+      answer: { zone: 'example.com.', server: 'elliott.ns.cloudflare.com', ip: '162.159.44.228', timeMs: 3, alias: null },
+    });
+    const mtrId = z.object({ id: z.string() }).parse(HTTP_CHECK.exchanges[0]?.response.body).id;
+    expect(dnsRequests[0]).toEqual({
+      method: 'POST',
+      path: '/measurements',
+      body: { type: 'dns', target: 'example.com', locations: mtrId, measurementOptions: { trace: true, query: { type: 'A' } } },
+      authorization: null,
+    });
+    expect(dnsRequests[1]).toEqual({ method: 'GET', path: `/measurements/${dnsId}`, ifNoneMatch: null, authorization: null });
+  });
+
+  it.each(['failed', 'offline'])('has no Delegation Path when the dns measurement ended as %s', async (status) => {
+    const poll = rewrittenDnsPoll((result) => ({ ...result, status }));
+
+    await expect(pathFrom(dnsCreated(), poll)).resolves.toBeNull();
+  });
+
+  it('has no Delegation Path when the trace stopped before a Referral and an Answer', async () => {
+    const poll = rewrittenDnsPoll((result) => ({ ...result, hops: result.hops.slice(0, 2) }));
+
+    await expect(pathFrom(dnsCreated(), poll)).resolves.toBeNull();
+  });
+
+  it('has no Delegation Path when the last reply does not answer for the hostname', async () => {
+    const run = start(source(withDns(dnsCreated(), recordedDnsPoll)).traceSource, { ...example, delegationHostname: 'www.example.com' });
+
+    await expect(run.delegationPath).resolves.toBeNull();
+  });
+
+  it("names the alias when the Answer is a CNAME, without following it", async () => {
+    const poll = rewrittenDnsPoll((result) => ({
+      ...result,
+      hops: result.hops.map((hop, i, hops) =>
+        i === hops.length - 1
+          ? { ...hop, answers: [{ name: 'example.com.', type: 'CNAME', ttl: 300, class: 'IN', value: 'example.com.cdn.cloudflare.net.' }] }
+          : hop,
+      ),
+    }));
+
+    await expect(pathFrom(dnsCreated(), poll)).resolves.toMatchObject({
+      answer: { zone: 'example.com.', server: 'elliott.ns.cloudflare.com', alias: 'example.com.cdn.cloudflare.net' },
+    });
+  });
+
+  it("leaves a server's address out when dig's output does not show it", async () => {
+    const poll = rewrittenDnsPoll((result) => ({ ...result, rawOutput: result.rawOutput.replace(/^;; Received .*\(d\.gtld-servers\.net\).*$/m, '') }));
+
+    await expect(pathFrom(dnsCreated(), poll)).resolves.toMatchObject({
+      referrals: [{ server: 'l.root-servers.net', ip: '199.7.83.42' }, { server: 'd.gtld-servers.net', ip: null }],
+      answer: { server: 'elliott.ns.cloudflare.com', ip: '162.159.44.228' },
+    });
+  });
+
+  it('is unavailable, without naming a server asked, when Globalping refuses the dns measurement; the Route and HTTP Check go on', async () => {
+    const quota = { error: { type: 'rate_limit_exceeded', message: 'API rate limit exceeded.' } };
+    const run = start(source(withDns(dnsCreated(quota, 429))).traceSource, example);
+
+    const error: unknown = await run.delegationPath.catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(TraceSourceUnavailable);
+    expect(String(error)).toMatch(/429 rate_limit_exceeded/);
+    expect(String(error)).not.toMatch(/servers\.net|cloudflare/);
+    await expect(run.httpCheck).resolves.toMatchObject({ outcome: 'ok' });
+    await expect(collect(run.hops)).resolves.not.toHaveLength(0);
+  });
+
+  it('is unavailable, without naming a server asked, when the dns result is not the expected shape', async () => {
+    const poll = rewrittenDnsPoll((result) => ({ ...result, hops: [{ resolver: 'l.root-servers.net' }] }));
+
+    const error: unknown = await pathFrom(dnsCreated(), poll).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(TraceSourceUnavailable);
+    expect(String(error)).not.toMatch(/servers\.net/);
+    expect(String(error instanceof Error ? error.cause : null)).not.toMatch(/servers\.net/);
+  });
+
+  it('stops polling as soon as the HTTP Check signal aborts', async () => {
+    const inProgress = rewrittenDnsPoll((result) => ({ ...result, status: 'in-progress' }), 'in-progress');
+    const checkController = new AbortController();
+    const { traceSource, dnsRequests } = source(withDns(dnsCreated(), inProgress), {
+      wait: async (_ms, signal) => {
+        if (signal === checkController.signal) checkController.abort(new Error('HTTP Check timed out'));
+        signal.throwIfAborted();
+      },
+    });
+    const run = start(traceSource, { ...example, httpCheckSignal: checkController.signal });
+
+    await expect(run.delegationPath).rejects.toThrow('HTTP Check timed out');
+    expect(dnsRequests.filter((request) => request.method === 'GET')).toHaveLength(1);
+  });
+
+  it('measures no Delegation Path for an IP-literal Target', async () => {
+    const { traceSource, dnsRequests } = source(withDns(dnsCreated(), recordedDnsPoll));
+    const run = start(traceSource, { path: '/help/?lang=en', delegationHostname: null });
+
+    await expect(run.delegationPath).resolves.toBeNull();
+    await run.httpCheck;
+    expect(dnsRequests).toEqual([]);
   });
 });
