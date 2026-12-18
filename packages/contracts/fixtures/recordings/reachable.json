@@ -1,5 +1,5 @@
 {
-  "description": "example.com from a Globalping probe in Ashburn, US: the Destination answers. The first two Hops are on the Probe's own network.",
+  "description": "example.com from a Globalping probe in Ashburn, US: the Destination answers. The first two Hops are on the Probe's own network. The Delegation Path was measured separately, from a Globalping probe in Los Angeles, US (AS36352).",
   "destinationIp": "93.184.215.14",
   "origin": {
     "kind": "probe",
@@ -21,5 +21,12 @@
     "redirectLocation": null,
     "timings": { "totalMs": 41, "dnsMs": null, "tcpMs": 4, "tlsMs": 12, "firstByteMs": 21, "downloadMs": 4 },
     "protocol": "HTTP/2"
+  },
+  "delegationPath": {
+    "referrals": [
+      { "zone": ".", "server": "l.root-servers.net", "ip": "199.7.83.42", "timeMs": 0 },
+      { "zone": "com.", "server": "d.gtld-servers.net", "ip": "192.31.80.30", "timeMs": 11 }
+    ],
+    "answer": { "zone": "example.com.", "server": "elliott.ns.cloudflare.com", "ip": "162.159.44.228", "timeMs": 3, "alias": null }
   }
 }

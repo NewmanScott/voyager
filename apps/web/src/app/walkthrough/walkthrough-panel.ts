@@ -15,6 +15,7 @@ import { PREFERS_REDUCED_MOTION } from '../core/reduced-motion';
 import { edgeFades } from '../core/strip-scroll';
 import { KEEPS_POPUP } from '../trace/selection';
 import { DnsRecordsFigure } from './figures/dns-records-figure';
+import { DelegationFigure } from './figures/delegation-figure';
 import { NetworksFigure } from './figures/networks-figure';
 import { RoundTripsFigure } from './figures/round-trips-figure';
 import { UrlPartsFigure } from './figures/url-parts-figure';
@@ -30,7 +31,7 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
 @Component({
   selector: 'app-walkthrough-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UrlPartsFigure, DnsRecordsFigure, RoundTripsFigure, NetworksFigure, WaterfallFigure],
+  imports: [UrlPartsFigure, DnsRecordsFigure, DelegationFigure, RoundTripsFigure, NetworksFigure, WaterfallFigure],
   // A Lesson opens its Hop's popup: a click here must not close it again.
   host: { [KEEPS_POPUP]: '', '(window:resize)': 'measureRail()' },
   template: `
@@ -84,6 +85,9 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
           }
           @case ('dns') {
             <app-dns-records-figure [records]="current.records" />
+            @if (current.delegation; as delegation) {
+              <app-delegation-figure [ladder]="delegation" />
+            }
           }
           @case ('round-trips') {
             <app-round-trips-figure [lesson]="current" />

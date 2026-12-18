@@ -23,6 +23,7 @@ function trace(overrides: Partial<WalkthroughTrace> = {}): WalkthroughTrace {
     phase: 'ready',
     target: EXAMPLE,
     dns: null,
+    delegationPath: null,
     destination: { ip: DESTINATION, foundBy: 'dns' },
     origin: ORIGIN,
     hops: [],

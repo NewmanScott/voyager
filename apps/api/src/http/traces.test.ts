@@ -37,6 +37,7 @@ const config: Config = {
   apiHostname: 'voyager-api.example.net',
   traceSource: 'fake',
   fakeRecording: 'reachable',
+  fakeDns: false,
   globalping: { apiUrl: 'https://globalping.test/v1', token: null, defaultProbeLocation: 'Virginia+US' },
   // MaxMind's test databases: made-up locations, listed in apps/api/test-data/geolite2/README.md.
   geolite: GEOLITE_TEST_PATHS,
@@ -132,6 +133,18 @@ async function readEvents(api: FastifyInstance, eventsPath: string, headers: Rec
 async function getTrace(api: FastifyInstance, id: string) {
   return api.inject({ method: 'GET', url: `/api/v1/traces/${id}` });
 }
+
+describe('FAKE_DNS (#92)', () => {
+  it("resolves example.com from the recorded zone, to the recording's Destination, with no real DNS lookup", async () => {
+    app = await composeApp({ ...config, fakeDns: true }, { traceSource: fakeSource() });
+    const { body } = await postTrace(app, 'http://example.com/');
+    await readEvents(app, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(app, body.traceId)).json());
+    expect(snapshot.dns?.destinationIp).toBe(REACHABLE.destinationIp);
+    expect(snapshot.delegationPath).toEqual(REACHABLE.delegationPath);
+  });
+});
 
 describe('POST /api/v1/traces', () => {
   it('accepts a Target with 202, a random trace ID, links and a Location header', async () => {
@@ -496,9 +509,10 @@ describe('discovering the Route with the fake Trace Source', () => {
 
     // Each Hop as it is discovered, then the three Responding Hops again, enriched. Only Hop 5 is
     // placed, by its hostname; the others are not in the GeoLite2 test databases (ENRICHMENT_PARTIAL).
+    // The Delegation Path comes just before the HTTP Check.
     expect(messages.map((m) => m.event.event)).toEqual([
       'phase', 'dns', 'phase', 'origin', 'hop', 'hop', 'hop', 'hop', 'hop', 'hop',
-      'phase', 'hop', 'hop', 'hop', 'warning', 'httpCheck', 'phase', 'completed',
+      'phase', 'hop', 'hop', 'hop', 'warning', 'delegationPath', 'httpCheck', 'phase', 'completed',
     ]);
     const phases = messages.flatMap((m) => (m.event.event === 'phase' ? [m.event.data.phase] : []));
     expect(phases).toEqual(['resolving', 'tracing', 'enriching', 'ready']);
@@ -955,6 +969,81 @@ describe('an HTTP Check that fails (#20)', () => {
     expect(messages.at(-1)?.event).toMatchObject({ event: 'failed', data: { code: 'TRACE_SOURCE_UNAVAILABLE' } });
     expect(messages.some((m) => m.event.event === 'httpCheck')).toBe(false);
     expect(spy.requests[0]?.httpCheckSignal.aborted).toBe(true);
+  });
+});
+
+describe('the Delegation Path (#92)', () => {
+  /** example.com's Delegation Path as the reachable recording carries it (measured on a Globalping probe). */
+  const EXAMPLE_COM_PATH = {
+    referrals: [
+      { zone: '.', server: 'l.root-servers.net', ip: '199.7.83.42', timeMs: 0 },
+      { zone: 'com.', server: 'd.gtld-servers.net', ip: '192.31.80.30', timeMs: 11 },
+    ],
+    answer: { zone: 'example.com.', server: 'elliott.ns.cloudflare.com', ip: '162.159.44.228', timeMs: 3, alias: null },
+  };
+
+  it("streams the Target hostname's Delegation Path before the Trace is ready, and keeps it on the ready Trace", async () => {
+    const api = await start();
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    const names = messages.map((m) => m.event.event);
+    const at = names.indexOf('delegationPath');
+    expect(messages[at]?.event.data).toEqual(EXAMPLE_COM_PATH);
+    const ready = messages.findIndex((m) => m.event.event === 'phase' && m.event.data.phase === 'ready');
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(ready);
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot.delegationPath).toEqual(EXAMPLE_COM_PATH);
+  });
+
+  it('has none for an IP-literal Target, which was not resolved, and asks the Trace Source for none', async () => {
+    const spy = spyingSource(fakeSource());
+    const api = await start({ traceSource: spy.source });
+    const { body } = await postTrace(api, 'http://1.1.1.1/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.some((m) => m.event.event === 'delegationPath')).toBe(false);
+    expect(spy.requests[0]?.delegationHostname).toBeNull();
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', delegationPath: null });
+  });
+
+  it('is left out quietly when it could not be measured: no Warning, and the Trace is ready', async () => {
+    const api = await start({ traceSource: fakeSource({ failDelegationPath: true }) });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.some((m) => m.event.event === 'delegationPath')).toBe(false);
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', delegationPath: null, httpCheck: { outcome: 'ok' } });
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
+  });
+
+  it('is waited for when it settles after the Route, within HTTP_CHECK_TIMEOUT_MS: ready comes after it', async () => {
+    const api = await start({ traceSource: fakeSource({ delayDelegationPathMs: 100 }) }, { httpCheckTimeoutMs: 5_000 });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    const names = messages.map((m) => m.event.event);
+    const at = names.indexOf('delegationPath');
+    const ready = messages.findIndex((m) => m.event.event === 'phase' && m.event.data.phase === 'ready');
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(ready);
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', delegationPath: EXAMPLE_COM_PATH });
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
+  });
+
+  it('is waited for no longer than HTTP_CHECK_TIMEOUT_MS, then left out quietly', async () => {
+    const api = await start({ traceSource: fakeSource({ stallDelegationPath: true }) }, { httpCheckTimeoutMs: 30 });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const { messages } = await readEvents(api, body.links.events);
+
+    expect(messages.at(-1)?.event.event).toBe('completed');
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', delegationPath: null, httpCheck: { outcome: 'ok' } });
+    expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
   });
 });
 

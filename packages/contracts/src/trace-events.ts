@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DnsResult, Hop, HttpCheck, Origin, Phase, Timestamp, Trace, TraceFailure, Warning } from './trace.js';
+import { DelegationPath, DnsResult, Hop, HttpCheck, Origin, Phase, Timestamp, Trace, TraceFailure, Warning } from './trace.js';
 
 /** `phase` event data: every change of Phase. */
 export const PhaseChange = z.object({ phase: Phase, at: Timestamp });
@@ -16,6 +16,7 @@ export type TraceFailed = z.infer<typeof TraceFailed>;
 export const TraceEvent = z.discriminatedUnion('event', [
   z.object({ event: z.literal('phase'), data: PhaseChange }),
   z.object({ event: z.literal('dns'), data: DnsResult }),
+  z.object({ event: z.literal('delegationPath'), data: DelegationPath }),
   z.object({ event: z.literal('origin'), data: Origin }),
   z.object({ event: z.literal('hop'), data: Hop }),
   z.object({ event: z.literal('httpCheck'), data: HttpCheck }),

@@ -32,6 +32,7 @@ describe('loadConfig', () => {
       apiHostname: 'voyager-api-6zan.onrender.com',
       traceSource: 'globalping',
       fakeRecording: 'reachable',
+      fakeDns: false,
       globalping: { apiUrl: 'https://api.globalping.io/v1', token: null, defaultProbeLocation: 'Virginia+US' },
       geolite: { cityPath: '/srv/geo/City.mmdb', asnPath: '/srv/geo/ASN.mmdb' },
       ipmap: { enabled: true },
@@ -91,6 +92,13 @@ describe('loadConfig', () => {
   it('refuses a FAKE_RECORDING that is not a plain recording name', () => {
     expect(() => loadConfig({ ...validEnv, FAKE_RECORDING: '../../.env' })).toThrow(/FAKE_RECORDING/);
     expect(() => loadConfig({ ...validEnv, FAKE_RECORDING: '' })).toThrow(/FAKE_RECORDING/);
+  });
+
+  it('answers DNS from the recorded zone with FAKE_DNS=true, only beside the fake Trace Source', () => {
+    expect(loadConfig({ ...validEnv, NODE_ENV: 'test', TRACE_SOURCE: 'fake', FAKE_DNS: 'true' }).fakeDns).toBe(true);
+    expect(loadConfig({ ...validEnv, NODE_ENV: 'test', TRACE_SOURCE: 'fake' }).fakeDns).toBe(false);
+    expect(() => loadConfig({ ...validEnv, NODE_ENV: 'test', FAKE_DNS: 'true' })).toThrow(/FAKE_DNS/);
+    expect(() => loadConfig({ ...validEnv, NODE_ENV: 'test', TRACE_SOURCE: 'fake', FAKE_DNS: 'yes' })).toThrow(/FAKE_DNS/);
   });
 
   it('refuses the fake Trace Source in production, where it would misrepresent every Route', () => {

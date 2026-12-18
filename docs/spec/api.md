@@ -57,6 +57,7 @@ Each event's `data` is JSON checked against the schemas in `packages/contracts`.
 | `dns` | `DnsResult` | End of `resolving` |
 | `origin` | `Origin` | The Trace Source has chosen its Origin |
 | `hop` | `Hop` | A Hop is discovered (unenriched), and again when it is enriched (same `index`: replace it) |
+| `delegationPath` | `DelegationPath` | The Delegation Path settles, during `enriching` and just before `httpCheck`; never sent when there is none |
 | `httpCheck` | `HttpCheck` | The HTTP Check settles |
 | `warning` | `Warning` | A Warning is added |
 | `completed` | `Trace` (full) | Reached `ready` |
@@ -79,6 +80,7 @@ interface Trace {
   expiresAt: string | null;           // set once finished
   source: 'globalping' | 'local' | 'fake' | null; // null until a Trace Source has run; fake plays back recordings
   dns: DnsResult | null;
+  delegationPath: DelegationPath | null; // null for an IP-literal Target, or when the Probe measured none in time
   destination: Destination | null;
   origin: Origin | null;
   hops: Hop[];                        // TTL order, index 1..n
@@ -93,6 +95,22 @@ interface DnsResult {
   records: Array<{ type: 'A' | 'AAAA' | 'CNAME'; value: string; ttl: number | null }>;
   destinationIp: string;              // the A record picked as the Destination (the traced IP)
   durationMs: number;
+}
+
+// How the Target's hostname is found, measured by the Probe (GLOSSARY: Delegation Path).
+// It explains the lookup; the Destination still comes from `dns`. `ready` waits for it, but
+// never past the HTTP Check's time limit: a Delegation Path still running then is left out.
+interface DelegationPath {
+  referrals: DelegationReply[];       // from the root down
+  answer: DelegationReply & { alias: string | null }; // alias: the CNAME target; its own servers are not followed
+}
+
+// One name server's reply: a Referral, or the Answer.
+interface DelegationReply {
+  zone: string;                       // with DNS's trailing dot: ".", "com.", "example.com."
+  server: string;                     // the name server asked, e.g. "l.root-servers.net"
+  ip: string | null;                  // null when the Probe's output did not show it
+  timeMs: number;                     // how long that server took to reply to the Probe
 }
 
 interface Destination {

@@ -1,4 +1,4 @@
-import { type Hop, type HttpCheck, type Target, TraceRecording } from '@voyager/contracts';
+import { type DelegationPath, type Hop, type HttpCheck, type Target, TraceRecording } from '@voyager/contracts';
 import mostlySilent from '../../../../../packages/contracts/fixtures/recordings/mostly-silent.json';
 import notReached from '../../../../../packages/contracts/fixtures/recordings/not-reached.json';
 import originDoubtful from '../../../../../packages/contracts/fixtures/recordings/origin-doubtful.json';
@@ -22,6 +22,7 @@ function trace(overrides: Partial<WalkthroughTrace> = {}): WalkthroughTrace {
     phase: 'resolving',
     target: EXAMPLE,
     dns: null,
+    delegationPath: null,
     destination: null,
     origin: null,
     hops: [],
@@ -235,6 +236,15 @@ const ALIASED: NonNullable<WalkthroughTrace['dns']> = {
   durationMs: 23.4,
 };
 
+/** The Delegation Path for example.com, as recorded (reachable.json). */
+const EXAMPLE_COM_PATH: DelegationPath = {
+  referrals: [
+    { zone: '.', server: 'l.root-servers.net', ip: '199.7.83.42', timeMs: 0 },
+    { zone: 'com.', server: 'd.gtld-servers.net', ip: '192.31.80.30', timeMs: 11 },
+  ],
+  answer: { zone: 'example.com.', server: 'elliott.ns.cloudflare.com', ip: '162.159.44.228', timeMs: 3, alias: null },
+};
+
 const dnsOf = (snapshot: WalkthroughTrace) => walkthrough(snapshot).find((lesson) => lesson.id === 'dns');
 const dnsText = (lesson: ReturnType<typeof dnsOf>) => (lesson?.status === 'ready' ? lesson.whatHappened.join(' ') : '');
 
@@ -334,6 +344,68 @@ describe('the DNS Lesson', () => {
 
   it('is left out of a finished Trace with no DNS result', () => {
     expect(dnsOf(trace({ phase: 'failed' }))).toBeUndefined();
+  });
+
+  it('shows the Delegation Path as a timed ladder from a root server to the Answer, measured by the Probe', () => {
+    const lesson = dnsOf(trace({ phase: 'ready', ...RESOLVED, origin: ORIGIN, delegationPath: EXAMPLE_COM_PATH }));
+
+    expect(lesson).toMatchObject({
+      delegation: {
+        measuredBy: 'Measured by the Probe: Globalping probe, Frankfurt, DE (AS24940)',
+        replies: [
+          { zone: 'root', server: 'l.root-servers.net', time: 'under 1 ms', note: 'Referred the Probe to the servers for .com.' },
+          { zone: '.com', server: 'd.gtld-servers.net', time: '11 ms', note: 'Referred the Probe to the servers for example.com.' },
+          { zone: 'example.com', server: 'elliott.ns.cloudflare.com', time: '3 ms', note: 'The Answer.' },
+        ],
+      },
+    });
+    expect(dnsText(lesson)).toContain(
+      'The Probe also asked the name servers itself, one level at a time: a root server, then the servers for .com, then the servers for example.com, which gave the Answer.',
+    );
+  });
+
+  it('ends the ladder on an alias Answer, whose own servers are not followed', () => {
+    const aliased = { ...EXAMPLE_COM_PATH, answer: { ...EXAMPLE_COM_PATH.answer, alias: 'example.com.cdn.cloudflare.net' } };
+    const lesson = dnsOf(trace({ phase: 'ready', ...RESOLVED, origin: ORIGIN, delegationPath: aliased }));
+
+    expect(lesson).toMatchObject({
+      delegation: {
+        replies: [
+          { zone: 'root' },
+          { zone: '.com' },
+          { zone: 'example.com', note: "An alias for example.com.cdn.cloudflare.net; its own servers aren't shown." },
+        ],
+      },
+    });
+    expect(dnsText(lesson)).toContain(
+      'then the servers for example.com, which answered with an alias for example.com.cdn.cloudflare.net.',
+    );
+    expect(dnsText(lesson)).not.toContain('which gave the Answer');
+  });
+
+  it('names the Voyager server as the one that asked, when it measured the Delegation Path', () => {
+    const server = { ...ORIGIN, kind: 'server' as const, label: 'Voyager API (local)' };
+    const lesson = dnsOf(trace({ phase: 'ready', ...RESOLVED, origin: server, delegationPath: EXAMPLE_COM_PATH }));
+
+    expect(lesson).toMatchObject({
+      delegation: {
+        measuredBy: 'Measured by the Voyager server: Voyager API (local)',
+        replies: [
+          { note: 'Referred the Voyager server to the servers for .com.' },
+          { note: 'Referred the Voyager server to the servers for example.com.' },
+          { note: 'The Answer.' },
+        ],
+      },
+    });
+    expect(dnsText(lesson)).toContain('The Voyager server also asked the name servers itself, one level at a time:');
+    expect(dnsText(lesson)).not.toContain('The Probe also asked');
+  });
+
+  it('leaves the ladder out, with no error, when there is no Delegation Path', () => {
+    const lesson = dnsOf(trace({ phase: 'ready', ...RESOLVED, origin: ORIGIN }));
+
+    expect(lesson).toMatchObject({ status: 'ready', delegation: null });
+    expect(dnsText(lesson)).not.toContain('name servers itself');
   });
 
   it('comes between the URL and the Path Lessons, and opens no Hop', () => {

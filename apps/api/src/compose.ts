@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Config } from './config/config.js';
 import { createDns, type DnsClient } from './dns/dns.js';
+import { FAKE_DNS_ZONE, fakeDnsClient } from './dns/fake-dns-client.js';
 import {
   createIpmap,
   GeoLiteUnavailable,
@@ -27,7 +28,7 @@ import { geoLiteViewerCountry, type ViewerCountryLookup } from './viewer/viewer.
 export interface ComposeOptions {
   /** Where pino writes its JSON lines. Defaults to stdout. */
   logStream?: { write(line: string): void };
-  /** A DNS client per lookup. Defaults to the system resolver (`node:dns`). */
+  /** A DNS client per lookup. Defaults to the recorded zone with `FAKE_DNS=true`, else the system resolver (`node:dns`). */
   dnsClient?: () => DnsClient;
   /** The wall clock. Defaults to `new Date()`. */
   now?: () => Date;
@@ -92,8 +93,9 @@ async function configuredTraceSource(config: Config, globalpingFetch?: typeof fe
 export async function composeApp(config: Config, options: ComposeOptions = {}): Promise<FastifyInstance> {
   const now = options.now ?? (() => new Date());
   const store = new TraceStore(now);
+  const dnsClient = options.dnsClient ?? (config.fakeDns ? () => fakeDnsClient(FAKE_DNS_ZONE) : undefined);
   const dns = createDns({
-    ...(options.dnsClient ? { client: options.dnsClient } : {}),
+    ...(dnsClient ? { client: dnsClient } : {}),
     timeoutMs: DNS_TIMEOUT_MS,
     now: () => performance.now(),
   });

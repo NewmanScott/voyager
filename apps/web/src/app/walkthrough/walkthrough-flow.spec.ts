@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { render, screen, within } from '@testing-library/angular';
-import type { DnsResult, Hop, HttpCheck, Origin, Trace } from '@voyager/contracts';
+import type { DelegationPath, DnsResult, Hop, HttpCheck, Origin, Trace } from '@voyager/contracts';
 import { App } from '../app';
 import { HEALTH_RETRY_DELAY_MS } from '../core/health-warmup';
 import { RUNTIME_CONFIG } from '../core/runtime-config';
@@ -47,6 +47,14 @@ const DNS: DnsResult = {
   durationMs: 14,
   records: [{ type: 'A', value: '93.184.215.14', ttl: 300 }],
 };
+/** The Delegation Path for example.com, as recorded (reachable.json). */
+const DELEGATION_PATH: DelegationPath = {
+  referrals: [
+    { zone: '.', server: 'l.root-servers.net', ip: '199.7.83.42', timeMs: 0 },
+    { zone: 'com.', server: 'd.gtld-servers.net', ip: '192.31.80.30', timeMs: 11 },
+  ],
+  answer: { zone: 'example.com.', server: 'elliott.ns.cloudflare.com', ip: '162.159.44.228', timeMs: 3, alias: null },
+};
 const ORIGIN: Origin = {
   kind: 'probe',
   label: 'Globalping probe, Ashburn, US (AS14618)',
@@ -86,6 +94,7 @@ function readyTrace(overrides: Partial<Trace> = {}): Trace {
     expiresAt: '2026-12-13T10:10:00.000Z',
     source: null,
     dns: DNS,
+    delegationPath: null,
     destination: { ip: '93.184.215.14', network: NO_NETWORK, location: NO_LOCATION, anycast: false },
     origin: ORIGIN,
     hops: HOPS,
@@ -553,6 +562,44 @@ describe('The DNS Lesson (#61)', () => {
     for (const text of ['A', '93.184.215.14', 'IPv4 address, TTL 300 s.', 'Destination']) {
       expect(within(address).getByText(text)).toBeTruthy();
     }
+    expect(within(panel()).queryByRole('list', { name: 'Delegation Path' })).toBeNull();
+  });
+
+  it('shows the Delegation Path as a ladder of name servers, measured by the Probe, once it arrives (#92)', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('dns', DNS);
+    send('origin', ORIGIN);
+    click(entryPoint());
+    click(railButton('DNS'));
+
+    send('delegationPath', DELEGATION_PATH);
+
+    const ladder = within(panel()).getByRole('list', { name: 'Delegation Path' });
+    const steps = within(ladder).getAllByRole('listitem');
+    const rows = [
+      ['root', 'l.root-servers.net', 'under 1 ms', 'Referred the Probe to the servers for .com.'],
+      ['.com', 'd.gtld-servers.net', '11 ms', 'Referred the Probe to the servers for example.com.'],
+      ['example.com', 'elliott.ns.cloudflare.com', '3 ms', 'The Answer.'],
+    ];
+    expect(steps).toHaveLength(rows.length);
+    steps.forEach((step, i) => {
+      for (const text of rows[i] ?? []) {
+        expect(within(step).getByText(text)).toBeTruthy();
+      }
+    });
+    expect(panel().textContent).toContain('Measured by the Probe: Globalping probe, Ashburn, US (AS14618)');
+  });
+
+  it('keeps the Delegation Path from the finished Trace (#92)', async () => {
+    const { submit, click } = await renderApp();
+    const send = submit();
+    send('phase', { phase: 'ready', at: AT });
+    send('completed', readyTrace({ delegationPath: DELEGATION_PATH }));
+    click(entryPoint());
+    click(railButton('DNS'));
+
+    expect(within(within(panel()).getByRole('list', { name: 'Delegation Path' })).getAllByRole('listitem')).toHaveLength(3);
   });
 });
 

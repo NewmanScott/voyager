@@ -190,6 +190,30 @@ export type Target = z.infer<typeof Target>;
 export const TraceSourceKind = z.enum(['globalping', 'local', 'fake']);
 export type TraceSourceKind = z.infer<typeof TraceSourceKind>;
 
+/**
+ * One name server's reply on the Delegation Path, a Referral or the Answer: the zone it speaks
+ * for, its name, its address and how long it took to reply to the Probe. `zone` keeps DNS's trailing dot (`.`, `com.`, `example.com.`).
+ */
+export const DelegationReply = z.object({
+  zone: z.string(),
+  server: z.string(),
+  /** `null` when the Probe's output did not show the address it asked. */
+  ip: z.string().nullable(),
+  timeMs: z.number().nonnegative(),
+});
+export type DelegationReply = z.infer<typeof DelegationReply>;
+
+/**
+ * The Delegation Path of the Target's hostname, measured by the Probe: each Referral from the
+ * root down, then the Answer. When the Answer is an alias, `alias` names the name it points to;
+ * that name's own servers are not followed.
+ */
+export const DelegationPath = z.object({
+  referrals: z.array(DelegationReply),
+  answer: DelegationReply.extend({ alias: z.string().nullable() }),
+});
+export type DelegationPath = z.infer<typeof DelegationPath>;
+
 /** A Trace snapshot (api.md §3). */
 export const Trace = z.object({
   id: z.uuid(),
@@ -202,6 +226,8 @@ export const Trace = z.object({
   /** The Trace Source that discovered the Route; `null` until one has run. `fake` plays back recordings. */
   source: TraceSourceKind.nullable(),
   dns: DnsResult.nullable(),
+  /** `null` for an IP-literal Target, until it has been measured, or when it could not be. */
+  delegationPath: DelegationPath.nullable(),
   destination: Destination.nullable(),
   origin: Origin.nullable(),
   /** TTL order, index 1..n. */

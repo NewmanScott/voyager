@@ -20,6 +20,7 @@ const config: Config = {
   apiHostname: 'voyager-api.example.net',
   traceSource: 'fake',
   fakeRecording: 'reachable',
+  fakeDns: false,
   globalping: { apiUrl: 'https://globalping.test/v1', token: null, defaultProbeLocation: 'Virginia+US' },
   geolite: GEOLITE_TEST_PATHS,
   ipmap: { enabled: false },

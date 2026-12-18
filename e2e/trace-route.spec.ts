@@ -415,6 +415,31 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Pa
   await expect(entry).toBeFocused();
 });
 
+test("the DNS Lesson shows a hostname Target's Delegation Path as a ladder, from root to the Answer (#92)", async ({ page }) => {
+  await page.goto('/');
+  const submit = page.getByRole('button', { name: 'Trace route' });
+  await expect(submit).toBeEnabled();
+  // A hostname Target: the API answers DNS from the recorded zone (FAKE_DNS), so nothing leaves the machine.
+  await page.getByLabel('Website URL').fill('http://example.com/');
+  await submit.click();
+  await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
+
+  await openTab(page, 'Walkthrough');
+  await page.getByRole('button', { name: 'Walk through this Trace' }).click();
+  const walkthrough = page.getByRole('region', { name: 'Walkthrough' });
+  const heading = walkthrough.getByRole('heading', { level: 3 });
+  await walkthrough.getByRole('button', { name: 'Next: DNS' }).click();
+  await expect(heading).toHaveText('How the name became an address');
+
+  const ladder = walkthrough.getByRole('list', { name: 'Delegation Path' });
+  const steps = ladder.getByRole('listitem');
+  await expect(steps).toHaveCount(3);
+  await expect(steps.nth(0)).toContainText('l.root-servers.net');
+  await expect(steps.nth(1)).toContainText('d.gtld-servers.net');
+  await expect(steps.nth(2)).toContainText('elliott.ns.cloudflare.com');
+  await expect(walkthrough).toContainText('Measured by the Probe: Globalping probe, Ashburn, US (AS14618)');
+});
+
 test('the Round trips Lesson shows a Hop placed implausibly far for its round-trip time as the counter-example (#62)', async ({ page }) => {
   // The Lesson turns the globe to its Hop, and the globe slows every move.
   test.slow();
