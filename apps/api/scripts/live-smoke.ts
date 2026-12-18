@@ -101,10 +101,14 @@ try {
   const { ready, delegationPath } = await followTrace(traceId);
   // A hostname Target is measured on the Probe; an IP-literal one has no Delegation Path.
   const wantsDelegationPath = isIP(new URL(values.url).hostname.replace(/^\[|\]$/g, '')) === 0;
-  if (!ready) console.log('FAIL: the Trace did not reach ready.');
-  else if (wantsDelegationPath && !delegationPath) console.log('FAIL: the Trace reached ready with no Delegation Path.');
+  const failure = !ready
+    ? 'the Trace did not reach ready.'
+    : wantsDelegationPath && !delegationPath
+      ? 'the Trace reached ready with no Delegation Path.'
+      : null;
+  if (failure !== null) console.log(`FAIL: ${failure}`);
   else console.log(wantsDelegationPath ? 'PASS: the Trace reached ready with a Delegation Path.' : 'PASS: the Trace reached ready.');
-  process.exit(ready && (delegationPath || !wantsDelegationPath) ? 0 : 1);
+  process.exit(failure === null ? 0 : 1);
 } catch (error) {
   console.error(`FAIL: ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);

@@ -706,6 +706,24 @@ describe('GlobalpingTraceSource: the Delegation Path (#93)', () => {
     });
   });
 
+  it("measures the Delegation Path on the fallback Probe when the Viewer country has none", async () => {
+    const { traceSource, dnsRequests } = source([...NO_PROBE_IN_COUNTRY.exchanges, dnsCreated(), recordedDnsPoll]);
+    const run = start(traceSource, { ...example, viewerCountry: CountryCode.parse('AQ') });
+    run.httpCheck.catch(() => {}); // The recording has no http measurement; only the dns one is under test.
+
+    await expect(run.delegationPath).resolves.not.toBeNull();
+    const fallbackMtrId = z.object({ id: z.string() }).parse(NO_PROBE_IN_COUNTRY.exchanges[1]?.response.body).id;
+    expect(dnsRequests[0]?.body).toMatchObject({ type: 'dns', locations: fallbackMtrId });
+  });
+
+  it("finds a server's address when dig writes its name with a trailing dot or in another case", async () => {
+    const poll = rewrittenDnsPoll((result) => ({ ...result, rawOutput: result.rawOutput.replace('(d.gtld-servers.net)', '(D.GTLD-Servers.NET.)') }));
+
+    await expect(pathFrom(dnsCreated(), poll)).resolves.toMatchObject({
+      referrals: [{ server: 'l.root-servers.net' }, { server: 'd.gtld-servers.net', ip: '192.31.80.30' }],
+    });
+  });
+
   it('is unavailable, without naming a server asked, when Globalping refuses the dns measurement; the Route and HTTP Check go on', async () => {
     const quota = { error: { type: 'rate_limit_exceeded', message: 'API rate limit exceeded.' } };
     const run = start(source(withDns(dnsCreated(quota, 429))).traceSource, example);
