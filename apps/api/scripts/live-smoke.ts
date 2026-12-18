@@ -4,9 +4,11 @@
  *   npm run smoke:live -- <merged-sha> [--api <base-url>] [--url <target>] [--wait <seconds>]
  *
  * Waits until `/api/v1/health` reports the merged commit, then runs one real Trace and streams
- * its events. Exits 0 only when the Trace reaches `ready`. Paths and bodies come from
+ * its events. Exits 0 only when the Trace reaches `ready`, with a Delegation Path when the Target
+ * is a hostname (#93). Paths and bodies come from
  * `@voyager/contracts`, so this check cannot drift from the API it is checking.
  */
+import { isIP } from 'node:net';
 import { parseArgs } from 'node:util';
 import {
   API_PREFIX,
@@ -63,8 +65,12 @@ async function startTrace(): Promise<string> {
   return created.data.traceId;
 }
 
-/** Reads the SSE stream until `completed` or `failed`, printing one line per event. */
-async function followTrace(traceId: string): Promise<boolean> {
+/**
+ * Reads the SSE stream until `completed` or `failed`, printing one line per event: whether the
+ * Trace reached `ready`, and whether a Delegation Path arrived before it finished.
+ */
+async function followTrace(traceId: string): Promise<{ ready: boolean; delegationPath: boolean }> {
+  let delegationPath = false;
   const response = await fetch(`${api}${traceEventsPath(traceId)}`, { signal: AbortSignal.timeout(120_000) });
   if (!response.ok || response.body === null) throw new Error(`Event stream answered ${response.status}.`);
   let buffer = '';
@@ -80,8 +86,9 @@ async function followTrace(traceId: string): Promise<boolean> {
       const parsed = TraceEvent.safeParse({ event, data: JSON.parse(data) as unknown });
       if (!parsed.success) throw new Error(`Event "${event}" does not match the contract.`);
       console.log(`${event}: ${data.slice(0, 160)}`);
-      if (parsed.data.event === 'completed') return parsed.data.data.phase === 'ready';
-      if (parsed.data.event === 'failed') return false;
+      if (parsed.data.event === 'delegationPath') delegationPath = true;
+      if (parsed.data.event === 'completed') return { ready: parsed.data.data.phase === 'ready', delegationPath };
+      if (parsed.data.event === 'failed') return { ready: false, delegationPath };
     }
   }
   throw new Error('The event stream closed before the Trace finished.');
@@ -91,9 +98,13 @@ try {
   await waitForDeploy();
   const traceId = await startTrace();
   console.log(`trace: ${traceId} (${values.url})`);
-  const ready = await followTrace(traceId);
-  console.log(ready ? 'PASS: the Trace reached ready.' : 'FAIL: the Trace did not reach ready.');
-  process.exit(ready ? 0 : 1);
+  const { ready, delegationPath } = await followTrace(traceId);
+  // A hostname Target is measured on the Probe; an IP-literal one has no Delegation Path.
+  const wantsDelegationPath = isIP(new URL(values.url).hostname.replace(/^\[|\]$/g, '')) === 0;
+  if (!ready) console.log('FAIL: the Trace did not reach ready.');
+  else if (wantsDelegationPath && !delegationPath) console.log('FAIL: the Trace reached ready with no Delegation Path.');
+  else console.log(wantsDelegationPath ? 'PASS: the Trace reached ready with a Delegation Path.' : 'PASS: the Trace reached ready.');
+  process.exit(ready && (delegationPath || !wantsDelegationPath) ? 0 : 1);
 } catch (error) {
   console.error(`FAIL: ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);

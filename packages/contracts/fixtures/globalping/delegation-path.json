@@ -1,0 +1,359 @@
+{
+  "description": "example.com resolved with trace on (dig +trace): the one live Globalping dns measurement made for #92, as its finished poll. It was created with {type: dns, target: example.com, locations: [{magic: US}], limit: 1, measurementOptions: {trace: true, query: {type: A}}}, which picked a Probe in Los Angeles (AS36352); its creation response and ETag were not kept.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/measurements/2Jzg1INhBJ7JKXdtn00121hnj",
+        "ifNoneMatch": null
+      },
+      "response": {
+        "status": 200,
+        "etag": null,
+        "body": {
+          "id": "2Jzg1INhBJ7JKXdtn00121hnj",
+          "type": "dns",
+          "status": "finished",
+          "createdAt": "2026-12-18T02:55:47.705Z",
+          "updatedAt": "2026-12-18T02:55:48.189Z",
+          "target": "example.com",
+          "probesCount": 1,
+          "locations": [
+            {
+              "magic": "US"
+            }
+          ],
+          "measurementOptions": {
+            "trace": true
+          },
+          "results": [
+            {
+              "probe": {
+                "continent": "NA",
+                "region": "Northern America",
+                "country": "US",
+                "state": "CA",
+                "city": "Los Angeles",
+                "asn": 36352,
+                "longitude": -118.24,
+                "latitude": 34.05,
+                "network": "HostPapa",
+                "tags": [
+                  "datacenter-network",
+                  "u-TommyTuoTone"
+                ],
+                "resolvers": [
+                  "1.1.1.1",
+                  "1.0.0.1",
+                  "9.9.9.9",
+                  "208.67.222.222",
+                  "208.67.220.220",
+                  "8.8.8.8",
+                  "8.8.4.4"
+                ]
+              },
+              "result": {
+                "status": "finished",
+                "rawOutput": "; <<>> DiG 9.20.30-1~deb13u1-Debian <<>> -t A example.com -p 53 -4 +timeout=3 +tries=2 +nofail +nocookie +nosplit +nsid +trace +comments\n;; global options: +cmd\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 53453\n;; flags: qr rd ra ad; QUERY: 1, ANSWER: 14, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags: do; udp: 1232\n; NSID: 6c 61 78 31 31 (\"lax11\")\n;; ANSWER SECTION:\n.\t\t\t511369\tIN\tNS\ta.root-servers.net.\n.\t\t\t511369\tIN\tNS\tb.root-servers.net.\n.\t\t\t511369\tIN\tNS\tc.root-servers.net.\n.\t\t\t511369\tIN\tNS\td.root-servers.net.\n.\t\t\t511369\tIN\tNS\te.root-servers.net.\n.\t\t\t511369\tIN\tNS\tf.root-servers.net.\n.\t\t\t511369\tIN\tNS\tg.root-servers.net.\n.\t\t\t511369\tIN\tNS\th.root-servers.net.\n.\t\t\t511369\tIN\tNS\ti.root-servers.net.\n.\t\t\t511369\tIN\tNS\tj.root-servers.net.\n.\t\t\t511369\tIN\tNS\tk.root-servers.net.\n.\t\t\t511369\tIN\tNS\tl.root-servers.net.\n.\t\t\t511369\tIN\tNS\tm.root-servers.net.\n.\t\t\t511369\tIN\tRRSIG\tNS 8 0 518400 20261230220000 20261217210000 8763 . c2FUjVOZOUAwvYpsCGOneaM6CCC2VNF642pRgG1osKfnbCdAvBZt6lPr04QVunhOOcPVF8075XD/tCyloOoIm/4JwuL2u9TP93OammHsDcnVFKMOGXBDlYDgMpyVqqwzPsWKnduxEzzp83MNSJmafS9ndPJUnAGwLFsvSPLiv6EEMHJui5w3gyCcJ1IvVfTKoaEFDxTitYnXK6IfCOeYorCMeB2j4/WwKaZSTtC0eCnZzWwcxknvr3k875vrylMjS6oQcW2rgJJ+fR79S/V6IbCiU1tzAV3R9HUk9Dwm7I1k9CSM/lvbY1obyaD0gQas+9hQnAg2M0hA44JsMODAzw==\n\n;; Received 534 bytes from 1.1.1.1#53(1.1.1.1) in 3 ms\n\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 27425\n;; flags: qr; QUERY: 1, ANSWER: 0, AUTHORITY: 15, ADDITIONAL: 27\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags: do; udp: 4096\n; NSID: 75 73 2d 6c 61 78 2d 61 61 (\"us-lax-aa\")\n;; AUTHORITY SECTION:\ncom.\t\t\t172800\tIN\tNS\ta.gtld-servers.net.\ncom.\t\t\t172800\tIN\tNS\tb.gtld-servers.net.\ncom.\t\t\t172800\tIN\tNS\tc.gtld-servers.net.\ncom.\t\t\t172800\tIN\tNS\td.gtld-servers.net.\ncom.\t\t\t172800\tIN\tNS\te.gtld-servers.net.\ncom.\t\t\t172800\tIN\tNS\tf.gtld-servers.net.\ncom.\t\t\t172800\tIN\tNS\tg.gtld-servers.net.\ncom.\t\t\t172800\tIN\tNS\th.gtld-servers.net.\ncom.\t\t\t172800\tIN\tNS\ti.gtld-servers.net.\ncom.\t\t\t172800\tIN\tNS\tj.gtld-servers.net.\ncom.\t\t\t172800\tIN\tNS\tk.gtld-servers.net.\ncom.\t\t\t172800\tIN\tNS\tl.gtld-servers.net.\ncom.\t\t\t172800\tIN\tNS\tm.gtld-servers.net.\ncom.\t\t\t86400\tIN\tDS\t19718 13 2 8ACBB0CD28F41250A80A491389424D341522D946B0DA0C0291F2D3D771D7805A\ncom.\t\t\t86400\tIN\tRRSIG\tDS 8 1 86400 20261230220000 20261217210000 8763 . o2LuNB8QzmGjteWJmjJj9c4gchTx0XRHfdtFMQ8E5Hwsvk/HJCOYO1OerZ3tXE/1Ms3hoAFgKdBdRfVXOgF+pVL22DAWde3mHxoaY0pY9hcp/rWhcr3M4nfAyipFz2dQc72kNSpL6BHPJs9Kq2pafimB/EGKysu8i6yPYSeFOBwa3OZWwR2bbOCzLpHCcpkl9RuHGjsmchMfC3e3W4AK/mqItEjHCre179r9FvjvKbWll7CPlPuHhBlXeecBe8DpDuSALgPi9yWEXtqQGthdPgUDIJT0wCVhDNIgsdDxQUC6WHnVEtsH5YwIhakQi3ot1A/T9KzSK2QnBLmqajXZ4g==\n\n;; Received 1184 bytes from 199.7.83.42#53(l.root-servers.net) in 0 ms\n\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 22354\n;; flags: qr; QUERY: 1, ANSWER: 0, AUTHORITY: 4, ADDITIONAL: 13\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags: do; udp: 4096\n; NSID: 6e 6e 6e 31 2d 75 73 73 6a 63 2d 33 (\"nnn1-ussjc-3\")\n;; AUTHORITY SECTION:\nexample.com.\t\t172800\tIN\tNS\thera.ns.cloudflare.com.\nexample.com.\t\t172800\tIN\tNS\telliott.ns.cloudflare.com.\nexample.com.\t\t86400\tIN\tDS\t2371 13 2 C988EC423E3880EB8DD8A46FE06CA230EE23F35B578D64E78B29C3E1C83D245A\nexample.com.\t\t86400\tIN\tRRSIG\tDS 13 2 86400 20261223013654 20261216002654 65344 com. pREGDsotoyE7S5gIqQF+7Vr3mSJ0QKy5iWDQAF6UhpDL454jYye1WGZ0oZMIiLUEeCJxnha0VBdSA+Q1GqCjjA==\n\n;; Received 522 bytes from 192.31.80.30#53(d.gtld-servers.net) in 11 ms\n\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 59630\n;; flags: qr aa; QUERY: 1, ANSWER: 3, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags: do; udp: 1232\n; NSID: 31 32 35 36 6d 31 38 34 (\"1256m184\")\n;; ANSWER SECTION:\nexample.com.\t\t300\tIN\tA\t104.20.23.154\nexample.com.\t\t300\tIN\tA\t172.66.147.243\nexample.com.\t\t300\tIN\tRRSIG\tA 13 2 300 20261219035548 20261217015548 34505 example.com. bfZ01IDQBSFvC0Jar7pPuyeoDU0LtR8yRTEzN7DAiz+drgsIfvCrXGki/yCOQZseL9cxmo7bo6XXTbVFSc2Fmg==\n\n;; Received 191 bytes from 162.159.44.228#53(elliott.ns.cloudflare.com) in 3 ms",
+                "hops": [
+                  {
+                    "statusCodeName": "NOERROR",
+                    "statusCode": 0,
+                    "answers": [
+                      {
+                        "name": ".",
+                        "type": "NS",
+                        "ttl": 511369,
+                        "class": "IN",
+                        "value": "a.root-servers.net."
+                      },
+                      {
+                        "name": ".",
+                        "type": "NS",
+                        "ttl": 511369,
+                        "class": "IN",
+                        "value": "b.root-servers.net."
+                      },
+                      {
+                        "name": ".",
+                        "type": "NS",
+                        "ttl": 511369,
+                        "class": "IN",
+                        "value": "c.root-servers.net."
+                      },
+                      {
+                        "name": ".",
+                        "type": "NS",
+                        "ttl": 511369,
+                        "class": "IN",
+                        "value": "d.root-servers.net."
+                      },
+                      {
+                        "name": ".",
+                        "type": "NS",
+                        "ttl": 511369,
+                        "class": "IN",
+                        "value": "e.root-servers.net."
+                      },
+                      {
+                        "name": ".",
+                        "type": "NS",
+                        "ttl": 511369,
+                        "class": "IN",
+                        "value": "f.root-servers.net."
+                      },
+                      {
+                        "name": ".",
+                        "type": "NS",
+                        "ttl": 511369,
+                        "class": "IN",
+                        "value": "g.root-servers.net."
+                      },
+                      {
+                        "name": ".",
+                        "type": "NS",
+                        "ttl": 511369,
+                        "class": "IN",
+                        "value": "h.root-servers.net."
+                      },
+                      {
+                        "name": ".",
+                        "type": "NS",
+                        "ttl": 511369,
+                        "class": "IN",
+                        "value": "i.root-servers.net."
+                      },
+                      {
+                        "name": ".",
+                        "type": "NS",
+                        "ttl": 511369,
+                        "class": "IN",
+                        "value": "j.root-servers.net."
+                      },
+                      {
+                        "name": ".",
+                        "type": "NS",
+                        "ttl": 511369,
+                        "class": "IN",
+                        "value": "k.root-servers.net."
+                      },
+                      {
+                        "name": ".",
+                        "type": "NS",
+                        "ttl": 511369,
+                        "class": "IN",
+                        "value": "l.root-servers.net."
+                      },
+                      {
+                        "name": ".",
+                        "type": "NS",
+                        "ttl": 511369,
+                        "class": "IN",
+                        "value": "m.root-servers.net."
+                      },
+                      {
+                        "name": ".",
+                        "type": "RRSIG",
+                        "ttl": 511369,
+                        "class": "IN",
+                        "value": "NS 8 0 518400 20261230220000 20261217210000 8763 . c2FUjVOZOUAwvYpsCGOneaM6CCC2VNF642pRgG1osKfnbCdAvBZt6lPr04QVunhOOcPVF8075XD/tCyloOoIm/4JwuL2u9TP93OammHsDcnVFKMOGXBDlYDgMpyVqqwzPsWKnduxEzzp83MNSJmafS9ndPJUnAGwLFsvSPLiv6EEMHJui5w3gyCcJ1IvVfTKoaEFDxTitYnXK6IfCOeYorCMeB2j4/WwKaZSTtC0eCnZzWwcxknvr3k875vrylMjS6oQcW2rgJJ+fR79S/V6IbCiU1tzAV3R9HUk9Dwm7I1k9CSM/lvbY1obyaD0gQas+9hQnAg2M0hA44JsMODAzw=="
+                      }
+                    ],
+                    "timings": {
+                      "total": 3
+                    },
+                    "resolver": "1.1.1.1"
+                  },
+                  {
+                    "statusCodeName": "NOERROR",
+                    "statusCode": 0,
+                    "answers": [
+                      {
+                        "name": "com.",
+                        "type": "NS",
+                        "ttl": 172800,
+                        "class": "IN",
+                        "value": "a.gtld-servers.net."
+                      },
+                      {
+                        "name": "com.",
+                        "type": "NS",
+                        "ttl": 172800,
+                        "class": "IN",
+                        "value": "b.gtld-servers.net."
+                      },
+                      {
+                        "name": "com.",
+                        "type": "NS",
+                        "ttl": 172800,
+                        "class": "IN",
+                        "value": "c.gtld-servers.net."
+                      },
+                      {
+                        "name": "com.",
+                        "type": "NS",
+                        "ttl": 172800,
+                        "class": "IN",
+                        "value": "d.gtld-servers.net."
+                      },
+                      {
+                        "name": "com.",
+                        "type": "NS",
+                        "ttl": 172800,
+                        "class": "IN",
+                        "value": "e.gtld-servers.net."
+                      },
+                      {
+                        "name": "com.",
+                        "type": "NS",
+                        "ttl": 172800,
+                        "class": "IN",
+                        "value": "f.gtld-servers.net."
+                      },
+                      {
+                        "name": "com.",
+                        "type": "NS",
+                        "ttl": 172800,
+                        "class": "IN",
+                        "value": "g.gtld-servers.net."
+                      },
+                      {
+                        "name": "com.",
+                        "type": "NS",
+                        "ttl": 172800,
+                        "class": "IN",
+                        "value": "h.gtld-servers.net."
+                      },
+                      {
+                        "name": "com.",
+                        "type": "NS",
+                        "ttl": 172800,
+                        "class": "IN",
+                        "value": "i.gtld-servers.net."
+                      },
+                      {
+                        "name": "com.",
+                        "type": "NS",
+                        "ttl": 172800,
+                        "class": "IN",
+                        "value": "j.gtld-servers.net."
+                      },
+                      {
+                        "name": "com.",
+                        "type": "NS",
+                        "ttl": 172800,
+                        "class": "IN",
+                        "value": "k.gtld-servers.net."
+                      },
+                      {
+                        "name": "com.",
+                        "type": "NS",
+                        "ttl": 172800,
+                        "class": "IN",
+                        "value": "l.gtld-servers.net."
+                      },
+                      {
+                        "name": "com.",
+                        "type": "NS",
+                        "ttl": 172800,
+                        "class": "IN",
+                        "value": "m.gtld-servers.net."
+                      },
+                      {
+                        "name": "com.",
+                        "type": "DS",
+                        "ttl": 86400,
+                        "class": "IN",
+                        "value": "19718 13 2 8ACBB0CD28F41250A80A491389424D341522D946B0DA0C0291F2D3D771D7805A"
+                      },
+                      {
+                        "name": "com.",
+                        "type": "RRSIG",
+                        "ttl": 86400,
+                        "class": "IN",
+                        "value": "DS 8 1 86400 20261230220000 20261217210000 8763 . o2LuNB8QzmGjteWJmjJj9c4gchTx0XRHfdtFMQ8E5Hwsvk/HJCOYO1OerZ3tXE/1Ms3hoAFgKdBdRfVXOgF+pVL22DAWde3mHxoaY0pY9hcp/rWhcr3M4nfAyipFz2dQc72kNSpL6BHPJs9Kq2pafimB/EGKysu8i6yPYSeFOBwa3OZWwR2bbOCzLpHCcpkl9RuHGjsmchMfC3e3W4AK/mqItEjHCre179r9FvjvKbWll7CPlPuHhBlXeecBe8DpDuSALgPi9yWEXtqQGthdPgUDIJT0wCVhDNIgsdDxQUC6WHnVEtsH5YwIhakQi3ot1A/T9KzSK2QnBLmqajXZ4g=="
+                      }
+                    ],
+                    "timings": {
+                      "total": 0
+                    },
+                    "resolver": "l.root-servers.net"
+                  },
+                  {
+                    "statusCodeName": "NOERROR",
+                    "statusCode": 0,
+                    "answers": [
+                      {
+                        "name": "example.com.",
+                        "type": "NS",
+                        "ttl": 172800,
+                        "class": "IN",
+                        "value": "hera.ns.cloudflare.com."
+                      },
+                      {
+                        "name": "example.com.",
+                        "type": "NS",
+                        "ttl": 172800,
+                        "class": "IN",
+                        "value": "elliott.ns.cloudflare.com."
+                      },
+                      {
+                        "name": "example.com.",
+                        "type": "DS",
+                        "ttl": 86400,
+                        "class": "IN",
+                        "value": "2371 13 2 C988EC423E3880EB8DD8A46FE06CA230EE23F35B578D64E78B29C3E1C83D245A"
+                      },
+                      {
+                        "name": "example.com.",
+                        "type": "RRSIG",
+                        "ttl": 86400,
+                        "class": "IN",
+                        "value": "DS 13 2 86400 20261223013654 20261216002654 65344 com. pREGDsotoyE7S5gIqQF+7Vr3mSJ0QKy5iWDQAF6UhpDL454jYye1WGZ0oZMIiLUEeCJxnha0VBdSA+Q1GqCjjA=="
+                      }
+                    ],
+                    "timings": {
+                      "total": 11
+                    },
+                    "resolver": "d.gtld-servers.net"
+                  },
+                  {
+                    "statusCodeName": "NOERROR",
+                    "statusCode": 0,
+                    "answers": [
+                      {
+                        "name": "example.com.",
+                        "type": "A",
+                        "ttl": 300,
+                        "class": "IN",
+                        "value": "104.20.23.154"
+                      },
+                      {
+                        "name": "example.com.",
+                        "type": "A",
+                        "ttl": 300,
+                        "class": "IN",
+                        "value": "172.66.147.243"
+                      },
+                      {
+                        "name": "example.com.",
+                        "type": "RRSIG",
+                        "ttl": 300,
+                        "class": "IN",
+                        "value": "A 13 2 300 20261219035548 20261217015548 34505 example.com. bfZ01IDQBSFvC0Jar7pPuyeoDU0LtR8yRTEzN7DAiz+drgsIfvCrXGki/yCOQZseL9cxmo7bo6XXTbVFSc2Fmg=="
+                      }
+                    ],
+                    "timings": {
+                      "total": 3
+                    },
+                    "resolver": "elliott.ns.cloudflare.com"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
