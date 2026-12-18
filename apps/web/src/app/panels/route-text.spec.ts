@@ -333,7 +333,7 @@ describe('originStatementText: where the Trace was measured from, and why (#86)'
   });
   const fallback: Warning = {
     code: 'PROBE_LOCATION_FALLBACK',
-    message: 'No Probe was found in GB, so the Route was measured from the default location (North America).',
+    message: "No Probe was found in the Viewer's country, so the Route was measured from the default location (North America).",
     at: '2026-12-17T10:00:00.000Z',
   };
 

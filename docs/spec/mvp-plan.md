@@ -59,7 +59,7 @@ The Docker build step that downloads GeoLite2, `enrichment/` (lookup, plausibili
 
 The `GlobeViewComponent` wrapper around globe.gl, marker and arc mappers, the hop popup, linking between the hop list and the globe, and the dashed arcs over Unplaced Hops.
 
-**Done when:** FR-15 to FR-18 and FR-24 to FR-26 are met.
+**Done when:** FR-15 to FR-18 and FR-24 are met.
 
 ## M8: Replay
 

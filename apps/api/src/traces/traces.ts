@@ -346,7 +346,8 @@ export class Traces {
       try {
         const { origin, warnings } = await run.origin;
         record({ ...current(), origin }, { event: 'origin', data: origin });
-        log.info({ phase: 'tracing', source: traceSource.kind, origin: origin.label }, 'Origin chosen');
+        // Only the kind: where the Probe is would give away the Viewer's country (#86).
+        log.info({ phase: 'tracing', source: traceSource.kind, origin: origin.kind }, 'Origin chosen');
         for (const { code, message } of warnings) this.warn(current, code, message, record);
         for await (const raw of run.hops) {
           const hop = toHop(raw);
@@ -460,7 +461,7 @@ export class Traces {
     const checked = referenceFor(stated, evidence);
     if (checked.doubtful) {
       const statedCity = origin.location.city ?? origin.label;
-      log.info({ phase: 'enriching', origin: origin.label, referenceCity: checked.city, radiusKm: Math.round(checked.radiusKm) }, 'Origin location doubtful');
+      log.info({ phase: 'enriching', radiusKm: Math.round(checked.radiusKm) }, 'Origin location doubtful');
       const message = `The Probe's stated location (${statedCity}) doesn't match its Route; Hops were checked against ${checked.city ?? 'the nearest Hop'} instead.`;
       this.warn(current, 'ORIGIN_LOCATION_DOUBTFUL', message, record);
     }

@@ -258,21 +258,6 @@
           "oklch(84% 0.020 83)",
           "oklch(95% 0.016 83)"
         ]
-      },
-      "viewer-blue": {
-        "role": "secondary",
-        "displayName": "Viewer Blue",
-        "canonical": "#7cb8ff",
-        "tonalRamp": [
-          "oklch(15% 0.068 253)",
-          "oklch(26% 0.083 253)",
-          "oklch(38% 0.098 253)",
-          "oklch(49% 0.113 253)",
-          "oklch(61% 0.113 253)",
-          "oklch(72% 0.098 253)",
-          "oklch(84% 0.083 253)",
-          "oklch(95% 0.068 253)"
-        ]
       }
     },
     "typographyMeta": {

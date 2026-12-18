@@ -116,7 +116,7 @@ describe('GlobalpingTraceSource: choosing the Probe', () => {
     expect(warnings).toEqual([
       {
         code: 'PROBE_LOCATION_FALLBACK',
-        message: 'No Probe was found in AQ, so the Route was measured from the default location (Virginia+US).',
+        message: "No Probe was found in the Viewer's country, so the Route was measured from the default location (Virginia+US).",
       },
     ]);
   });
