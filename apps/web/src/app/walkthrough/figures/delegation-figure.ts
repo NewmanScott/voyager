@@ -8,13 +8,13 @@ import type { DelegationLadder } from '../dns-lesson';
   template: `
     <figure>
       <ol aria-label="Delegation Path">
-        @for (step of ladder().steps; track $index) {
+        @for (reply of ladder().replies; track $index) {
           <li>
-            <span class="zone">{{ step.zone }}</span>
+            <span class="zone">{{ reply.zone }}</span>
             <span class="server">
-              <code>{{ step.server }}</code>
-              <span class="time">{{ step.time }}</span>
-              <span class="note">{{ step.note }}</span>
+              <code>{{ reply.server }}</code>
+              <span class="time">{{ reply.time }}</span>
+              <span class="note">{{ reply.note }}</span>
             </span>
           </li>
         }

@@ -101,11 +101,12 @@ interface DnsResult {
 // It explains the lookup; the Destination still comes from `dns`. `ready` waits for it, but
 // never past the HTTP Check's time limit: a Delegation Path still running then is left out.
 interface DelegationPath {
-  referrals: DelegationStep[];        // from the root down
-  answer: DelegationStep & { alias: string | null }; // alias: the CNAME target; its own servers are not followed
+  referrals: DelegationReply[];       // from the root down
+  answer: DelegationReply & { alias: string | null }; // alias: the CNAME target; its own servers are not followed
 }
 
-interface DelegationStep {
+// One name server's reply: a Referral, or the Answer.
+interface DelegationReply {
   zone: string;                       // with DNS's trailing dot: ".", "com.", "example.com."
   server: string;                     // the name server asked, e.g. "l.root-servers.net"
   ip: string | null;                  // null when the Probe's output did not show it

@@ -191,17 +191,17 @@ export const TraceSourceKind = z.enum(['globalping', 'local', 'fake']);
 export type TraceSourceKind = z.infer<typeof TraceSourceKind>;
 
 /**
- * One server on the Delegation Path: the zone it speaks for, its name, its address and how long
- * it took to reply to the Probe. `zone` keeps DNS's trailing dot (`.`, `com.`, `example.com.`).
+ * One name server's reply on the Delegation Path, a Referral or the Answer: the zone it speaks
+ * for, its name, its address and how long it took to reply to the Probe. `zone` keeps DNS's trailing dot (`.`, `com.`, `example.com.`).
  */
-export const DelegationStep = z.object({
+export const DelegationReply = z.object({
   zone: z.string(),
   server: z.string(),
   /** `null` when the Probe's output did not show the address it asked. */
   ip: z.string().nullable(),
   timeMs: z.number().nonnegative(),
 });
-export type DelegationStep = z.infer<typeof DelegationStep>;
+export type DelegationReply = z.infer<typeof DelegationReply>;
 
 /**
  * The Delegation Path of the Target's hostname, measured by the Probe: each Referral from the
@@ -209,8 +209,8 @@ export type DelegationStep = z.infer<typeof DelegationStep>;
  * that name's own servers are not followed.
  */
 export const DelegationPath = z.object({
-  referrals: z.array(DelegationStep),
-  answer: DelegationStep.extend({ alias: z.string().nullable() }),
+  referrals: z.array(DelegationReply),
+  answer: DelegationReply.extend({ alias: z.string().nullable() }),
 });
 export type DelegationPath = z.infer<typeof DelegationPath>;
 
