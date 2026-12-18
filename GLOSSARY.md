@@ -114,10 +114,6 @@ _Avoid_: Reference point, corrected Origin
 The person using Voyager in a browser.
 _Avoid_: User, client, visitor
 
-**Viewer Location**:
-The Viewer's approximate position, shown only when the Viewer asks, as a reference marker labelled "You (not the trace origin)", joined to nothing. It comes from the browser's geolocation, or, when that gives none, from the Viewer's IP in GeoLite2 City; either way it is rounded to 0.1°. Known only to a country, it is named, not drawn. It is never the Origin of a Trace.
-_Avoid_: User location, origin, home
-
 ## Visualisation
 
 **Replay**:

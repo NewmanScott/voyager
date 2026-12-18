@@ -26,7 +26,6 @@ import { MAX_ALTITUDE, framePoints, isBehindGlobe } from './framing';
 import { RenderOnDemand } from './render-on-demand';
 import { ARC_ALTITUDE_AUTO_SCALE, type PacketPoint } from './replay';
 import { REPLAY_HINT } from '../panels/replay-controls';
-import type { ViewerMarker } from '../viewer/viewer-location';
 
 /**
  * A request to point the camera at a Hop (by TTL position). Each request is a new object, so asking
@@ -263,8 +262,6 @@ export class GlobeViewComponent {
   readonly routeReady = input(false);
   /** There is a Replay, so the caption says what it is (#68). */
   readonly replaying = input(false);
-  /** The Viewer Location's marker: apart from the Route, joined to nothing (FR-15); `null` without a point. */
-  readonly viewer = input<ViewerMarker | null>(null);
   readonly markerClick = output<GlobeMarker>();
   readonly markerHover = output<GlobeMarker | null>();
   /** A Hop picked from a shaded country's list, to open its popup (FR-17). */
@@ -391,16 +388,14 @@ export class GlobeViewComponent {
       this.renders?.wakeForNewData(DATA_RENDER_MS);
     });
 
-    // The elements on the globe change only with the Route, the popup and the Viewer Location, never
+    // The elements on the globe change only with the Route and the popup, never
     // with a Replay frame: the packet is placed apart from them (#68, #77).
     effect(() => {
       const globe = this.globe();
       if (globe === null) return;
       const anchor = popupPoint(this.markers(), this.shaded(), this.clickedAt);
       const open = this.openShadedCountry() === null ? null : this.openCountry();
-      const viewer = this.viewer();
       const elements = [
-        ...(viewer === null ? [] : [this.viewerElement(viewer)]),
         ...this.markers().map((marker) => this.markerElement(marker)),
         ...this.labels().map((gap) => this.gapLabel(gap)),
         ...(anchor === null ? [] : [this.popupAnchor(anchor)]),
@@ -452,20 +447,6 @@ export class GlobeViewComponent {
       if (framedRoute || route.length === 0) return;
       framedRoute = true;
       this.turn(globe, framePoints(route, ROUTE_MIN_ALTITUDE));
-    });
-
-    // The Viewer asked to see where they are: once it is found, turn there, or, with a Route drawn,
-    // frame the Route and it together, so the Route is never pushed out of view (#26).
-    let showingViewer = false;
-    effect(() => {
-      const globe = this.globe();
-      const viewer = this.viewer();
-      if (globe === null) return;
-      if (viewer !== null && !showingViewer) {
-        const route = untracked(() => this.markers()).map(({ lat, lng }) => ({ lat, lng }));
-        this.turn(globe, route.length === 0 ? viewer.point : framePoints([...route, viewer.point], globe.pointOfView().altitude));
-      }
-      showingViewer = viewer !== null;
     });
 
     // Only a new focus request moves the camera: Hops that arrive later must not pull it back.
@@ -593,23 +574,6 @@ export class GlobeViewComponent {
       this.placed.set(key, placed);
     }
     placed.point = point;
-    return placed;
-  }
-
-  /** The Replay's packet: decoration, as the hop list carries the same Route (NFR-4). */
-  /**
-   * The Viewer Location: not a Hop marker, so it can't be clicked, selected or replayed. Its label
-   * says it is not where the Trace starts (FR-15, ADR-0003).
-   */
-  private viewerElement({ point, label }: ViewerMarker): GlobeElement {
-    const placed = this.place('viewer', point, () => {
-      const element = document.createElement('span');
-      element.className = 'globe-viewer';
-      element.setAttribute('role', 'img');
-      return element;
-    });
-    placed.element.setAttribute('aria-label', label);
-    placed.element.title = label;
     return placed;
   }
 

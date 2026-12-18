@@ -1,6 +1,6 @@
 import { framePoints, isBehindGlobe } from './framing';
 
-describe('framePoints: one camera view that shows every point, such as the Route and the Viewer Location (#26)', () => {
+describe('framePoints: one camera view that shows every point, such as a Route (#26)', () => {
   it('aims between the points and raises the camera until both fit', () => {
     const view = framePoints([{ lat: 0, lng: 0 }, { lat: 0, lng: 60 }], 1);
 

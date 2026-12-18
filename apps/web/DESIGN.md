@@ -19,7 +19,6 @@ colors:
   ocean: "#131c36"
   land-outline: "#4f7d70"
   packet: "#fff4e0"
-  viewer-blue: "#7cb8ff"
 typography:
   name:
     fontFamily: "system-ui, sans-serif"
