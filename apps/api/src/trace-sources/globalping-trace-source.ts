@@ -84,7 +84,7 @@ function measurementOf<R>(result: z.ZodType<R>): z.ZodType<Measurement<R>> {
 }
 
 /** One name server's reply in a `dns` measurement with `trace`: `resolver` is the server asked. */
-const DnsHop = z.object({
+const DnsReply = z.object({
   resolver: z.string(),
   answers: z.array(z.object({ name: z.string(), type: z.string(), value: z.string() })),
   timings: z.object({ total: z.number().nonnegative() }),
@@ -94,7 +94,7 @@ const DnsResult = z.object({
   status: z.enum(['in-progress', 'finished', 'failed', 'offline']),
   /** dig's own output: the only place it shows the address of each server it asked. */
   rawOutput: z.string().nullable().optional(),
-  hops: z.array(DnsHop).default([]),
+  hops: z.array(DnsReply).default([]),
 });
 type DnsResult = z.infer<typeof DnsResult>;
 
@@ -220,11 +220,15 @@ const RECEIVED_LINE = /^;; Received \d+ bytes from ([^#\s]+)#\d+\(([^)]+)\)/gm;
 /** A name without DNS's trailing dot. */
 const withoutRoot = (name: string) => (name.endsWith('.') ? name.slice(0, -1) : name);
 
+/** Whether two DNS names are the same name: case and the trailing dot don't count. */
+const sameName = (a: string, b: string) => withoutRoot(a).toLowerCase() === withoutRoot(b).toLowerCase();
+
 /**
  * A settled `dns` result with `trace` as the Delegation Path of `hostname`, or `null` when it
- * isn't one. Hop 0 is the Probe's own resolver listing the root servers, and is left out; each
- * later hop is a reply from the server it names, speaking for the zone the hop before it delegated
- * to. The last hop is the Answer, and must answer for `hostname`; a CNAME there is its alias.
+ * isn't one. Globalping calls each reply a hop. Reply 0 is the Probe's own resolver listing the
+ * root servers, and is left out; each later reply is from the server it names, speaking for the
+ * zone the reply before it delegated to. The last reply is the Answer, and must answer for
+ * `hostname`; a CNAME there is its alias.
  */
 function toDelegationPath(result: DnsResult, hostname: string): DelegationPath | null {
   const [listing, ...asked] = result.hops;
@@ -232,18 +236,18 @@ function toDelegationPath(result: DnsResult, hostname: string): DelegationPath |
   // dig lists the replies in the order it received them, so each server's line is the next one naming it.
   let received = [...(result.rawOutput ?? '').matchAll(RECEIVED_LINE)];
   const replies: DelegationReply[] = [];
-  for (const [i, hop] of asked.entries()) {
+  for (const [i, reply] of asked.entries()) {
     const zone = result.hops[i]?.answers.find((answer) => answer.type === 'NS')?.name;
     if (zone === undefined) return null;
-    const at = received.findIndex((line) => line[2] === hop.resolver);
+    const at = received.findIndex((line) => line[2] !== undefined && sameName(line[2], reply.resolver));
     const ip = received[at]?.[1] ?? null;
     if (at !== -1) received = received.slice(at + 1);
-    replies.push({ zone, server: hop.resolver, ip, timeMs: hop.timings.total });
+    replies.push({ zone, server: reply.resolver, ip, timeMs: reply.timings.total });
   }
   const answer = replies.at(-1);
   const answering = asked.at(-1);
   if (answer === undefined || answering === undefined || replies.length < 2) return null;
-  const forHostname = answering.answers.filter((record) => withoutRoot(record.name) === withoutRoot(hostname));
+  const forHostname = answering.answers.filter((record) => sameName(record.name, hostname));
   const cname = forHostname.find((record) => record.type === 'CNAME');
   if (cname === undefined && !forHostname.some((record) => record.type === 'A')) return null;
   return { referrals: replies.slice(0, -1), answer: { ...answer, alias: cname === undefined ? null : withoutRoot(cname.value) } };
@@ -341,7 +345,7 @@ export class GlobalpingTraceSource implements TraceSource {
    * Measures the Delegation Path of the Target's hostname as a `dns` measurement with `trace` on
    * the `mtr` measurement's Probe, or `null` for an IP-literal Target or a result that isn't one.
    * It stops with `httpCheckSignal`. Errors never name the servers asked: they would show where
-   * the Probe is (security.md §8).
+   * the Probe is (security.md §9).
    */
   private async runDelegationPath(request: TraceSourceRequest, mtrId: string): Promise<DelegationPath | null> {
     const hostname = request.delegationHostname;
