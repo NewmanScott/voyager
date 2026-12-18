@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { TraceRecording, type HttpCheck, type RawHop } from '@voyager/contracts';
+import { TraceRecording, type DelegationPath, type HttpCheck, type RawHop } from '@voyager/contracts';
 import { RECORDINGS_DIR } from '@voyager/contracts/recordings';
 import {
   TraceSourceUnavailable,
@@ -30,6 +30,10 @@ export interface FakeTraceSourceOptions {
   stallHttpCheck?: boolean;
   /** Tests: the HTTP Check can't be run, as when Globalping refuses it. */
   failHttpCheck?: boolean;
+  /** Tests: the Delegation Path never settles, until the HTTP Check's signal aborts. */
+  stallDelegationPath?: boolean;
+  /** Tests: the Delegation Path can't be measured. */
+  failDelegationPath?: boolean;
 }
 
 /**
@@ -52,6 +56,7 @@ export class FakeTraceSource implements TraceSource {
       hops: this.play(hops, request.signal),
       httpCheck: this.check(request.httpCheckSignal),
       httpCheckWarnings: [],
+      delegationPath: this.delegationPath(request),
     };
   }
 
@@ -59,6 +64,13 @@ export class FakeTraceSource implements TraceSource {
     if (this.options.stallHttpCheck) await delay(FOREVER_MS, undefined, { signal });
     if (this.options.failHttpCheck) throw new TraceSourceUnavailable('The recording was told to fail the HTTP Check.');
     return this.options.recording.httpCheck;
+  }
+
+  private async delegationPath({ delegationHostname, httpCheckSignal }: TraceSourceRequest): Promise<DelegationPath | null> {
+    if (delegationHostname === null) return null;
+    if (this.options.stallDelegationPath) await delay(FOREVER_MS, undefined, { signal: httpCheckSignal });
+    if (this.options.failDelegationPath) throw new TraceSourceUnavailable('The recording was told to fail the Delegation Path.');
+    return this.options.recording.delegationPath ?? null;
   }
 
   private async *play(hops: RawHop[], signal: AbortSignal): AsyncGenerator<RawHop> {

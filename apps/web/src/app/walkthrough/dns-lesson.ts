@@ -1,7 +1,7 @@
-import type { DnsResult } from '@voyager/contracts';
+import type { DelegationPath, DelegationStep, DnsResult, Origin } from '@voyager/contracts';
 import { isRunning } from '../trace/client-phase';
 import type { ReadyLessonBase, WaitingLesson, WalkthroughTrace } from './lesson';
-import { lookedUpBy } from './measurer';
+import { lookedUpBy, routeMeasurer } from './measurer';
 import { counted } from './wording';
 
 /** The DNS Lesson (#61): how the Target's name became the Destination's address. */
@@ -15,10 +15,29 @@ export interface DnsRow {
   destination: boolean;
 }
 
+/** One name server the Probe asked, on the Delegation Path's ladder. */
+export interface DelegationRow {
+  /** The zone it answers for, as read aloud: "root", ".com", "example.com". */
+  zone: string;
+  server: string;
+  /** How long it took to answer, its number kept on one line with its unit. */
+  time: string;
+  /** What it said: a Referral to the next zone, or the Answer. */
+  note: string;
+}
+
+/** The Delegation Path as the DNS Lesson shows it (#92): its own measurer, apart from the lookup's. */
+export interface DelegationLadder {
+  measuredBy: string;
+  steps: DelegationRow[];
+}
+
 export interface DnsLesson extends ReadyLessonBase {
   id: 'dns';
   /** The hostname, each alias in chain order, then every address found. */
   records: DnsRow[];
+  /** `null` when the Trace has no Delegation Path: the Lesson then reads as it would without one. */
+  delegation: DelegationLadder | null;
 }
 
 const DNS_TITLE = 'DNS';
@@ -97,6 +116,43 @@ function lookupTime(durationMs: number): string {
   return durationMs < 0.5 ? 'under 1\u00a0ms' : `${Math.round(durationMs)}\u00a0ms`;
 }
 
+/** A zone as read aloud: the root is "root", a top-level domain keeps its dot, "com." becomes ".com". */
+function zoneName(zone: string): string {
+  const name = zone.replace(/\.$/, '');
+  if (name === '') return 'root';
+  return name.includes('.') ? name : `.${name}`;
+}
+
+function delegationLadder(path: DelegationPath, origin: Origin | null): DelegationLadder {
+  const measurer = routeMeasurer(origin);
+  const zones = [...path.referrals, path.answer].map((step) => zoneName(step.zone));
+  const row = (step: DelegationStep, note: string): DelegationRow => ({
+    zone: zoneName(step.zone),
+    server: step.server,
+    time: lookupTime(step.timeMs),
+    note,
+  });
+  return {
+    measuredBy: measurer.line ?? `Measured by ${measurer.name}`,
+    steps: [
+      ...path.referrals.map((step, index) => row(step, `Referred the Probe to the servers for ${zones[index + 1]}.`)),
+      row(
+        path.answer,
+        path.answer.alias === null ? 'The Answer.' : `An alias for ${path.answer.alias}; its own servers aren't shown.`,
+      ),
+    ],
+  };
+}
+
+/** The Delegation Path told as one sentence: who the Probe asked, in turn. */
+function delegationText(path: DelegationPath): string {
+  const asked = [...path.referrals, path.answer].map((step) => {
+    const zone = zoneName(step.zone);
+    return zone === 'root' ? 'a root server' : `the servers for ${zone}`;
+  });
+  return `The Probe also asked the name servers itself, one level at a time: ${asked.join(', then ')}, which gave the Answer.`;
+}
+
 export function dnsLesson(trace: WalkthroughTrace): DnsLesson | WaitingLesson | null {
   const { dns, target } = trace;
   if (target === null || trace.destination?.foundBy === 'ipLiteral') return null;
@@ -125,6 +181,7 @@ export function dnsLesson(trace: WalkthroughTrace): DnsLesson | WaitingLesson | 
       ? null
       : `The answer for ${dns.destinationIp} came with a TTL of ${counted(ttl, 'second', 'seconds')}: resolvers may reuse it for that long before asking DNS again.`,
     asker,
+    trace.delegationPath === null ? null : delegationText(trace.delegationPath),
   ].filter((paragraph) => paragraph !== null);
   return {
     id: 'dns',
@@ -135,5 +192,6 @@ export function dnsLesson(trace: WalkthroughTrace): DnsLesson | WaitingLesson | 
     whatHappened,
     howItWorks: DNS_HOW_IT_WORKS,
     records: dnsRows(target.hostname, dns),
+    delegation: trace.delegationPath === null ? null : delegationLadder(trace.delegationPath, trace.origin),
   };
 }

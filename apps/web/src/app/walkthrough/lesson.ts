@@ -13,7 +13,7 @@ import type { DestinationView } from '../trace/trace-store';
  * or the IP-literal Target, `null` until known. `failure` is the code of a failed Trace (`null` for
  * one that failed with none), and `anycast` whether Enrichment found the Destination to be anycast.
  */
-export type WalkthroughTrace = Pick<Trace, 'dns' | 'origin' | 'summary' | 'httpCheck'> & {
+export type WalkthroughTrace = Pick<Trace, 'dns' | 'delegationPath' | 'origin' | 'summary' | 'httpCheck'> & {
   phase: ClientPhase;
   target: Target | null;
   destination: DestinationView | null;

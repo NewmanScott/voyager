@@ -85,6 +85,7 @@ const run = source.start({
   hostname,
   scheme,
   path: values.path,
+  delegationHostname: values.host ?? null,
   viewerCountry: country,
   signal,
   httpCheckSignal: AbortSignal.any([signal, AbortSignal.timeout(config.httpCheckTimeoutMs)]),

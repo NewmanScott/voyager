@@ -1,4 +1,4 @@
-import type { CountryCode, FailureCode, Hop, HttpCheck, Origin, RawHop, TraceSourceKind, WarningCode } from '@voyager/contracts';
+import type { CountryCode, DelegationPath, FailureCode, Hop, HttpCheck, Origin, RawHop, TraceSourceKind, WarningCode } from '@voyager/contracts';
 import { classify, type AllowedIp } from '../ip-policy/ip-policy.js';
 
 /** What a Trace Source needs to measure one Trace (architecture.md §3.2). */
@@ -10,12 +10,14 @@ export interface TraceSourceRequest {
   scheme: 'http' | 'https';
   /** The Target's path and query. */
   path: string;
+  /** The hostname whose Delegation Path the Probe measures; `null` for an IP-literal Target, which has none. */
+  delegationHostname: string | null;
   /** Where the Probe should be. `null` when unknown. */
   viewerCountry: CountryCode | null;
   signal: AbortSignal;
   /**
-   * Stops the HTTP Check alone: aborts with `signal`, when the HTTP Check's own timeout
-   * (`HTTP_CHECK_TIMEOUT_MS`) passes, or once the Trace no longer needs it.
+   * Stops the HTTP Check and the Delegation Path, not the Route: aborts with `signal`, when the
+   * HTTP Check's own timeout (`HTTP_CHECK_TIMEOUT_MS`) passes, or once the Trace no longer needs them.
    */
   httpCheckSignal: AbortSignal;
 }
@@ -55,6 +57,11 @@ export interface TraceRun {
    * arise. They hold whatever the HTTP Check's outcome, even if it fails or is stopped.
    */
   httpCheckWarnings: readonly SourceWarning[];
+  /**
+   * The Delegation Path of `delegationHostname`, measured alongside the Route; stops with
+   * `httpCheckSignal`. `null` when there is no hostname or this source measures none. May reject.
+   */
+  delegationPath: Promise<DelegationPath | null>;
 }
 
 /** Discovers the Hops of a Trace. One is chosen by configuration; there is never a fallback (ADR-0002). */

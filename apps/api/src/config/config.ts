@@ -52,6 +52,9 @@ const EnvSchema = z.object({
     .string()
     .regex(/^[a-z0-9-]+$/, { error: 'must be a recording name such as reachable' })
     .default('reachable'),
+  // `true` answers DNS from the recorded zone (FAKE_DNS_ZONE) instead of the system resolver, so a
+  // hostname Target plays back with no real lookup, as e2e needs. Only beside the fake Trace Source.
+  FAKE_DNS: z.enum(['true', 'false']).default('false'),
   GLOBALPING_API_URL: apiUrl.default('https://api.globalping.io/v1'),
   // Optional secret: without it Globalping is called unauthenticated, with lower limits. Empty
   // (as in .env.example) means unset.
@@ -75,6 +78,10 @@ const EnvSchema = z.object({
   // A played-back Route shown as a real one would misrepresent it (ADR-0002).
   path: ['TRACE_SOURCE'],
   error: 'fake is for development and tests only, never production',
+}).refine((env) => env.FAKE_DNS === 'false' || env.TRACE_SOURCE === 'fake', {
+  // A recorded answer beside a real Route would draw the Route to a Destination it never reached.
+  path: ['FAKE_DNS'],
+  error: 'FAKE_DNS=true needs TRACE_SOURCE=fake',
 });
 
 const ConfigSchema = EnvSchema.transform((env) => ({
@@ -97,6 +104,8 @@ const ConfigSchema = EnvSchema.transform((env) => ({
   traceSource: env.TRACE_SOURCE,
   /** The recording `TRACE_SOURCE=fake` plays back. */
   fakeRecording: env.FAKE_RECORDING,
+  /** DNS answers from the recorded zone instead of the system resolver (`TRACE_SOURCE=fake` only). */
+  fakeDns: env.FAKE_DNS === 'true',
   /** How `GlobalpingTraceSource` reaches Globalping and where it measures from by default. */
   globalping: {
     apiUrl: env.GLOBALPING_API_URL,

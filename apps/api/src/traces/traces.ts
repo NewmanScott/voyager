@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
 import type {
   CountryCode,
+  DelegationPath,
   Destination,
   DnsResult,
   FailureCode,
@@ -132,6 +133,7 @@ function newTrace(id: string, target: Target, createdAt: string): Trace {
     expiresAt: null,
     source: null,
     dns: null,
+    delegationPath: null,
     destination: null,
     origin: null,
     hops: [],
@@ -334,12 +336,16 @@ export class Traces {
         hostname: target.hostname,
         scheme: target.scheme,
         path: `${url.pathname}${url.search}`,
+        // An IP-literal Target was not resolved, so it has no Delegation Path.
+        delegationHostname: current().dns === null ? null : target.hostname,
         viewerCountry: viewer.country,
         signal,
         httpCheckSignal,
       });
       // Settles on its own, alongside the Route; awaited during `enriching`.
       const httpCheck = this.settleHttpCheck(run, signal, httpCheckSignal, log);
+      // Settles alongside the Route too, within the HTTP Check's time limit; recorded just before it.
+      const delegationPath = this.settleDelegationPath(run.delegationPath, httpCheckSignal, log);
 
       /** Why the Route stopped early, if it did: kept, not failed, once a Hop has arrived (PRD principle 4). */
       let truncatedBecause: string | null = null;
@@ -387,6 +393,8 @@ export class Traces {
         this.warn(current, 'IPMAP_UNAVAILABLE', 'RIPE IPmap could not be reached, so Hops were placed from their hostnames and GeoLite2 alone.', record);
       }
       this.enrich(current, ipmap, destinationIp, record, log);
+      const path = await delegationPath;
+      if (path !== null) record({ ...current(), delegationPath: path }, { event: 'delegationPath', data: path });
       const settled = await httpCheck;
       if (settled !== null) this.recordHttpCheck(current, settled, record, log);
       if (signal.reason instanceof Shutdown) throw signal.reason;
@@ -496,6 +504,25 @@ export class Traces {
     }
     if (signal.reason instanceof Shutdown) return null;
     return settled(unansweredCheck('timeout'));
+  }
+
+  /**
+   * The Delegation Path once it settles, or `null` when there is none, it could not be measured, or
+   * `httpCheckSignal` stopped it first. Never rejects: a missing Delegation Path is left out quietly.
+   */
+  private async settleDelegationPath(
+    delegationPath: Promise<DelegationPath | null>,
+    httpCheckSignal: AbortSignal,
+    log: FastifyBaseLogger,
+  ): Promise<DelegationPath | null> {
+    try {
+      const path = await untilAborted(delegationPath, httpCheckSignal);
+      if (path === null && httpCheckSignal.aborted) log.info({ phase: 'enriching' }, 'Delegation Path stopped before it was measured');
+      return path;
+    } catch (error) {
+      log.warn({ err: error }, 'Delegation Path could not be measured');
+      return null;
+    }
   }
 
   /** Emits the HTTP Check, its Warnings, and `HTTP_CHECK_FAILED` if it got no response. */

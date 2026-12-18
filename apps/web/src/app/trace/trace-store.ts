@@ -8,6 +8,7 @@ import {
   TRACES_ROUTE,
   checkTargetUrl,
   type Destination,
+  type DelegationPath,
   type DnsResult,
   type Hop,
   type HttpCheck,
@@ -58,6 +59,7 @@ export class TraceStore {
   private readonly phaseSignal = signal<ClientPhase>('idle');
   private readonly targetSignal = signal<Target | null>(null);
   private readonly dnsSignal = signal<DnsResult | null>(null);
+  private readonly delegationPathSignal = signal<DelegationPath | null>(null);
   /** The IPv4-literal Target of the followed Trace: its Destination, as no `dns` event will come. */
   private readonly literalDestinationSignal = signal<string | null>(null);
   private readonly originSignal = signal<Origin | null>(null);
@@ -73,6 +75,8 @@ export class TraceStore {
   /** The normalised Target of the followed Trace: set once the API has accepted it, never for a refused one. */
   readonly target = this.targetSignal.asReadonly();
   readonly dns = this.dnsSignal.asReadonly();
+  /** The name servers the Probe asked in turn for the Target's hostname; set when it was measured. */
+  readonly delegationPath = this.delegationPathSignal.asReadonly();
   /**
    * The Origin: the network location the Trace is measured from, a Globalping Probe or the API
    * server when it traces locally. Set once the Trace Source has said.
@@ -117,6 +121,7 @@ export class TraceStore {
     this.phaseSignal.set('submitting');
     this.targetSignal.set(null);
     this.dnsSignal.set(null);
+    this.delegationPathSignal.set(null);
     this.literalDestinationSignal.set(null);
     this.originSignal.set(null);
     this.warningsSignal.set([]);
@@ -179,6 +184,9 @@ export class TraceStore {
       case 'dns':
         this.dnsSignal.set(event.data);
         return;
+      case 'delegationPath':
+        this.delegationPathSignal.set(event.data);
+        return;
       case 'warning':
         this.warningsSignal.update((warnings) => [...warnings, event.data]);
         return;
@@ -196,6 +204,7 @@ export class TraceStore {
         this.phaseSignal.set(event.data.phase);
         this.targetSignal.set(event.data.target);
         this.dnsSignal.set(event.data.dns);
+        this.delegationPathSignal.set(event.data.delegationPath);
         this.originSignal.set(event.data.origin);
         this.warningsSignal.set(event.data.warnings);
         this.hopsSignal.set(event.data.hops);
