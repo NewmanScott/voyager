@@ -1,4 +1,17 @@
-import type { Destination, GeoLocation, Hop, NetworkInfo, Origin, Placement, PlacementSource, Rtt, TraceSummary } from '@voyager/contracts';
+import {
+  CountryCode,
+  type Destination,
+  type GeoLocation,
+  type Hop,
+  type NetworkInfo,
+  type Origin,
+  type Placement,
+  type PlacementSource,
+  type Rtt,
+  type TraceSummary,
+  type Warning,
+} from '@voyager/contracts';
+import { countryNameInSentence } from '../core/country-name';
 import type { HopSelection } from '../trace/selection';
 
 /** One row of the hop list, as text. */
@@ -181,6 +194,28 @@ export function originDetails({ label, network, location }: Origin): HopDetails 
     source: null,
     reason: null,
   };
+}
+
+/** Why a Probe in the Viewer's country: the only use of it, said where the Probe is named (#86, security.md §9). */
+const VIEWER_COUNTRY_USE =
+  'Voyager looks your country up on its own server, uses it only to choose the Probe, and never stores it.';
+
+/**
+ * Where the Trace was measured from, and why there: the Viewer's country, or the default location when
+ * `PROBE_LOCATION_FALLBACK` says the country had no Probe or wasn't known (#86).
+ */
+export function originStatementText(origin: Origin, warnings: readonly Warning[]): string {
+  if (origin.kind === 'server') return `Measured from Voyager's own server (${origin.label}).`;
+  const code = CountryCode.safeParse(origin.location.country);
+  const probe = code.success ? `a Probe in ${countryNameInSentence(code.data)}` : origin.label;
+  if (warnings.some((warning) => warning.code === 'PROBE_LOCATION_FALLBACK')) {
+    return (
+      `Measured from ${probe}, Voyager's default location, because your country had no Probe ` +
+      "or couldn't be told from your IP address."
+    );
+  }
+  const why = code.success ? 'the country your IP address is in' : 'chosen by the country your IP address is in';
+  return `Measured from ${probe}, ${why}. ${VIEWER_COUNTRY_USE}`;
 }
 
 /** What a popup is read from: the parts of the current Trace a selection can name. */

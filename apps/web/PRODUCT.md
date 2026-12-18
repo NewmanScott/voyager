@@ -55,7 +55,7 @@ A live, real measurement, not an illustration. Every Hop, location and timing co
 ## Product Principles
 
 1. **Never fabricate.** Hops, locations and timings are shown only when measured or looked up. Missing data is shown as missing, with a reason.
-2. **Name the vantage point.** Every Trace states its Origin. Viewer Location is never presented as, or connected to, the Origin.
+2. **Name the vantage point.** Every Trace states its Origin and why it was measured from there. Voyager never asks for or shows where the Viewer is (#86).
 3. **Replay, not capture.** The animation is a Replay of measured data and is labelled that way.
 4. **Fail softly.** A Trace fails only when there is nothing honest to show. Everything else is a Warning.
 5. **The globe is the hero.** The globe stays the centre of the page, and the panels support it. The Walkthrough is a supporting panel, not a separate page.

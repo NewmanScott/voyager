@@ -57,10 +57,10 @@ Severity: **MUST** rules are hard violations. **SHOULD** rules are judgement cal
 
 ## 7. Frontend (`apps/web`)
 
-- **MUST** let only `TraceStore` talk to the Trace endpoints (and only `HealthWarmup` to `/health`, `ViewerLocationService` to `/viewer-location`). Components read their signals and call their methods.
+- **MUST** let only `TraceStore` talk to the Trace endpoints (and only `HealthWarmup` to `/health`). Components read their signals and call their methods.
 - **MUST** use Angular standalone components, signals and zoneless change detection. No NgModules, no `zone.js`, no RxJS-based state stores (RxJS for an `HttpClient` call is fine).
 - **MUST** keep logic out of components: mapping a Trace to globe markers and arcs and computing replay positions happen in pure functions with unit tests. `GlobeViewComponent` is a thin adapter over globe.gl (ADR-0001).
-- **MUST** keep the Viewer's browser geolocation in the browser, rounded to 0.1°. It is never sent to the API (security §9).
+- **MUST NOT** ask the browser for the Viewer's location: Voyager shows where a Trace was measured from, never where the Viewer is (#86, security §9).
 - **SHOULD** build controls and overlays from Angular CDK + Tailwind; NGXUI is decorative only (ADR-0001).
 - **SHOULD** keep the no-WebGL path working: the hop list must show the whole Trace without the globe (FR-27).
 
@@ -76,7 +76,7 @@ Severity: **MUST** rules are hard violations. **SHOULD** rules are judgement cal
 
 - **MUST** log with pino JSON, with the request ID and (where there is one) the Trace ID.
 - **MUST NOT** log a Viewer IP, except as the truncated salted hash. Never log secrets, tokens or full request headers.
-- **SHOULD** log Phase durations, the Trace Source, the Probe location and codes. That's what makes a production failure debuggable.
+- **SHOULD** log Phase durations, the Trace Source, the Origin's kind and codes, never where the Probe is (#86). That's what makes a production failure debuggable.
 
 ## 10. Config
 

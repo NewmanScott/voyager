@@ -43,19 +43,6 @@ Returns a `Trace` snapshot (§3). `404` `TRACE_NOT_FOUND` if the Trace never exi
 
 Cancels a running Trace and frees its concurrency slot. Returns `204`. On a Trace that has already finished, it deletes the Trace early and still returns `204`. Returns `404` if the Trace is unknown.
 
-### `GET /viewer-location`
-
-```json
-// 200
-{ "source": "ip", "city": "Leeds", "country": "GB", "point": { "lat": 53.8, "lng": -1.5 }, "accuracyRadiusKm": 50 }
-// 200 when only the country is known (GeoLite2 keeps a point only for a city-level answer)
-{ "source": "ip", "city": null, "country": "BT", "point": null, "accuracyRadiusKm": null }
-// 200 when nothing is known, including in development without the GeoLite2 databases
-{ "source": "ip", "city": null, "country": null, "point": null, "accuracyRadiusKm": null }
-```
-
-A `ViewerLocation` (§3) from the client IP Fastify derives through `TRUST_PROXY_HOPS` (the same as `POST /traces`; client headers are never read), looked up in GeoLite2 City only, never RIPE IPmap. The point is rounded to 0.1° on the server. It is always `source: 'ip'`: `browser` is a location the web app found itself, which never reaches the API. A local lookup, so it has no rate limit of its own. The IP is never logged (security.md §9).
-
 ### `GET /health`
 
 `200 { "status": "ok", "version": "<git sha>" }`. Reveals nothing about internals.
@@ -129,10 +116,6 @@ interface GeoLocation {
   country: string | null;             // ISO 3166-1 alpha-2
   point: GeoPoint | null;
   accuracyRadiusKm: number | null;
-}
-
-interface ViewerLocation extends GeoLocation {
-  source: 'ip' | 'browser';           // the API only answers 'ip'; 'browser' never leaves the browser
 }
 
 interface Rtt { minMs: number; avgMs: number; maxMs: number; samples: number }

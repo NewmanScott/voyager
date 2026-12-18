@@ -30,16 +30,13 @@ import { HopStrip } from './panels/hop-strip';
 import { HttpCheckPanel } from './panels/http-check-panel';
 import { PhaseIndicator } from './panels/phase-indicator';
 import { ReplayControls } from './panels/replay-controls';
-import { selectionDetails } from './panels/route-text';
+import { originStatementText, selectionDetails } from './panels/route-text';
 import { SheetHandle } from './panels/sheet-handle';
 import { TraceSummaryPanel } from './panels/trace-summary';
-import { ViewerLocationControl } from './panels/viewer-location-control';
 import { type ViewerTab, ViewerTabs, viewerTabId } from './panels/viewer-tabs';
 import type { FailureAction } from './trace/failure-messages';
 import type { HopSelection } from './trace/selection';
 import { TraceStore } from './trace/trace-store';
-import { viewerLocationView } from './viewer/viewer-location';
-import { ViewerLocationService } from './viewer/viewer-location-service';
 import type { LessonId } from './walkthrough/lesson';
 import { firstReadyLesson, lessonHop, readyLesson, walkthrough } from './walkthrough/walkthrough';
 import { WalkthroughPanel } from './walkthrough/walkthrough-panel';
@@ -63,7 +60,6 @@ import { hopExplanations } from './walkthrough/hop-explanations';
     GlobeViewComponent,
     GlobeFallback,
     ReplayControls,
-    ViewerLocationControl,
     WalkthroughPanel,
     ViewerTabs,
     SheetHandle,
@@ -129,9 +125,11 @@ export class App {
     return clock === null || !this.replayable() ? null : replayCurrentHop(this.replaySegments(), clock.elapsedMs);
   });
 
-  protected readonly viewerLocation = inject(ViewerLocationService);
-  /** The Viewer Location's marker and text: apart from the Route, so no arc and no Replay reach it (FR-15). */
-  protected readonly viewerLocationView = computed(() => viewerLocationView(this.viewerLocation.state()));
+  /** Where the Trace was measured from, and why there; `null` until the Origin is known (#86). */
+  protected readonly originStatement = computed(() => {
+    const origin = this.trace.origin();
+    return origin === null ? null : originStatementText(origin, this.trace.warnings());
+  });
 
   /** The camera turns to a Hop each time the Viewer opens its popup, even the one already open (FR-14). */
   protected readonly focusedHopId = signal<HopFocus | null>(null);

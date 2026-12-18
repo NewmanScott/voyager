@@ -7,4 +7,3 @@ export * from './url.js';
 export * from './target-rules.js';
 export * from './trace-recording.js';
 export * from './natural-earth.js';
-export * from './viewer-location.js';

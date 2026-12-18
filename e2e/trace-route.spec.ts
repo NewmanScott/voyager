@@ -53,6 +53,8 @@ test('submitting a Target streams its Route into the hop list until the Trace is
   await openTab(page, 'Trace');
   await expect(page.getByText('1 of 3 Responding Hops could not be placed on the globe')).toBeVisible();
 
+  // The Trace tab says where the Route was measured from, and why there (#86).
+  await expect(page.getByRole('region', { name: 'Origin' })).toContainText('Measured from ');
   const summary = page.getByRole('region', { name: 'Summary' });
   await expect(summary).toContainText('6 Hops: 3 responding, 1 silent, 2 internal');
   await expect(summary).toContainText('Destination reached');
@@ -335,66 +337,6 @@ test.describe('the Replay (#25)', () => {
     await page.waitForTimeout(3000);
     await expect(last).toHaveAttribute('aria-expanded', 'true');
     await expect(last).toBeInViewport({ ratio: 0.9 });
-  });
-});
-
-test.describe('the Viewer Location (#26)', () => {
-  const VIEWER_LOCATION = `${API_BASE_URL}/api/v1/viewer-location`;
-
-  /** Opens the page with a globe, recording every call to `/viewer-location`. */
-  async function openWithGlobe(page: Page) {
-    const fallbackCalls: string[] = [];
-    page.on('request', (request) => {
-      if (request.url().startsWith(VIEWER_LOCATION)) fallbackCalls.push(request.url());
-    });
-    await page.goto('/');
-    await expect(page.locator('app-globe-fallback'), 'This test needs WebGL in the test browser').toHaveCount(0);
-    return fallbackCalls;
-  }
-
-  test("marks the browser's location on the globe, rounded, without a prompt on load or a call to the API", async ({ page, context }) => {
-    test.slow();
-    await context.grantPermissions(['geolocation']);
-    // Somewhere stubbed in the browser: the real position and IP of the machine are never used.
-    await context.setGeolocation({ latitude: 53.80081, longitude: -1.54912, accuracy: 30 });
-    const fallbackCalls = await openWithGlobe(page);
-
-    await expect(page.locator('.globe-viewer')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Show my location' }).click();
-
-    await expect(page.getByTestId('viewer-location-status')).toHaveText(
-      'Shown as the blue ring, from your browser, to about 10 km.',
-    );
-    const marker = page.locator('.globe-viewer');
-    await expect(marker).toHaveCount(1);
-    await expect(marker).toHaveAttribute('title', 'You (not the trace origin)');
-    expect(fallbackCalls, 'browser coordinates never go to the API').toEqual([]);
-  });
-
-  test('falls back to the IP when geolocation is denied, naming only the country when that is all it knows', async ({ page, context }) => {
-    await context.clearPermissions();
-    // The test API sees only localhost: the answer is stubbed rather than taken from any real IP.
-    await page.route(VIEWER_LOCATION, (route) =>
-      route.fulfill({ json: { source: 'ip', city: null, country: 'BT', point: null, accuracyRadiusKm: null } }),
-    );
-    const fallbackCalls = await openWithGlobe(page);
-
-    await page.getByRole('button', { name: 'Show my location' }).click();
-
-    await expect(page.getByTestId('viewer-location-status')).toHaveText('You (not the trace origin): somewhere in Bhutan');
-    await expect(page.locator('.globe-viewer')).toHaveCount(0);
-    expect(fallbackCalls).toHaveLength(1);
-  });
-
-  test('says "Location unavailable" when neither the browser nor the IP gives a location', async ({ page, context }) => {
-    await context.clearPermissions();
-    // The real API, asked from localhost, which GeoLite2 knows nothing about.
-    await openWithGlobe(page);
-
-    await page.getByRole('button', { name: 'Show my location' }).click();
-
-    await expect(page.getByTestId('viewer-location-status')).toHaveText('Location unavailable');
-    await expect(page.getByRole('button', { name: 'Trace route' })).toBeEnabled();
   });
 });
 

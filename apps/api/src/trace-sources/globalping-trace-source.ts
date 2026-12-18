@@ -324,7 +324,7 @@ export class GlobalpingTraceSource implements TraceSource {
     const message =
       country === null
         ? `The Viewer's country is unknown, so the Route was measured from the default location (${defaultProbeLocation}).`
-        : `No Probe was found in ${country}, so the Route was measured from the default location (${defaultProbeLocation}).`;
+        : `No Probe was found in the Viewer's country, so the Route was measured from the default location (${defaultProbeLocation}).`;
     return { id, warnings: [{ code: 'PROBE_LOCATION_FALLBACK', message }] };
   }
 

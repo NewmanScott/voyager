@@ -19,7 +19,6 @@ colors:
   ocean: "#131c36"
   land-outline: "#4f7d70"
   packet: "#fff4e0"
-  viewer-blue: "#7cb8ff"
 typography:
   name:
     fontFamily: "system-ui, sans-serif"
@@ -135,7 +134,6 @@ A night palette of three blue-black layers, cool grey text, one warm accent rese
 
 ### Secondary
 - **Data Blue** (#7fb0ec): measured values that need a colour of their own: average RTT on Hop chips, the DNS "Destination" badge (with Space as its ink), the round-trip and waterfall figures in Lessons.
-- **Viewer Blue** (#7cb8ff): only the Viewer Location's open ring on the globe, so it never reads as part of the Route.
 - **Packet Pale** (#fff4e0): the Replay's packet (ringed in Space to stand off its arc) and the current chip's dot. No glow, and never amber (#68).
 
 ### Neutral

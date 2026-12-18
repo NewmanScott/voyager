@@ -42,9 +42,9 @@ A minimal Docker Fastify app on Render's free plan, in Virginia. Pass/fail check
 
 **Done when:** the deployed API produces a real `ready` Trace for example.com.
 
-## M5: Enrichment and Viewer Location
+## M5: Enrichment
 
-The Docker build step that downloads GeoLite2, `enrichment/` (lookup, plausibility, placement), the `/viewer-location` endpoint, and the weekly refresh workflow.
+The Docker build step that downloads GeoLite2, `enrichment/` (lookup, plausibility, placement), and the weekly refresh workflow.
 
 **Done when:** Hops arrive enriched with placement reasons, and the refresh workflow has run once.
 
@@ -57,9 +57,9 @@ The Docker build step that downloads GeoLite2, `enrichment/` (lookup, plausibili
 
 ## M7: Globe
 
-The `GlobeViewComponent` wrapper around globe.gl, marker and arc mappers, the hop popup, linking between the hop list and the globe, Viewer Location (opt-in), and the dashed arcs over Unplaced Hops.
+The `GlobeViewComponent` wrapper around globe.gl, marker and arc mappers, the hop popup, linking between the hop list and the globe, and the dashed arcs over Unplaced Hops.
 
-**Done when:** FR-15 to FR-18 and FR-24 to FR-26 are met.
+**Done when:** FR-15 to FR-18 and FR-24 are met.
 
 ## M8: Replay
 
