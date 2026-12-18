@@ -112,6 +112,14 @@ describe('errors as problem+json', () => {
     });
   });
 
+  it('answers the removed Viewer Location route with a 404 problem (#86)', async () => {
+    app = await composeApp(config);
+    const res = await app.inject({ method: 'GET', url: '/api/v1/viewer-location' });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   it('hides the details of an unexpected error behind INTERNAL and a request ID', async () => {
     app = await composeApp(config);
     app.get('/api/v1/boom', async () => {
