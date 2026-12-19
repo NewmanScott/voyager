@@ -43,7 +43,7 @@ const unplaced = (index: number, minMs: number): Hop => ({
 
 /** The Replay's segments for these Hops, as the globe draws them from the Ashburn Origin. */
 function segmentsOf(hops: Hop[], destinationIp = '203.0.113.9') {
-  const route = toGlobeRoute({ phase: 'ready', origin: ASHBURN, destinationIp, hops, highlightedHop: null, selectedHop: null });
+  const route = toGlobeRoute({ phase: 'ready', origin: ASHBURN, destinationIp, hops, delegationPath: null, highlightedHop: null, selectedHop: null });
   return replaySegments(route, hops);
 }
 

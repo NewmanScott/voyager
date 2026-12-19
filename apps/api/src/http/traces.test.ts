@@ -142,7 +142,7 @@ describe('FAKE_DNS (#92)', () => {
 
     const snapshot = Trace.parse((await getTrace(app, body.traceId)).json());
     expect(snapshot.dns?.destinationIp).toBe(REACHABLE.destinationIp);
-    expect(snapshot.delegationPath).toEqual(REACHABLE.delegationPath);
+    expect(snapshot.delegationPath).toMatchObject(REACHABLE.delegationPath ?? {});
   });
 });
 
@@ -973,13 +973,17 @@ describe('an HTTP Check that fails (#20)', () => {
 });
 
 describe('the Delegation Path (#92)', () => {
-  /** example.com's Delegation Path as the reachable recording carries it (measured on a Globalping probe). */
+  /**
+   * example.com's Delegation Path as the reachable recording carries it (measured on a Globalping
+   * probe), each name server unplaced: IPmap is off and the test GeoLite2 knows none of them.
+   */
+  const UNPLACED = { location: { city: null, country: null, point: null, accuracyRadiusKm: null }, placement: { placed: false, reason: 'no-location' } };
   const EXAMPLE_COM_PATH = {
     referrals: [
-      { zone: '.', server: 'l.root-servers.net', ip: '199.7.83.42', timeMs: 0 },
-      { zone: 'com.', server: 'd.gtld-servers.net', ip: '192.31.80.30', timeMs: 11 },
+      { zone: '.', server: 'l.root-servers.net', ip: '199.7.83.42', timeMs: 0, ...UNPLACED },
+      { zone: 'com.', server: 'd.gtld-servers.net', ip: '192.31.80.30', timeMs: 11, ...UNPLACED },
     ],
-    answer: { zone: 'example.com.', server: 'elliott.ns.cloudflare.com', ip: '162.159.44.228', timeMs: 3, alias: null },
+    answer: { zone: 'example.com.', server: 'elliott.ns.cloudflare.com', ip: '162.159.44.228', timeMs: 3, alias: null, ...UNPLACED },
   };
 
   it("streams the Target hostname's Delegation Path before the Trace is ready, and keeps it on the ready Trace", async () => {
@@ -1368,6 +1372,80 @@ describe('enriching the Route (#21)', () => {
 
       const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
       expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
+    });
+
+    describe('placing the name servers on the Delegation Path (#94)', () => {
+      const EMPTY = { city: null, country: null, point: null, accuracyRadiusKm: null };
+      /** example.com's Delegation Path, measured from London, with name servers the test databases know (or don't). */
+      const LONDON_PATH = {
+        referrals: [
+          { zone: '.', server: 'k.root-servers.net', ip: '193.0.14.129', timeMs: 2 }, // anycast in IPmap
+          { zone: 'com.', server: 'a.gtld-servers.net', ip: null, timeMs: 9 }, // the Probe showed no address
+          { zone: 'example.', server: 'ns.example.internal', ip: '10.0.0.53', timeMs: 1 }, // private: never looked up
+          { zone: 'example.com.', server: 'ns1.example.com', ip: '89.160.20.128', timeMs: 5 }, // Paris in IPmap, ~340 km
+        ],
+        answer: { zone: 'example.com.', server: 'ns2.example.com', ip: '81.2.69.142', timeMs: 1, alias: null }, // London in GeoLite2
+      };
+
+      it('places a name server the way a Hop is placed, but never one IPmap finds anycast or one with no public IP', async () => {
+        const { ipmap, asked } = fakeIpmap({ '193.0.14.129': { kind: 'anycast' }, '89.160.20.128': { kind: 'located', location: PARIS } });
+        const api = await start({ traceSource: fromLondon({ delegationPath: LONDON_PATH }), ipmap });
+        const { body } = await postTrace(api, 'https://example.com/');
+        const { messages } = await readEvents(api, body.links.events);
+
+        const streamed = messages.flatMap((m) => (m.event.event === 'delegationPath' ? [m.event.data] : []));
+        expect(streamed).toHaveLength(1);
+        const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+        expect(snapshot.delegationPath).toEqual(streamed[0]);
+        expect(snapshot.delegationPath?.referrals.map(({ server, location, placement }) => [server, location.city, placement])).toEqual([
+          ['k.root-servers.net', null, { placed: false, reason: 'anycast' }],
+          ['a.gtld-servers.net', null, { placed: false, reason: 'no-location' }],
+          ['ns.example.internal', null, { placed: false, reason: 'no-location' }],
+          ['ns1.example.com', 'Paris', { placed: true, source: 'ipmap' }],
+        ]);
+        expect(snapshot.delegationPath?.answer).toMatchObject({ server: 'ns2.example.com', location: { city: 'London' }, placement: { placed: true, source: 'geolite2' } });
+        expect(snapshot.delegationPath?.referrals[1]?.location).toEqual(EMPTY);
+        // Only the name servers' public addresses go to IPmap, in a batch of their own after the Route's.
+        expect(asked.at(-1)).toEqual(['193.0.14.129', '89.160.20.128', '81.2.69.142']);
+      });
+
+      it('checks a name server against its reply time: one GeoLite2 puts too far away is left unplaced', async () => {
+        // Milton, US, at 1 ms from London.
+        const delegationPath = { ...LONDON_PATH, answer: { ...LONDON_PATH.answer, ip: '216.160.83.57' } };
+        const api = await start({ traceSource: fromLondon({ delegationPath }) });
+        const { body } = await postTrace(api, 'https://example.com/');
+        await readEvents(api, body.links.events);
+
+        const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+        expect(snapshot.delegationPath?.answer).toMatchObject({ location: { city: 'Milton' }, placement: { placed: false, reason: 'implausible' } });
+      });
+
+      it('places no name server when IPmap is unavailable, since none can then be known not to be anycast', async () => {
+        const { ipmap } = fakeIpmap('unavailable');
+        const api = await start({ traceSource: fromLondon({ delegationPath: LONDON_PATH }), ipmap });
+        const { body } = await postTrace(api, 'https://example.com/');
+        await readEvents(api, body.links.events);
+
+        const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+        const path = snapshot.delegationPath;
+        const replies = path === null ? [] : [...path.referrals, path.answer];
+        expect(replies).toHaveLength(5);
+        // Even the London answer GeoLite2 would place: else a root server would be drawn where GeoLite2 guesses.
+        expect(replies.map(({ location, placement }) => [location, placement])).toEqual(
+          replies.map(() => [EMPTY, { placed: false, reason: 'no-location' }]),
+        );
+      });
+
+      it('adds no Warning for a name server left unplaced', async () => {
+        const { ipmap } = fakeIpmap({ '193.0.14.129': { kind: 'anycast' } });
+        const api = await start({ traceSource: fromLondon({ delegationPath: LONDON_PATH }), ipmap });
+        const { body } = await postTrace(api, 'https://example.com/');
+        await readEvents(api, body.links.events);
+
+        const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+        expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
+        expect(snapshot.warnings[0]?.message).toContain('Responding Hops');
+      });
     });
   });
 

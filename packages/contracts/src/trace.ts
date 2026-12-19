@@ -192,7 +192,8 @@ export type TraceSourceKind = z.infer<typeof TraceSourceKind>;
 
 /**
  * One name server's reply on the Delegation Path, a Referral or the Answer: the zone it speaks
- * for, its name, its address and how long it took to reply to the Probe. `zone` keeps DNS's trailing dot (`.`, `com.`, `example.com.`).
+ * for, its name, its address and how long it took to reply to the Probe, then where it is and
+ * whether it is drawn there. `zone` keeps DNS's trailing dot (`.`, `com.`, `example.com.`).
  */
 export const DelegationReply = z.object({
   zone: z.string(),
@@ -200,6 +201,12 @@ export const DelegationReply = z.object({
   /** `null` when the Probe's output did not show the address it asked. */
   ip: z.string().nullable(),
   timeMs: z.number().nonnegative(),
+  /**
+   * Placed like a Hop, from its address and its reply time (architecture.md §3.4); never pending.
+   * One with no public address has no location, and one RIPE IPmap finds anycast is never placed.
+   */
+  location: GeoLocation,
+  placement: Placement,
 });
 export type DelegationReply = z.infer<typeof DelegationReply>;
 

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { TraceRecording, type DelegationPath, type HttpCheck, type RawHop } from '@voyager/contracts';
+import { TraceRecording, type HttpCheck, type RawDelegationPath, type RawHop } from '@voyager/contracts';
 import { RECORDINGS_DIR } from '@voyager/contracts/recordings';
 import {
   TraceSourceUnavailable,
@@ -68,7 +68,7 @@ export class FakeTraceSource implements TraceSource {
     return this.options.recording.httpCheck;
   }
 
-  private async delegationPath({ delegationHostname, httpCheckSignal }: TraceSourceRequest): Promise<DelegationPath | null> {
+  private async delegationPath({ delegationHostname, httpCheckSignal }: TraceSourceRequest): Promise<RawDelegationPath | null> {
     if (delegationHostname === null) return null;
     if (this.options.stallDelegationPath) await delay(FOREVER_MS, undefined, { signal: httpCheckSignal });
     if (this.options.delayDelegationPathMs) await delay(this.options.delayDelegationPathMs, undefined, { signal: httpCheckSignal });

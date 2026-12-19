@@ -4,7 +4,7 @@ import { CountryCode, type CountryShape } from '@voyager/contracts';
 import type { GlobeInstance } from 'globe.gl';
 import { GLOBE_LIBRARY, GlobeViewComponent, type GlobeLibrary, type HopFocus } from './globe-view';
 import { KEEPS_POPUP } from '../trace/selection';
-import type { GlobeArc, GlobeCountry, GlobeLabel, GlobeMarker } from './globe-route';
+import type { GlobeArc, GlobeCountry, GlobeLabel, GlobeMarker, GlobeNameServer } from './globe-route';
 import { ARC_ALTITUDE_AUTO_SCALE, type PacketPoint } from './replay';
 
 type Call = [method: string, args: unknown[]];
@@ -134,6 +134,7 @@ async function renderGlobe(
     arcs?: GlobeArc[];
     labels?: GlobeLabel[];
     countries?: GlobeCountry[];
+    nameServers?: GlobeNameServer[];
     focusedHopId?: HopFocus | null;
     packet?: Signal<PacketPoint | null>;
   } = {},
@@ -146,7 +147,7 @@ async function renderGlobe(
   const countryHopPick = vi.fn<(hopIndex: number) => void>();
   const countryShapesLoad = vi.fn<(countries: ReadonlySet<CountryCode>) => void>();
   const view = await render(GlobeViewComponent, {
-    inputs: { markers: [ORIGIN, HOP], arcs: [GAP], labels: [LABEL], countries: [], focusedHopId: null, ...inputs },
+    inputs: { markers: [ORIGIN, HOP], arcs: [GAP], labels: [LABEL], countries: [], nameServers: [], focusedHopId: null, ...inputs },
     on: { markerClick, markerHover, loadFailure, countryHopPick, countryShapesLoad },
     providers: [{ provide: GLOBE_LIBRARY, useValue: load }],
   });
@@ -170,7 +171,7 @@ function htmlElementAt(globe: FakeGlobe, index: number): HTMLElement {
 async function renderWithPopup(markers: GlobeMarker[], countries: GlobeCountry[] = []) {
   FakeGlobe.instances.length = 0;
   const view = await render(
-    `<app-globe-view [markers]="markers" [arcs]="[]" [labels]="[]" [countries]="countries"><p>Popup of Hop 4</p></app-globe-view>`,
+    `<app-globe-view [markers]="markers" [arcs]="[]" [labels]="[]" [countries]="countries" [nameServers]="[]"><p>Popup of Hop 4</p></app-globe-view>`,
     {
       imports: [GlobeViewComponent],
       componentProperties: { markers, countries },
@@ -386,6 +387,36 @@ describe('GlobeViewComponent (ADR-0001)', () => {
 
     expect(htmlElementAt(fake, 2).classList).not.toContain('globe-gap-label--faint');
     expect(htmlElementAt(fake, 3).classList).toContain('globe-gap-label--faint');
+  });
+
+  it('draws a placed name server still at its point, tagged with its zone, after the Route (#94)', async () => {
+    const server: GlobeNameServer = {
+      id: 'name-server-2',
+      lat: 48.86,
+      lng: 2.35,
+      zone: 'example.com',
+      label: 'Name server for example.com: ns1.example.net, Paris, FR (approximate)',
+      faint: false,
+    };
+    const { globe, markerClick, markerHover } = await renderGlobe({ nameServers: [server, { ...server, id: 'name-server-3', faint: true }] });
+    const fake = globe();
+    if (!fake) throw new Error('no globe');
+
+    const [lat] = fake.last('htmlLat') ?? [];
+    const [data] = fake.last('htmlElementsData') ?? [];
+    expect(Array.isArray(data) && (lat as (d: unknown) => number)(data[3])).toBe(48.86);
+    const drawn = htmlElementAt(fake, 3);
+    expect(drawn.classList).toContain('globe-name-server');
+    expect(drawn.classList).not.toContain('globe-name-server--faint');
+    expect(drawn.getAttribute('role')).toBe('img');
+    expect(drawn.getAttribute('aria-label')).toBe('Name server for example.com: ns1.example.net, Paris, FR (approximate)');
+    expect(drawn.textContent).toBe('example.com');
+    expect(htmlElementAt(fake, 4).classList).toContain('globe-name-server--faint');
+
+    drawn.click();
+    drawn.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(markerClick).not.toHaveBeenCalled();
+    expect(markerHover).not.toHaveBeenCalled();
   });
 
   it('gives each kind of marker its own shape, and draws faint markers faint', async () => {

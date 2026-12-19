@@ -1,4 +1,5 @@
 import type { DelegationPath, DelegationReply, DnsResult, Origin } from '@voyager/contracts';
+import { zoneText } from '../panels/route-text';
 import { isRunning } from '../trace/client-phase';
 import type { ReadyLessonBase, WaitingLesson, WalkthroughTrace } from './lesson';
 import { lookedUpBy, routeMeasurer } from './measurer';
@@ -116,27 +117,28 @@ function lookupTime(durationMs: number): string {
   return durationMs < 0.5 ? 'under 1\u00a0ms' : `${Math.round(durationMs)}\u00a0ms`;
 }
 
-/** A zone as read aloud: the root is "root", a top-level domain keeps its dot, "com." becomes ".com". */
-function zoneName(zone: string): string {
-  const name = zone.replace(/\.$/, '');
-  if (name === '') return 'root';
-  return name.includes('.') ? name : `.${name}`;
-}
-
 /** Every name server's reply in the order the measurer asked, from the root down to the Answer. */
 function inOrder(path: DelegationPath): DelegationReply[] {
   return [...path.referrals, path.answer];
 }
 
+/**
+ * An anycast name server has a copy in many places, and the measurer reached the nearest: so it has no
+ * one place to draw, and its row says so (#94).
+ */
+function anycastNote(reply: DelegationReply, note: string): string {
+  return !reply.placement.placed && reply.placement.reason === 'anycast' ? `${note} Answered by the nearest copy.` : note;
+}
+
 function delegationLadder(path: DelegationPath, origin: Origin | null): DelegationLadder {
   const measurer = routeMeasurer(origin);
   const asker = measurer.name;
-  const zones = inOrder(path).map((reply) => zoneName(reply.zone));
+  const zones = inOrder(path).map((reply) => zoneText(reply.zone));
   const row = (reply: DelegationReply, note: string): DelegationRow => ({
-    zone: zoneName(reply.zone),
+    zone: zoneText(reply.zone),
     server: reply.server,
     time: lookupTime(reply.timeMs),
-    note,
+    note: anycastNote(reply, note),
   });
   return {
     measuredBy: measurer.line ?? `Measured by ${asker}`,
@@ -154,7 +156,7 @@ function delegationLadder(path: DelegationPath, origin: Origin | null): Delegati
 function delegationText(path: DelegationPath, origin: Origin | null): string {
   const asker = routeMeasurer(origin).name;
   const asked = inOrder(path).map((reply) => {
-    const zone = zoneName(reply.zone);
+    const zone = zoneText(reply.zone);
     return zone === 'root' ? 'a root server' : `the servers for ${zone}`;
   });
   const answer = path.answer.alias === null ? 'which gave the Answer' : `which answered with an alias for ${path.answer.alias}`;

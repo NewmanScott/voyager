@@ -1,4 +1,4 @@
-import type { CountryCode, DelegationPath, FailureCode, Hop, HttpCheck, Origin, RawHop, TraceSourceKind, WarningCode } from '@voyager/contracts';
+import type { CountryCode, FailureCode, Hop, HttpCheck, Origin, RawDelegationPath, RawHop, TraceSourceKind, WarningCode } from '@voyager/contracts';
 import { classify, type AllowedIp } from '../ip-policy/ip-policy.js';
 
 /** What a Trace Source needs to measure one Trace (architecture.md §3.2). */
@@ -61,7 +61,7 @@ export interface TraceRun {
    * The Delegation Path of `delegationHostname`, measured alongside the Route; stops with
    * `httpCheckSignal`. `null` when there is no hostname or this source measures none. May reject.
    */
-  delegationPath: Promise<DelegationPath | null>;
+  delegationPath: Promise<RawDelegationPath | null>;
 }
 
 /** Discovers the Hops of a Trace. One is chosen by configuration; there is never a fallback (ADR-0002). */
@@ -95,4 +95,12 @@ export function toHop(raw: RawHop): Hop {
     location: { city: null, country: null, point: null, accuracyRadiusKm: null },
     placement: { placed: false, reason: 'pending' },
   };
+}
+
+/**
+ * A name server's address, if the API may look it up: `null` when there is none or it is not public,
+ * so only public addresses go to RIPE IPmap and GeoLite2 (security.md §9).
+ */
+export function publicAddress(ip: string | null): string | null {
+  return ip !== null && classify(ip).allowed ? ip : null;
 }

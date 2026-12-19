@@ -51,15 +51,18 @@ export interface PlacementAnswers {
   geolite: GeoLocation;
 }
 
-/** What placement needs to know about the Hop itself. */
-export interface HopFacts {
-  /** The Hop's minimum RTT, for the latency vs location check. */
+/** What placement needs to know about the address being placed: a Hop's, or a name server's (#94). */
+export interface PlacementFacts {
+  /** The Hop's minimum RTT, or the name server's reply time, for the latency vs location check. */
   rttMinMs: number;
-  /** Whether this is the Destination Hop: the Responding Hop whose IP is the Destination's. */
-  isDestinationHop: boolean;
+  /**
+   * Whether IPmap finding it anycast leaves it unplaced: true for the Destination Hop (the
+   * Responding Hop whose IP is the Destination's) and every name server (#94); false for any other Hop (#49).
+   */
+  anycastUnplaced: boolean;
 }
 
-/** A Hop's location and whether it is drawn there. */
+/** A Hop's or a name server's location and whether it is drawn there. */
 export interface PlacedLocation {
   location: GeoLocation;
   placement: Placement;
@@ -101,21 +104,21 @@ function check(location: GeoLocation, rttMinMs: number, reference: Reference | n
 }
 
 /**
- * Where a Responding Hop may be drawn (architecture.md §3.4). Only the Destination can be anycast
- * (#49): the Destination Hop is never placed when IPmap finds it anycast, while for any other Hop
- * that answer counts as no IPmap answer. Otherwise each source is tried in order, RIPE IPmap, the
+ * Where a Responding Hop or a name server may be drawn (architecture.md §3.4). The Destination Hop
+ * and a name server are never placed when IPmap finds them anycast (#94), while for any other Hop
+ * that answer counts as no IPmap answer (#49). Otherwise each source is tried in order, RIPE IPmap, the
  * hostname's city code, then GeoLite2, and the first location that passes the check is used. If
  * none does, the Hop keeps GeoLite2's location and is Unplaced with GeoLite2's reason. Each is
  * checked from the Trace's Reference (`referenceFor`), or not at all when the Origin has no point; a
  * country-only location by the nearest edge of its country in `countries` (#45). Pure: no I/O.
  */
-export function placeHop(
+export function place(
   { ipmap, hostname, geolite }: PlacementAnswers,
-  { rttMinMs, isDestinationHop }: HopFacts,
+  { rttMinMs, anycastUnplaced }: PlacementFacts,
   reference: Reference | null,
   countries: CountryEdges,
 ): PlacedLocation {
-  if (ipmap.kind === 'anycast' && isDestinationHop) return { location: geolite, placement: { placed: false, reason: 'anycast' } };
+  if (ipmap.kind === 'anycast' && anycastUnplaced) return { location: geolite, placement: { placed: false, reason: 'anycast' } };
   if (ipmap.kind === 'located' && check(ipmap.location, rttMinMs, reference, countries).placed) {
     return { location: ipmap.location, placement: { placed: true, source: 'ipmap' } };
   }

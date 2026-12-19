@@ -86,6 +86,7 @@ export class App {
       hops: this.trace.hops(),
       highlightedHop: this.highlightedHop(),
       selectedHop: this.selectedHop(),
+      delegationPath: this.trace.delegationPath(),
     }),
   );
 

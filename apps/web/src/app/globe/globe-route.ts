@@ -1,6 +1,6 @@
-import { CountryCode, type GeoPoint, type Hop, type Origin } from '@voyager/contracts';
+import { CountryCode, type DelegationPath, type GeoPoint, type Hop, type Origin } from '@voyager/contracts';
 import { countryName } from '../core/country-name';
-import { locationText } from '../panels/route-text';
+import { locationText, zoneText } from '../panels/route-text';
 import type { HopSelection } from '../trace/selection';
 import type { ClientPhase } from '../trace/trace-store';
 
@@ -16,6 +16,8 @@ export interface GlobeRouteInput {
   highlightedHop: HopSelection | null;
   /** The Hop whose popup is open (FR-17). */
   selectedHop: HopSelection | null;
+  /** The name servers the measurer asked (#92), whose Placed ones are drawn (#94); `null` until they arrive, or without one. */
+  delegationPath: DelegationPath | null;
 }
 
 /**
@@ -99,6 +101,22 @@ export interface GlobeCountry {
   selected: boolean;
 }
 
+/**
+ * A name server on the Delegation Path that was Placed (#94): drawn still, apart from the Route. It is
+ * not a Hop and no packet passes it, so it is no end of an arc and the Replay never visits it.
+ */
+export interface GlobeNameServer {
+  id: string;
+  lat: number;
+  lng: number;
+  /** The zone it serves, as the tag beside it reads: "example.com", ".com" or "root". */
+  zone: string;
+  /** "Name server for .com: a.gtld-servers.net, London, GB (approximate)". */
+  label: string;
+  /** Drawn faint until the Trace is `ready`. */
+  faint: boolean;
+}
+
 export interface GlobeRoute {
   /** In Route order: the Origin, then Placed Hops in TTL order, the Destination last. */
   markers: GlobeMarker[];
@@ -107,6 +125,8 @@ export interface GlobeRoute {
   labels: GlobeLabel[];
   /** One for each country with country-only Hops, in the order of their first Hop. */
   countries: GlobeCountry[];
+  /** The Placed name servers, from the root down to the Answer. */
+  nameServers: GlobeNameServer[];
 }
 
 const ORIGIN_COLOUR = '#e5e7eb';
@@ -157,6 +177,7 @@ export function toGlobeRoute({
   hops,
   highlightedHop,
   selectedHop,
+  delegationPath,
 }: GlobeRouteInput): GlobeRoute {
   const markers: GlobeMarker[] = [];
   const marks = (selection: HopSelection) => ({
@@ -201,7 +222,22 @@ export function toGlobeRoute({
     highlighted: country.hops.some(({ index }) => highlightedHop === index),
     selected: country.hops.some(({ index }) => selectedHop === index),
   }));
-  return { markers, arcs, labels: gapLabels(arcs), countries };
+  const nameServers = delegationPath === null ? [] : placedNameServers(delegationPath, faint);
+  return { markers, arcs, labels: gapLabels(arcs), countries, nameServers };
+}
+
+/**
+ * The name servers drawn: those the API Placed, which it never does for one given only as a hostname
+ * or found anycast. Each is labelled with the zone it answered for, so two in one city still read apart.
+ */
+function placedNameServers({ referrals, answer }: DelegationPath, faint: boolean): GlobeNameServer[] {
+  return [...referrals, answer].flatMap((reply, position) => {
+    const point = reply.location.point;
+    if (!reply.placement.placed || point === null) return [];
+    const zone = zoneText(reply.zone);
+    const label = `Name server for ${zone}: ${reply.server}, ${locationText(reply.location)}`;
+    return [{ id: `name-server-${position}`, lat: point.lat, lng: point.lng, zone, label, faint }];
+  });
 }
 
 /** "2, 4–6": runs of consecutive TTLs as a range, the others joined with commas. */
