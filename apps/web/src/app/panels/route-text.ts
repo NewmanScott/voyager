@@ -309,3 +309,10 @@ export function hopChip(hop: Hop, destinationIp: string | null): RouteChip {
     destination: hop.kind === 'responding' && hop.ip === destinationIp,
   };
 }
+
+/** A DNS zone as read aloud: the root is "root", a top-level domain keeps its dot, "com." becomes ".com". */
+export function zoneText(zone: string): string {
+  const name = zone.replace(/\.$/, '');
+  if (name === '') return 'root';
+  return name.includes('.') ? name : `.${name}`;
+}

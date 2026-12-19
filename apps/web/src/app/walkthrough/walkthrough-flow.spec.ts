@@ -47,13 +47,18 @@ const DNS: DnsResult = {
   durationMs: 14,
   records: [{ type: 'A', value: '93.184.215.14', ttl: 300 }],
 };
+/** As the API sends a reply it could not place: no location. */
+const UNPLACED = {
+  location: { city: null, country: null, point: null, accuracyRadiusKm: null },
+  placement: { placed: false as const, reason: 'no-location' as const },
+};
 /** The Delegation Path for example.com, as recorded (reachable.json). */
 const DELEGATION_PATH: DelegationPath = {
   referrals: [
-    { zone: '.', server: 'l.root-servers.net', ip: '199.7.83.42', timeMs: 0 },
-    { zone: 'com.', server: 'd.gtld-servers.net', ip: '192.31.80.30', timeMs: 11 },
+    { zone: '.', server: 'l.root-servers.net', ip: '199.7.83.42', timeMs: 0, ...UNPLACED },
+    { zone: 'com.', server: 'd.gtld-servers.net', ip: '192.31.80.30', timeMs: 11, ...UNPLACED },
   ],
-  answer: { zone: 'example.com.', server: 'elliott.ns.cloudflare.com', ip: '162.159.44.228', timeMs: 3, alias: null },
+  answer: { zone: 'example.com.', server: 'elliott.ns.cloudflare.com', ip: '162.159.44.228', timeMs: 3, alias: null, ...UNPLACED },
 };
 const ORIGIN: Origin = {
   kind: 'probe',

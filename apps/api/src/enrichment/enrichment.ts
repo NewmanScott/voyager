@@ -1,8 +1,9 @@
-import type { Destination, Hop } from '@voyager/contracts';
+import type { DelegationReply, Destination, GeoLocation, Hop, RawDelegationReply } from '@voyager/contracts';
 import type { CountryEdges } from './countries.js';
 import type { GeoDatabase } from './geolite.js';
 import { hostnameLocation } from './hostname.js';
-import { placeHop, type IpmapAnswer, type Reference } from './placement.js';
+import { ipmapAnswer, type IpmapLookup } from './ipmap.js';
+import { place, type IpmapAnswer, type Reference } from './placement.js';
 
 export { loadCountryEdges, noCountryEdges, type CountryEdges } from './countries.js';
 export { GeoLiteUnavailable, noGeoLite, openGeoLite, type GeoDatabase } from './geolite.js';
@@ -38,8 +39,29 @@ export interface TraceContext {
 export function enrichHop(hop: RespondingHop, geo: GeoDatabase, ipmap: IpmapAnswer, { reference, destinationIp, countries }: TraceContext): RespondingHop {
   const { network, location: geolite } = geo.locate(hop.ip);
   const answers = { ipmap, hostname: hostnameLocation(hop.hostname), geolite };
-  const { location, placement } = placeHop(answers, { rttMinMs: hop.rtt.minMs, isDestinationHop: hop.ip === destinationIp }, reference, countries);
+  const { location, placement } = place(answers, { rttMinMs: hop.rtt.minMs, anycastUnplaced: hop.ip === destinationIp }, reference, countries);
   return { ...hop, enriched: true, network, location, placement };
+}
+
+/** Where a name server with no public address is: nowhere known. */
+const NOWHERE: GeoLocation = { city: null, country: null, point: null, accuracyRadiusKm: null };
+
+/**
+ * A name server's reply on the Delegation Path with its location and placement, placed as a Hop is
+ * from its address, its name and its reply time (#94). It is never placed when IPmap finds it
+ * anycast. `publicIp` is the reply's address once `ip-policy` has allowed it, or `null`: a name
+ * server with no public address has no location and is never looked up.
+ */
+export function enrichDelegationReply<Reply extends RawDelegationReply>(
+  reply: Reply,
+  publicIp: string | null,
+  geo: GeoDatabase,
+  ipmap: IpmapLookup,
+  { reference, countries }: Omit<TraceContext, 'destinationIp'>,
+): Reply & Pick<DelegationReply, 'location' | 'placement'> {
+  if (publicIp === null) return { ...reply, location: NOWHERE, placement: { placed: false, reason: 'no-location' } };
+  const answers = { ipmap: ipmapAnswer(ipmap, publicIp), hostname: hostnameLocation(reply.server), geolite: geo.locate(publicIp).location };
+  return { ...reply, ...place(answers, { rttMinMs: reply.timeMs, anycastUnplaced: true }, reference, countries) };
 }
 
 /**

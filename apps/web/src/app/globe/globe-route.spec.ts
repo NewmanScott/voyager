@@ -1,4 +1,4 @@
-import type { Hop, Origin } from '@voyager/contracts';
+import type { DelegationPath, DelegationReply, Hop, Origin } from '@voyager/contracts';
 import { routeOutline, toGlobeRoute, type GlobeRouteInput } from './globe-route';
 
 const ASHBURN: Origin = {
@@ -16,6 +16,7 @@ function input(overrides: Partial<GlobeRouteInput> = {}): GlobeRouteInput {
     hops: [],
     highlightedHop: null,
     selectedHop: null,
+    delegationPath: null,
     ...overrides,
   };
 }
@@ -364,5 +365,58 @@ describe('toGlobeRoute: countries of country-only Hops (#45)', () => {
       { country: 'SE', highlighted: true, selected: false, faint: true },
       { country: 'DE', highlighted: false, selected: true, faint: true },
     ]);
+  });
+});
+
+/** A name server's reply, Placed in London unless `overrides` say otherwise. */
+function reply(zone: string, server: string, ip: string | null, overrides: Partial<DelegationReply> = {}): DelegationReply {
+  return { zone, server, ip, timeMs: 10, ...LONDON, placement: { placed: true, source: 'ipmap' }, ...overrides };
+}
+
+const NOWHERE = { location: { city: null, country: null, point: null, accuracyRadiusKm: null } };
+
+/** Root and .com answered by anycast copies, .example by an address IPmap places, the Answer by a hostname only. */
+const DELEGATION_PATH: DelegationPath = {
+  referrals: [
+    reply('.', 'l.root-servers.net', '192.0.2.53', { placement: { placed: false, reason: 'anycast' } }),
+    reply('com.', 'd.gtld-servers.net', '192.0.2.54', { placement: { placed: false, reason: 'anycast' } }),
+    reply('example.com.', 'ns1.example.net', '192.0.2.55'),
+  ],
+  answer: { ...reply('www.example.com.', 'ns2.example.net', null, { ...NOWHERE, placement: { placed: false, reason: 'no-location' } }), alias: null },
+};
+
+describe('toGlobeRoute: name servers on the Delegation Path (#94)', () => {
+  it('draws only the name servers that are Placed, labelled with their zone, server and approximate location', () => {
+    expect(toGlobeRoute(input({ delegationPath: DELEGATION_PATH })).nameServers).toEqual([
+      {
+        id: 'name-server-2',
+        lat: 51.5,
+        lng: -0.1,
+        zone: 'example.com',
+        label: 'Name server for example.com: ns1.example.net, London, GB (approximate)',
+        faint: false,
+      },
+    ]);
+  });
+
+  it('draws them faint until the Trace is ready', () => {
+    const [server] = toGlobeRoute(input({ phase: 'tracing', delegationPath: DELEGATION_PATH })).nameServers;
+    expect(server?.faint).toBe(true);
+  });
+
+  it('leaves the Route alone: no name server becomes a marker, or an end of an arc', () => {
+    const hops = [responding(1, 5), responding(2, 9, { ip: '203.0.113.9', ...LONDON })];
+    const without = toGlobeRoute(input({ hops }));
+    const withPath = toGlobeRoute(input({ hops, delegationPath: DELEGATION_PATH }));
+    expect(withPath.markers).toEqual(without.markers);
+    expect(withPath.arcs).toEqual(without.arcs);
+  });
+
+  it('has no name servers without a Delegation Path', () => {
+    expect(toGlobeRoute(input()).nameServers).toEqual([]);
+  });
+
+  it('leaves the name servers out of the Route as text: no packet passes them', () => {
+    expect(routeOutline(toGlobeRoute(input({ delegationPath: DELEGATION_PATH })))).toEqual(['Origin: Ashburn, US (approximate)']);
   });
 });
