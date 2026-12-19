@@ -21,7 +21,7 @@ import type { GlobeInstance } from 'globe.gl';
 import { z } from 'zod';
 import { KEEPS_POPUP } from '../trace/selection';
 import { hopPoint, popupPoint, shadeCountries, type PopupPoint } from './country-shading';
-import type { GlobeArc, GlobeCountry, GlobeLabel, GlobeMarker } from './globe-route';
+import type { GlobeArc, GlobeCountry, GlobeLabel, GlobeMarker, GlobeNameServer } from './globe-route';
 import { MAX_ALTITUDE, framePoints, isBehindGlobe } from './framing';
 import { RenderOnDemand } from './render-on-demand';
 import { ARC_ALTITUDE_AUTO_SCALE, type PacketPoint } from './replay';
@@ -250,6 +250,8 @@ export class GlobeViewComponent {
   readonly labels = input.required<readonly GlobeLabel[]>();
   /** The countries of country-only Hops, shaded when they have a shape (#45). */
   readonly countries = input.required<readonly GlobeCountry[]>();
+  /** The Placed name servers of the Delegation Path, drawn still, apart from the Route (#94). */
+  readonly nameServers = input<readonly GlobeNameServer[]>([]);
   /** The Hop the camera points at: each new request turns it there, even to the same Hop. */
   readonly focusedHopId = input<HopFocus | null>(null);
   /**
@@ -398,6 +400,7 @@ export class GlobeViewComponent {
       const elements = [
         ...this.markers().map((marker) => this.markerElement(marker)),
         ...this.labels().map((gap) => this.gapLabel(gap)),
+        ...this.nameServers().map((server) => this.nameServerElement(server)),
         ...(anchor === null ? [] : [this.popupAnchor(anchor)]),
         ...(open === null ? [] : [this.countryListAnchor(open)]),
       ];
@@ -605,6 +608,24 @@ export class GlobeViewComponent {
     label.className = 'globe-gap-label';
     label.classList.toggle('globe-gap-label--faint', gap.faint);
     label.textContent = gap.text;
+    return placed;
+  }
+
+  /**
+   * A Placed name server (#94): a ring tagged with its zone, never a button. It is not a Hop, so it
+   * neither picks one nor opens a popup, and it stands under the markers rather than over them.
+   */
+  private nameServerElement(server: GlobeNameServer): GlobeElement {
+    const placed = this.place(`name-server:${server.id}`, { lat: server.lat, lng: server.lng }, () => {
+      const element = document.createElement('span');
+      element.className = 'globe-name-server';
+      element.setAttribute('role', 'img');
+      return element;
+    });
+    const element = placed.element;
+    element.classList.toggle('globe-name-server--faint', server.faint);
+    element.setAttribute('aria-label', server.label);
+    element.textContent = server.zone;
     return placed;
   }
 

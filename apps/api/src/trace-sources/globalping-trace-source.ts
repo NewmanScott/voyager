@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import type { CountryCode, DelegationPath, DelegationReply, HttpCheck, Origin, RawHop } from '@voyager/contracts';
+import type { CountryCode, HttpCheck, Origin, RawDelegationPath, RawDelegationReply, RawHop } from '@voyager/contracts';
 import {
   TraceSourceUnavailable,
   unansweredCheck,
@@ -230,12 +230,12 @@ const sameName = (a: string, b: string) => withoutRoot(a).toLowerCase() === with
  * zone the reply before it delegated to. The last reply is the Answer, and must answer for
  * `hostname`; a CNAME there is its alias.
  */
-function toDelegationPath(result: DnsResult, hostname: string): DelegationPath | null {
+function toDelegationPath(result: DnsResult, hostname: string): RawDelegationPath | null {
   const [listing, ...asked] = result.hops;
   if (result.status !== 'finished' || listing === undefined) return null;
   // dig lists the replies in the order it received them, so each server's line is the next one naming it.
   let received = [...(result.rawOutput ?? '').matchAll(RECEIVED_LINE)];
-  const replies: DelegationReply[] = [];
+  const replies: RawDelegationReply[] = [];
   for (const [i, reply] of asked.entries()) {
     const zone = result.hops[i]?.answers.find((answer) => answer.type === 'NS')?.name;
     if (zone === undefined) return null;
@@ -347,7 +347,7 @@ export class GlobalpingTraceSource implements TraceSource {
    * It stops with `httpCheckSignal`. Errors never name the servers asked: they would show where
    * the Probe is (security.md §9).
    */
-  private async runDelegationPath(request: TraceSourceRequest, mtrId: string): Promise<DelegationPath | null> {
+  private async runDelegationPath(request: TraceSourceRequest, mtrId: string): Promise<RawDelegationPath | null> {
     const hostname = request.delegationHostname;
     if (hostname === null) return null;
     const response = await this.call('/measurements', {

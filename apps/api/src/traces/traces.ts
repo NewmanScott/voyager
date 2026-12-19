@@ -10,6 +10,8 @@ import type {
   HttpCheck,
   Phase,
   PlacementSource,
+  RawDelegationPath,
+  RawDelegationReply,
   Target,
   TargetProblemCode,
   Trace,
@@ -20,6 +22,7 @@ import type {
 } from '@voyager/contracts';
 import type { Dns, DnsFailureCode } from '../dns/dns.js';
 import {
+  enrichDelegationReply,
   enrichDestination,
   enrichHop,
   ipmapAnswer,
@@ -36,6 +39,7 @@ import type { EventListener, TraceStore } from '../store/store.js';
 import { parseTarget, type AllowedIp, type DestinationLookup } from '../target/target.js';
 import {
   TraceSourceUnavailable,
+  publicAddress,
   toHop,
   unansweredCheck,
   type SourceWarning,
@@ -392,9 +396,12 @@ export class Traces {
       if (!ipmap.ok && !signal.aborted) {
         this.warn(current, 'IPMAP_UNAVAILABLE', 'RIPE IPmap could not be reached, so Hops were placed from their hostnames and GeoLite2 alone.', record);
       }
-      this.enrich(current, ipmap, destinationIp, record, log);
-      const path = await delegationPath;
-      if (path !== null) record({ ...current(), delegationPath: path }, { event: 'delegationPath', data: path });
+      const reference = this.enrich(current, ipmap, destinationIp, record, log);
+      const raw = await delegationPath;
+      if (raw !== null) {
+        const path = await this.placeDelegationPath(raw, reference, signal, log);
+        record({ ...current(), delegationPath: path }, { event: 'delegationPath', data: path });
+      }
       const settled = await httpCheck;
       if (settled !== null) this.recordHttpCheck(current, settled, record, log);
       if (signal.reason instanceof Shutdown) throw signal.reason;
@@ -425,11 +432,13 @@ export class Traces {
    * Only the Hop whose IP is `destinationIp` can be anycast (#49). Every Hop is checked from the
    * Reference `referenceForTrace` gives once for the Trace (#54), from the same IPmap answers.
    * Internal and Silent Hops are never enriched. Raises `ENRICHMENT_PARTIAL` if any is left Unplaced.
+   * Returns that Reference, so the Delegation Path's name servers are checked from it too.
    */
-  private enrich(current: () => Trace, ipmap: IpmapLookup, destinationIp: AllowedIp, record: RecordEvent, log: FastifyBaseLogger): void {
+  private enrich(current: () => Trace, ipmap: IpmapLookup, destinationIp: AllowedIp, record: RecordEvent, log: FastifyBaseLogger): Reference | null {
     // Each Hop's IPmap answer is read once, so the Origin check and placement see the same one.
     const answered = current().hops.flatMap((hop) => (hop.kind === 'responding' ? [{ hop, answer: ipmapAnswer(ipmap, hop.ip) }] : []));
-    const context = { reference: this.referenceForTrace(current, answered, record, log), destinationIp, countries: this.options.countries };
+    const reference = this.referenceForTrace(current, answered, record, log);
+    const context = { reference, destinationIp, countries: this.options.countries };
     for (const { hop, answer } of answered) {
       const enriched = enrichHop(hop, this.options.geo, answer, context);
       const hops = current().hops.map((known) => (known.index === hop.index ? enriched : known));
@@ -447,6 +456,27 @@ export class Traces {
       const message = `${unplaced} of ${responding.length} Responding ${noun} could not be placed on the globe: they have no credible city-level location.`;
       this.warn(current, 'ENRICHMENT_PARTIAL', message, record);
     }
+    return reference;
+  }
+
+  /**
+   * Places each name server on the Delegation Path the way a Hop is placed, checked from the Trace's
+   * Reference against its reply time (#94). Only public addresses are looked up, in one IPmap batch
+   * of their own; a name server IPmap finds anycast is never placed. Unplaced ones raise no Warning.
+   */
+  private async placeDelegationPath(
+    raw: RawDelegationPath,
+    reference: Reference | null,
+    signal: AbortSignal,
+    log: FastifyBaseLogger,
+  ): Promise<DelegationPath> {
+    const ips = [...new Set([...raw.referrals, raw.answer].flatMap(({ ip }) => publicAddress(ip) ?? []))];
+    const lookup: IpmapLookup = ips.length === 0 ? { ok: true, answers: new Map() } : await this.options.ipmap.locate(ips, signal);
+    if (!lookup.ok) log.warn({ phase: 'enriching', err: lookup.error }, 'IPmap unavailable for the Delegation Path');
+    const context = { reference, countries: this.options.countries };
+    const placed = <Reply extends RawDelegationReply>(reply: Reply) =>
+      enrichDelegationReply(reply, publicAddress(reply.ip), this.options.geo, lookup, context);
+    return { referrals: raw.referrals.map(placed), answer: placed(raw.answer) };
   }
 
   /**
@@ -511,10 +541,10 @@ export class Traces {
    * `httpCheckSignal` stopped it first. Never rejects: a missing Delegation Path is left out quietly.
    */
   private async settleDelegationPath(
-    delegationPath: Promise<DelegationPath | null>,
+    delegationPath: Promise<RawDelegationPath | null>,
     httpCheckSignal: AbortSignal,
     log: FastifyBaseLogger,
-  ): Promise<DelegationPath | null> {
+  ): Promise<RawDelegationPath | null> {
     try {
       const path = await untilAborted(delegationPath, httpCheckSignal);
       if (path === null && httpCheckSignal.aborted) log.info({ phase: 'enriching' }, 'Delegation Path stopped before it was measured');

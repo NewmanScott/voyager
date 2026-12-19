@@ -111,6 +111,8 @@ interface DelegationReply {
   server: string;                     // the name server asked, e.g. "l.root-servers.net"
   ip: string | null;                  // null when the Probe's output did not show it
   timeMs: number;                     // how long that server took to reply to the Probe
+  location: GeoLocation;              // as a Hop's (#94); all null when `ip` is null or not public
+  placement: Placement;               // as a Hop's; `anycast` when RIPE IPmap finds it so, never placed then
 }
 
 interface Destination {

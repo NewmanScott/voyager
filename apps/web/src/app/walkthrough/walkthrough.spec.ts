@@ -236,13 +236,18 @@ const ALIASED: NonNullable<WalkthroughTrace['dns']> = {
   durationMs: 23.4,
 };
 
+/** As the API sends a reply it could not place: no location. */
+const UNPLACED = {
+  location: { city: null, country: null, point: null, accuracyRadiusKm: null },
+  placement: { placed: false as const, reason: 'no-location' as const },
+};
 /** The Delegation Path for example.com, as recorded (reachable.json). */
 const EXAMPLE_COM_PATH: DelegationPath = {
   referrals: [
-    { zone: '.', server: 'l.root-servers.net', ip: '199.7.83.42', timeMs: 0 },
-    { zone: 'com.', server: 'd.gtld-servers.net', ip: '192.31.80.30', timeMs: 11 },
+    { zone: '.', server: 'l.root-servers.net', ip: '199.7.83.42', timeMs: 0, ...UNPLACED },
+    { zone: 'com.', server: 'd.gtld-servers.net', ip: '192.31.80.30', timeMs: 11, ...UNPLACED },
   ],
-  answer: { zone: 'example.com.', server: 'elliott.ns.cloudflare.com', ip: '162.159.44.228', timeMs: 3, alias: null },
+  answer: { zone: 'example.com.', server: 'elliott.ns.cloudflare.com', ip: '162.159.44.228', timeMs: 3, alias: null, ...UNPLACED },
 };
 
 const dnsOf = (snapshot: WalkthroughTrace) => walkthrough(snapshot).find((lesson) => lesson.id === 'dns');
@@ -362,6 +367,23 @@ describe('the DNS Lesson', () => {
     expect(dnsText(lesson)).toContain(
       'The Probe also asked the name servers itself, one level at a time: a root server, then the servers for .com, then the servers for example.com, which gave the Answer.',
     );
+  });
+
+  it('says an anycast name server was answered by the nearest copy', () => {
+    const anycast = { placement: { placed: false as const, reason: 'anycast' as const } };
+    const referrals = EXAMPLE_COM_PATH.referrals.map((reply) => (reply.zone === '.' ? { ...reply, ...anycast } : reply));
+    const path = { ...EXAMPLE_COM_PATH, referrals };
+    const lesson = dnsOf(trace({ phase: 'ready', ...RESOLVED, origin: ORIGIN, delegationPath: path }));
+
+    expect(lesson).toMatchObject({
+      delegation: {
+        replies: [
+          { zone: 'root', note: 'Referred the Probe to the servers for .com. Answered by the nearest copy.' },
+          { zone: '.com', note: 'Referred the Probe to the servers for example.com.' },
+          { zone: 'example.com', note: 'The Answer.' },
+        ],
+      },
+    });
   });
 
   it('ends the ladder on an alias Answer, whose own servers are not followed', () => {

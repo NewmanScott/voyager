@@ -10,7 +10,7 @@ export type IpmapLookup = { ok: true; answers: ReadonlyMap<string, IpmapAnswer> 
 
 /** RIPE IPmap (architecture.md §3.4). `locate` never throws. */
 export interface Ipmap {
-  /** Only Responding Hop and Destination addresses are ever passed here: never a Viewer's IP (security.md §9). */
+  /** Only Responding Hop, Destination and public name server addresses are ever passed here: never a Viewer's IP (security.md §9). */
   locate(ips: readonly string[], signal: AbortSignal): Promise<IpmapLookup>;
 }
 

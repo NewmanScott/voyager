@@ -51,6 +51,7 @@ function hasRouteToReplay(trace: WalkthroughTrace): boolean {
     origin: trace.origin,
     destinationIp: trace.destination?.ip ?? null,
     hops: trace.hops,
+    delegationPath: null,
     highlightedHop: null,
     selectedHop: null,
   });

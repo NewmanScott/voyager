@@ -45,7 +45,7 @@ A single HTTP request to the Target, made during a Trace, that records the respo
 _Avoid_: Ping, health check, fetch
 
 **Delegation Path**:
-The name servers a Probe asked in turn, from a root server to the Target's authoritative name server, to resolve the Target's hostname, each with the time its answer took. Every reply but the last is a **Referral** (a server pointing to the servers one level down); the last is the **Answer**. It explains how a name is found; the Destination still comes from the Voyager server's own lookup.
+The name servers a Probe asked in turn, from a root server to the Target's authoritative name server, to resolve the Target's hostname, each with the time its answer took. Every reply but the last is a **Referral** (a server pointing to the servers one level down); the last is the **Answer**. It explains how a name is found; the Destination still comes from the Voyager server's own lookup. A name server is drawn on the globe only when its reply gave its address and that address is placed as a Hop's would be; it is never on the Route, and the packet never passes it.
 _Avoid_: DNS journey, lookup chain, DNS trace
 
 **Referral**:
@@ -109,7 +109,7 @@ A network operator whose Hop hostnames carry a city code in a fixed position, su
 _Avoid_: ISP, transit provider, operator
 
 **Anycast**:
-An address announced from many places at once, so each Probe reaches the nearest one. It has no single location, so an anycast Destination (and the Destination Hop) is never placed; it is shown as "served from many locations". Only the Destination is labelled anycast: any other Hop that RIPE IPmap calls anycast is placed from its hostname or GeoLite2 instead.
+An address announced from many places at once, so each Probe reaches the nearest one. It has no single location, so an anycast Destination (and the Destination Hop) is never placed; it is shown as "served from many locations". Only the Destination is labelled anycast: any other Hop that RIPE IPmap calls anycast is placed from its hostname or GeoLite2 instead. A name server on the Delegation Path that RIPE IPmap calls anycast is never placed either; it is shown as "answered by the nearest copy".
 _Avoid_: CDN address, multi-location
 
 **Implausible Location**:
