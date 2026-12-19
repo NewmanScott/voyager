@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import type { CountryCode, HttpCheck, Origin, RawHop } from '@voyager/contracts';
+import type { CountryCode, DelegationPath, DelegationReply, HttpCheck, Origin, RawHop } from '@voyager/contracts';
 import {
   TraceSourceUnavailable,
   unansweredCheck,
@@ -83,8 +83,24 @@ function measurementOf<R>(result: z.ZodType<R>): z.ZodType<Measurement<R>> {
   return z.object({ status: z.enum(['in-progress', 'finished']), results: z.array(z.object({ probe: Probe, result })) });
 }
 
+/** One name server's reply in a `dns` measurement with `trace`: `resolver` is the server asked. */
+const DnsReply = z.object({
+  resolver: z.string(),
+  answers: z.array(z.object({ name: z.string(), type: z.string(), value: z.string() })),
+  timings: z.object({ total: z.number().nonnegative() }),
+});
+
+const DnsResult = z.object({
+  status: z.enum(['in-progress', 'finished', 'failed', 'offline']),
+  /** dig's own output: the only place it shows the address of each server it asked. */
+  rawOutput: z.string().nullable().optional(),
+  hops: z.array(DnsReply).default([]),
+});
+type DnsResult = z.infer<typeof DnsResult>;
+
 const MtrMeasurement = measurementOf(MtrResult);
 const HttpMeasurement = measurementOf(HttpResult);
+const DnsMeasurement = measurementOf(DnsResult);
 
 /** Globalping's answer to a request it refuses as invalid: `params` names each bad field. */
 const ValidationError = z.object({
@@ -198,10 +214,50 @@ function toHttpCheck(result: HttpResult): HttpCheck {
   return { outcome: 'ok', statusCode, redirectLocation, timings, protocol };
 }
 
+/** dig's line for each reply it received, e.g. `;; Received 1184 bytes from 199.7.83.42#53(l.root-servers.net) in 0 ms`. */
+const RECEIVED_LINE = /^;; Received \d+ bytes from ([^#\s]+)#\d+\(([^)]+)\)/gm;
+
+/** A name without DNS's trailing dot. */
+const withoutRoot = (name: string) => (name.endsWith('.') ? name.slice(0, -1) : name);
+
+/** Whether two DNS names are the same name: case and the trailing dot don't count. */
+const sameName = (a: string, b: string) => withoutRoot(a).toLowerCase() === withoutRoot(b).toLowerCase();
+
+/**
+ * A settled `dns` result with `trace` as the Delegation Path of `hostname`, or `null` when it
+ * isn't one. Globalping calls each reply a hop. Reply 0 is the Probe's own resolver listing the
+ * root servers, and is left out; each later reply is from the server it names, speaking for the
+ * zone the reply before it delegated to. The last reply is the Answer, and must answer for
+ * `hostname`; a CNAME there is its alias.
+ */
+function toDelegationPath(result: DnsResult, hostname: string): DelegationPath | null {
+  const [listing, ...asked] = result.hops;
+  if (result.status !== 'finished' || listing === undefined) return null;
+  // dig lists the replies in the order it received them, so each server's line is the next one naming it.
+  let received = [...(result.rawOutput ?? '').matchAll(RECEIVED_LINE)];
+  const replies: DelegationReply[] = [];
+  for (const [i, reply] of asked.entries()) {
+    const zone = result.hops[i]?.answers.find((answer) => answer.type === 'NS')?.name;
+    if (zone === undefined) return null;
+    const at = received.findIndex((line) => line[2] !== undefined && sameName(line[2], reply.resolver));
+    const ip = received[at]?.[1] ?? null;
+    if (at !== -1) received = received.slice(at + 1);
+    replies.push({ zone, server: reply.resolver, ip, timeMs: reply.timings.total });
+  }
+  const answer = replies.at(-1);
+  const answering = asked.at(-1);
+  if (answer === undefined || answering === undefined || replies.length < 2) return null;
+  const forHostname = answering.answers.filter((record) => sameName(record.name, hostname));
+  const cname = forHostname.find((record) => record.type === 'CNAME');
+  if (cname === undefined && !forHostname.some((record) => record.type === 'A')) return null;
+  return { referrals: replies.slice(0, -1), answer: { ...answer, alias: cname === undefined ? null : withoutRoot(cname.value) } };
+}
+
 /**
  * The default Trace Source (ADR-0002): a Globalping `mtr` measurement against the Destination IP
  * from a Probe in the Viewer's country, or from `DEFAULT_PROBE_LOCATION` with
- * `PROBE_LOCATION_FALLBACK`, and an `http` measurement on the same Probe for the HTTP Check. A
+ * `PROBE_LOCATION_FALLBACK`, an `http` measurement on the same Probe for the HTTP Check, and a
+ * `dns` measurement with `trace` there for the Delegation Path when the Target has a hostname. A
  * Globalping error, an exhausted quota or no Probe makes the run unavailable
  * (`TraceSourceUnavailable`); it never falls back to another Trace Source.
  */
@@ -237,8 +293,12 @@ export class GlobalpingTraceSource implements TraceSource {
     httpCheck.catch(() => {
       // Handled by whoever awaits `httpCheck`; a failed `mtr` also fails `hops`.
     });
-    // Measured on the Probe from #93; until then a Globalping Trace has no Delegation Path.
-    return { origin, hops: this.hops(finished, progress), httpCheck, httpCheckWarnings, delegationPath: Promise.resolve(null) };
+    // Also on the mtr's Probe, so the Delegation Path is the one the Route's Probe saw.
+    const delegationPath = created.then(({ id }) => this.runDelegationPath(request, id));
+    delegationPath.catch(() => {
+      // Handled by whoever awaits `delegationPath`.
+    });
+    return { origin, hops: this.hops(finished, progress), httpCheck, httpCheckWarnings, delegationPath };
   }
 
   /**
@@ -279,6 +339,32 @@ export class GlobalpingTraceSource implements TraceSource {
     }
     const result = await this.poll(id, HttpMeasurement, request.httpCheckSignal, () => {});
     return toHttpCheck(result);
+  }
+
+  /**
+   * Measures the Delegation Path of the Target's hostname as a `dns` measurement with `trace` on
+   * the `mtr` measurement's Probe, or `null` for an IP-literal Target or a result that isn't one.
+   * It stops with `httpCheckSignal`. Errors never name the servers asked: they would show where
+   * the Probe is (security.md §9).
+   */
+  private async runDelegationPath(request: TraceSourceRequest, mtrId: string): Promise<DelegationPath | null> {
+    const hostname = request.delegationHostname;
+    if (hostname === null) return null;
+    const response = await this.call('/measurements', {
+      method: 'POST',
+      signal: request.httpCheckSignal,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        type: 'dns',
+        target: hostname,
+        locations: mtrId,
+        measurementOptions: { trace: true, query: { type: 'A' } },
+      }),
+    });
+    if (!response.ok) throw await unavailable(response, 'creating the Delegation Path measurement');
+    const { id } = await parse(response, Created, 'created measurement');
+    const result = await this.poll(id, DnsMeasurement, request.httpCheckSignal, () => {});
+    return toDelegationPath(result, hostname);
   }
 
   /** Polls a measurement until it finishes, calling `onPoll` with its one Probe's result after each poll. */

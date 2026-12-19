@@ -8,7 +8,7 @@ describe('the recorded Globalping runs (testing.md §3)', () => {
 
   it('include the recorded cases the tests rely on', () => {
     expect(files).toEqual(
-      expect.arrayContaining(['reachable.json', 'viewer-country.json', 'no-probe-in-country.json', 'not-reached.json', 'behind-cdn.json', 'http-check.json', 'http-redirect.json', 'host-override-rejected.json']),
+      expect.arrayContaining(['reachable.json', 'viewer-country.json', 'no-probe-in-country.json', 'not-reached.json', 'behind-cdn.json', 'http-check.json', 'http-redirect.json', 'host-override-rejected.json', 'delegation-path.json']),
     );
   });
 
