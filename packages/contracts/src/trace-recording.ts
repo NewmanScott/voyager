@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { HttpCheck, Origin, Rtt } from './trace.js';
+import { DelegationPath, DelegationReply, HttpCheck, Origin, Rtt } from './trace.js';
 
 /**
  * A Hop as a Trace Source reports it: before the API redacts Internal Hops and before
@@ -26,18 +26,13 @@ export type RawHop = z.infer<typeof RawHop>;
  * A name server's reply on the Delegation Path as a Trace Source reports it, before Enrichment
  * places it. Its address may still be private or reserved.
  */
-export const RawDelegationReply = z.object({
-  zone: z.string(),
-  server: z.string(),
-  ip: z.string().nullable(),
-  timeMs: z.number().nonnegative(),
-});
+export const RawDelegationReply = DelegationReply.omit({ location: true, placement: true });
 export type RawDelegationReply = z.infer<typeof RawDelegationReply>;
 
 /** The Delegation Path as a Trace Source reports it: the `DelegationPath` before Enrichment. */
 export const RawDelegationPath = z.object({
   referrals: z.array(RawDelegationReply),
-  answer: RawDelegationReply.extend({ alias: z.string().nullable() }),
+  answer: DelegationPath.shape.answer.omit({ location: true, placement: true }),
 });
 export type RawDelegationPath = z.infer<typeof RawDelegationPath>;
 

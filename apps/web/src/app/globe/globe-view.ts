@@ -251,7 +251,7 @@ export class GlobeViewComponent {
   /** The countries of country-only Hops, shaded when they have a shape (#45). */
   readonly countries = input.required<readonly GlobeCountry[]>();
   /** The Placed name servers of the Delegation Path, drawn still, apart from the Route (#94). */
-  readonly nameServers = input<readonly GlobeNameServer[]>([]);
+  readonly nameServers = input.required<readonly GlobeNameServer[]>();
   /** The Hop the camera points at: each new request turns it there, even to the same Hop. */
   readonly focusedHopId = input<HopFocus | null>(null);
   /**

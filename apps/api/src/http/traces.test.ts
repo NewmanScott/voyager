@@ -1420,6 +1420,22 @@ describe('enriching the Route (#21)', () => {
         expect(snapshot.delegationPath?.answer).toMatchObject({ location: { city: 'Milton' }, placement: { placed: false, reason: 'implausible' } });
       });
 
+      it('places no name server when IPmap is unavailable, since none can then be known not to be anycast', async () => {
+        const { ipmap } = fakeIpmap('unavailable');
+        const api = await start({ traceSource: fromLondon({ delegationPath: LONDON_PATH }), ipmap });
+        const { body } = await postTrace(api, 'https://example.com/');
+        await readEvents(api, body.links.events);
+
+        const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+        const path = snapshot.delegationPath;
+        const replies = path === null ? [] : [...path.referrals, path.answer];
+        expect(replies).toHaveLength(5);
+        // Even the London answer GeoLite2 would place: else a root server would be drawn where GeoLite2 guesses.
+        expect(replies.map(({ location, placement }) => [location, placement])).toEqual(
+          replies.map(() => [EMPTY, { placed: false, reason: 'no-location' }]),
+        );
+      });
+
       it('adds no Warning for a name server left unplaced', async () => {
         const { ipmap } = fakeIpmap({ '193.0.14.129': { kind: 'anycast' } });
         const api = await start({ traceSource: fromLondon({ delegationPath: LONDON_PATH }), ipmap });
