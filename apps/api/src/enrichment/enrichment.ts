@@ -49,8 +49,9 @@ const NOWHERE: GeoLocation = { city: null, country: null, point: null, accuracyR
 /**
  * A name server's reply on the Delegation Path with its location and placement, placed as a Hop is
  * from its address, its name and its reply time (#94). It is never placed when IPmap finds it
- * anycast. `publicIp` is the reply's address once `ip-policy` has allowed it, or `null`: a name
- * server with no public address has no location and is never looked up.
+ * anycast, so none is placed when IPmap was unavailable: none can then be known not to be anycast.
+ * `publicIp` is the reply's address once `ip-policy` has allowed it, or `null`: a name server with
+ * no public address has no location and is never looked up.
  */
 export function enrichDelegationReply<Reply extends RawDelegationReply>(
   reply: Reply,
@@ -59,7 +60,7 @@ export function enrichDelegationReply<Reply extends RawDelegationReply>(
   ipmap: IpmapLookup,
   { reference, countries }: Omit<TraceContext, 'destinationIp'>,
 ): Reply & Pick<DelegationReply, 'location' | 'placement'> {
-  if (publicIp === null) return { ...reply, location: NOWHERE, placement: { placed: false, reason: 'no-location' } };
+  if (publicIp === null || !ipmap.ok) return { ...reply, location: NOWHERE, placement: { placed: false, reason: 'no-location' } };
   const answers = { ipmap: ipmapAnswer(ipmap, publicIp), hostname: hostnameLocation(reply.server), geolite: geo.locate(publicIp).location };
   return { ...reply, ...place(answers, { rttMinMs: reply.timeMs, anycastUnplaced: true }, reference, countries) };
 }

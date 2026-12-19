@@ -147,7 +147,7 @@ async function renderGlobe(
   const countryHopPick = vi.fn<(hopIndex: number) => void>();
   const countryShapesLoad = vi.fn<(countries: ReadonlySet<CountryCode>) => void>();
   const view = await render(GlobeViewComponent, {
-    inputs: { markers: [ORIGIN, HOP], arcs: [GAP], labels: [LABEL], countries: [], focusedHopId: null, ...inputs },
+    inputs: { markers: [ORIGIN, HOP], arcs: [GAP], labels: [LABEL], countries: [], nameServers: [], focusedHopId: null, ...inputs },
     on: { markerClick, markerHover, loadFailure, countryHopPick, countryShapesLoad },
     providers: [{ provide: GLOBE_LIBRARY, useValue: load }],
   });
@@ -171,7 +171,7 @@ function htmlElementAt(globe: FakeGlobe, index: number): HTMLElement {
 async function renderWithPopup(markers: GlobeMarker[], countries: GlobeCountry[] = []) {
   FakeGlobe.instances.length = 0;
   const view = await render(
-    `<app-globe-view [markers]="markers" [arcs]="[]" [labels]="[]" [countries]="countries"><p>Popup of Hop 4</p></app-globe-view>`,
+    `<app-globe-view [markers]="markers" [arcs]="[]" [labels]="[]" [countries]="countries" [nameServers]="[]"><p>Popup of Hop 4</p></app-globe-view>`,
     {
       imports: [GlobeViewComponent],
       componentProperties: { markers, countries },
