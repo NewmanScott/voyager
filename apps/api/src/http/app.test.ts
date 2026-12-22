@@ -24,6 +24,9 @@ const config: Config = {
   globalping: { apiUrl: 'https://globalping.test/v1', token: null, defaultProbeLocation: 'Virginia+US' },
   geolite: GEOLITE_TEST_PATHS,
   ipmap: { enabled: false },
+  limits: { runningPerIp: 1, perIpPerMinute: 3, perIpPerHour: 20, perHour: 200, streamsPerIp: 3 },
+  bodyLimitBytes: 4096,
+  traceStoreCapacity: 500,
 };
 
 let app: FastifyInstance | undefined;
@@ -70,6 +73,19 @@ describe('CORS', () => {
     expect(res.headers['access-control-allow-origin']).toBe(WEB_ORIGIN);
     const methods = String(res.headers['access-control-allow-methods']).split(/,\s*/).sort();
     expect(methods).toEqual(['DELETE', 'GET', 'POST']);
+  });
+
+  it('lets the web origin read Retry-After, so a refusal can show its countdown', async () => {
+    app = await composeApp(config);
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/health',
+      headers: { origin: WEB_ORIGIN },
+    });
+
+    expect(String(res.headers['access-control-expose-headers']).toLowerCase()).toContain(
+      'retry-after',
+    );
   });
 
   it('does not allow any other origin', async () => {

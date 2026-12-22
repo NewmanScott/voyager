@@ -78,14 +78,18 @@ In the default Globalping configuration, the API makes no HTTP request to Target
 
 | Limit | Default | Response |
 |---|---|---|
-| Traces running per IP | 1 | 429 `CONCURRENT_TRACE` |
+| Traces running per IP | 1 | 429 `CONCURRENT_TRACE` + `Retry-After` (until the running Trace's timeout) |
 | Traces per IP per minute / hour | 3 / 20 | 429 `RATE_LIMITED` + `Retry-After` |
 | Traces app-wide per hour | 200 (2 Globalping tests per Trace against the 500/hour quota) | 429 `CAPACITY_EXCEEDED` + `Retry-After` |
 | Trace duration | 60 s | Truncate or fail |
 | HTTP Check | 10 s | Warning |
 | Request body | 4 KB | 413 |
-| Open SSE connections per IP | 3 | 429 |
-| Traces in memory | 500 (oldest finished evicted first) | — |
+| Open SSE connections per IP | 3 | 429 `RATE_LIMITED`, no `Retry-After` |
+| Traces in memory | 500 (oldest finished evicted first) | With none finished, 429 `CAPACITY_EXCEEDED` + `Retry-After` |
+
+- Each limit is set by an environment variable ([architecture.md §5](./architecture.md#environment-variables)); the defaults are the values above.
+- Limits are checked in the order of the table: an IP's running Trace, then its minute and hour, then the app-wide hour. `Retry-After` is the seconds until the oldest counted start leaves its window.
+- Only accepted (`202`) Traces count: a refused URL uses up nothing. A Trace's running slot is freed when its run ends, whatever the cause, and at once when it is cancelled (`DELETE`).
 
 - The client IP comes from `X-Forwarded-For` with `TRUST_PROXY_HOPS = 3`: Render's in-container proxy (the socket peer), Render's internal proxy and the Cloudflare edge. A client-supplied `X-Forwarded-For` is prepended, so counting from the right can't be spoofed ([spike 0001](../spikes/0001-render-network-feasibility.md)). If the resolved client IP falls in a blocked range, the proxy chain has changed: log a warning.
 - Counters live in memory, which is correct only while there is a single instance ([ADR-0004](../adr/0004-sse-over-ephemeral-in-memory-traces.md)).

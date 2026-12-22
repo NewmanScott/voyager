@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { CountryCode } from '@voyager/contracts';
 import type { GeoDatabase } from '../enrichment/enrichment.js';
 
@@ -20,4 +21,16 @@ export function geoLiteViewerCountry(geo: GeoDatabase): ViewerCountryLookup {
 export function findViewerCountry(lookup: ViewerCountryLookup, ip: string): CountryCode | null {
   const parsed = CountryCode.safeParse(lookup(ip));
   return parsed.success ? parsed.data : null;
+}
+
+/** How a Viewer appears in the logs: never their IP (security.md §9). */
+export type ViewerHash = (ip: string) => string;
+
+/**
+ * The first 12 hex digits of sha256(salt + IP), with a random salt made once per process: lines
+ * from one Viewer can be told apart within a run, but the IP cannot be recovered from them, nor
+ * linked across restarts.
+ */
+export function createViewerHash(salt: Buffer = randomBytes(16)): ViewerHash {
+  return (ip) => createHash('sha256').update(salt).update(ip).digest('hex').slice(0, 12);
 }

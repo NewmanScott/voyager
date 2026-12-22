@@ -28,7 +28,7 @@
             inputmode="url"
             placeholder="https://example.com"
           />
-          <button type="submit" class="primary" [disabled]="!ready() || trace.running()">
+          <button type="submit" class="primary" [disabled]="!ready()">
             {{ ready() ? 'Trace route' : 'Waking measurement server…' }}
           </button>
         </div>

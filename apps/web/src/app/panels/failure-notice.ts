@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, input, linkedSignal, output } from '@angular/core';
 import type { FailureAction, FailureExplanation } from '../trace/failure-messages';
 
 const ACTION_LABELS: Record<FailureAction, string> = {
@@ -6,7 +6,10 @@ const ACTION_LABELS: Record<FailureAction, string> = {
   edit: 'Try another URL',
 };
 
-/** Why the Trace failed, and what the Viewer can do next (FR-8). */
+/**
+ * Why the Trace failed, and what the Viewer can do next (FR-8). When the API asked the Viewer to
+ * wait (a 429's `Retry-After`), the action counts down each second and is disabled until 0.
+ */
 @Component({
   selector: 'app-failure-notice',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -16,8 +19,16 @@ const ACTION_LABELS: Record<FailureAction, string> = {
       @if (failure().detail; as detail) {
         <p class="detail">{{ detail }}</p>
       }
-      <button type="button" (click)="action.emit(failure().action)">
-        {{ actionLabels[failure().action] }}
+      <!-- aria-live off: the alert is announced once, not again at every tick of the countdown. -->
+      <button
+        type="button"
+        aria-live="off"
+        [disabled]="secondsLeft() > 0"
+        (click)="action.emit(failure().action)"
+      >
+        {{ actionLabels[failure().action] }}@if (secondsLeft() > 0) {
+          in <span class="seconds">{{ secondsLeft() }}</span> s
+        }
       </button>
     </div>
   `,
@@ -33,6 +44,9 @@ const ACTION_LABELS: Record<FailureAction, string> = {
     p {
       margin: 0 0 0.5rem;
     }
+    .seconds {
+      font-variant-numeric: tabular-nums;
+    }
     .detail {
       color: var(--muted);
       font-size: 0.8125rem;
@@ -44,4 +58,19 @@ export class FailureNotice {
   readonly action = output<FailureAction>();
 
   protected readonly actionLabels = ACTION_LABELS;
+  /** Seconds before the action can be taken; 0 when the API asked for no wait. */
+  protected readonly secondsLeft = linkedSignal(() => this.failure().retryAfterSeconds ?? 0);
+
+  constructor() {
+    effect((onCleanup) => {
+      if ((this.failure().retryAfterSeconds ?? 0) <= 0) return;
+      const timer = setInterval(() => {
+        this.secondsLeft.update((seconds) => Math.max(0, seconds - 1));
+        if (this.secondsLeft() === 0) clearInterval(timer);
+      }, 1000);
+      onCleanup(() => {
+        clearInterval(timer);
+      });
+    });
+  }
 }

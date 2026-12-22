@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * Problem codes reported as HTTP errors (api.md §5).
- * Later milestones add the rate-limit codes. The generic codes cover what the
+ * The 429 codes come from the abuse limits (security.md §7). The generic codes cover what the
  * framework rejects before any route runs: malformed requests, unknown routes,
  * oversized bodies, unsupported content types, and any other client error.
  */
@@ -13,6 +13,9 @@ export const ProblemCode = z.enum([
   'CREDENTIALS_NOT_ALLOWED',
   'BLOCKED_DESTINATION',
   'TRACE_NOT_FOUND',
+  'RATE_LIMITED',
+  'CONCURRENT_TRACE',
+  'CAPACITY_EXCEEDED',
   'BAD_REQUEST',
   'NOT_FOUND',
   'PAYLOAD_TOO_LARGE',

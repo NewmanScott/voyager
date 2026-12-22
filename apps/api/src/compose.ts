@@ -14,6 +14,7 @@ import {
 } from './enrichment/enrichment.js';
 import { loadIpmapRecording, recordedIpmapFetch } from './enrichment/fake-ipmap.js';
 import { buildApp } from './http/app.js';
+import { Limits } from './limits/limits.js';
 import { TraceStore } from './store/store.js';
 import { FakeTraceSource, loadRecording } from './trace-sources/fake-trace-source.js';
 import { GlobalpingTraceSource } from './trace-sources/globalping-trace-source.js';
@@ -92,7 +93,8 @@ async function configuredTraceSource(config: Config, globalpingFetch?: typeof fe
 
 export async function composeApp(config: Config, options: ComposeOptions = {}): Promise<FastifyInstance> {
   const now = options.now ?? (() => new Date());
-  const store = new TraceStore(now);
+  const store = new TraceStore(now, config.traceStoreCapacity);
+  const limits = new Limits({ ...config.limits, traceTimeoutMs: config.traceTimeoutMs }, now);
   const dnsClient = options.dnsClient ?? (config.fakeDns ? () => fakeDnsClient(FAKE_DNS_ZONE) : undefined);
   const dns = createDns({
     ...(dnsClient ? { client: dnsClient } : {}),
@@ -108,6 +110,7 @@ export async function composeApp(config: Config, options: ComposeOptions = {}): 
     ...(options.logStream ? { logStream: options.logStream } : {}),
     ...(options.heartbeatMs !== undefined ? { heartbeatMs: options.heartbeatMs } : {}),
     viewerCountry: options.viewerCountry ?? geoLiteViewerCountry(geo),
+    limits,
     traces: (log) =>
       new Traces({
         store,
