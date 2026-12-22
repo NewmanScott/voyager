@@ -5,8 +5,9 @@ import helmet from '@fastify/helmet';
 import { API_PREFIX, HEALTH_ROUTE, type HealthResponse } from '@voyager/contracts';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { Config } from '../config/config.js';
+import type { Limits } from '../limits/limits.js';
 import type { Traces } from '../traces/traces.js';
-import type { ViewerCountryLookup } from '../viewer/viewer.js';
+import { createViewerHash, type ViewerCountryLookup } from '../viewer/viewer.js';
 import { registerProblemHandlers } from './problem.js';
 import { traceRoutes } from './traces.js';
 
@@ -19,6 +20,8 @@ export interface BuildOptions {
   heartbeatMs?: number;
   /** The Viewer's country from their IP (wired in `compose.ts`). */
   viewerCountry: ViewerCountryLookup;
+  /** The abuse limits each Viewer IP is held to (security.md §7, wired in `compose.ts`). */
+  limits: Limits;
 }
 
 const HEARTBEAT_MS = 15_000;
@@ -38,6 +41,8 @@ export async function buildApp(config: Config, options: BuildOptions): Promise<F
     // Count hops from the socket peer: Render's sidecar, Render internal, Cloudflare edge (spike 0001).
     trustProxy: (_address: string, hop: number) => hop < config.trustProxyHops,
     genReqId: () => randomUUID(),
+    // Larger request bodies are refused with 413 PAYLOAD_TOO_LARGE before they are parsed (security.md §7).
+    bodyLimit: config.bodyLimitBytes,
   });
 
   app.setValidatorCompiler(validatorCompiler);
@@ -49,6 +54,8 @@ export async function buildApp(config: Config, options: BuildOptions): Promise<F
   await app.register(cors, {
     origin: config.corsAllowedOrigins,
     methods: ['GET', 'POST', 'DELETE'],
+    // Not CORS-safelisted: without this the web app cannot read a refusal's wait.
+    exposedHeaders: ['Retry-After'],
     credentials: false,
   });
 
@@ -64,6 +71,8 @@ export async function buildApp(config: Config, options: BuildOptions): Promise<F
         traces,
         heartbeatMs: options.heartbeatMs ?? HEARTBEAT_MS,
         viewerCountry: options.viewerCountry,
+        limits: options.limits,
+        viewerHash: createViewerHash(),
       });
     },
     { prefix: API_PREFIX },

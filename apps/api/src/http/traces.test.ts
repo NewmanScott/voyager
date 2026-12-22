@@ -22,7 +22,7 @@ import {
   type GlobalpingExchange,
 } from '../trace-sources/fake-globalping-fetch.js';
 import { GlobalpingTraceSource } from '../trace-sources/globalping-trace-source.js';
-import type { TraceSource, TraceSourceRequest } from '../trace-sources/trace-source.js';
+import type { OriginChoice, TraceSource, TraceSourceRequest } from '../trace-sources/trace-source.js';
 
 const config: Config = {
   nodeEnv: 'test',
@@ -43,7 +43,14 @@ const config: Config = {
   geolite: GEOLITE_TEST_PATHS,
   // Off unless a test turns it on, so placements come from the GeoLite2 test databases alone.
   ipmap: { enabled: false },
+  // Generous, so tests that start several Traces from one IP never meet them; #22's tests set their own.
+  limits: { runningPerIp: 100, perIpPerMinute: 1000, perIpPerHour: 1000, perHour: 1000, streamsPerIp: 100 },
+  bodyLimitBytes: 4096,
+  traceStoreCapacity: 500,
 };
+
+/** The abuse limits as security.md §7 sets them. */
+const SPEC_LIMITS: Config['limits'] = { runningPerIp: 1, perIpPerMinute: 3, perIpPerHour: 20, perHour: 200, streamsPerIp: 3 };
 
 const REACHABLE = await loadRecording('reachable');
 const NOT_REACHED = await loadRecording('not-reached');
@@ -94,9 +101,18 @@ async function start(options: ComposeOptions = {}, overrides: Partial<Config> = 
   return app;
 }
 
-async function postTrace(api: FastifyInstance, url: string) {
-  const res = await api.inject({ method: 'POST', url: '/api/v1/traces', payload: { url } });
+async function postTrace(api: FastifyInstance, url: string, remoteAddress?: string) {
+  const res = await api.inject({ method: 'POST', url: '/api/v1/traces', payload: { url }, ...(remoteAddress ? { remoteAddress } : {}) });
   return { res, body: CreateTraceResponse.parse(res.json()) };
+}
+
+/** A POST that may be refused: the response only. */
+async function tryPostTrace(api: FastifyInstance, url: string, remoteAddress?: string) {
+  return api.inject({ method: 'POST', url: '/api/v1/traces', payload: { url }, ...(remoteAddress ? { remoteAddress } : {}) });
+}
+
+async function deleteTrace(api: FastifyInstance, id: string) {
+  return api.inject({ method: 'DELETE', url: `/api/v1/traces/${id}` });
 }
 
 type SseMessage = { id: number; event: TraceEvent };
@@ -392,7 +408,8 @@ describe('an unexpected error while running a Trace', () => {
     let calls = 0;
     const clockThatBreaks = () => {
       calls += 1;
-      if (calls > 1) throw new Error('clock broke');
+      // The limits check and the slot read the clock first; the Trace's creation is the third call.
+      if (calls > 3) throw new Error('clock broke');
       return new Date('2026-12-13T10:00:00.000Z');
     };
     const api = await start({ now: clockThatBreaks, logStream }, { logLevel: 'error' });
@@ -1540,5 +1557,210 @@ describe('without the GeoLite2 databases', () => {
       { placed: false, reason: 'no-location' }, { placed: true, source: 'hostname' }, { placed: false, reason: 'no-location' },
     ]);
     expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
+  });
+});
+
+describe('abuse limits (#22, security.md §7)', () => {
+  function logCapture() {
+    const entries: Record<string, unknown>[] = [];
+    return { entries, logStream: { write: (line: string) => void entries.push(JSON.parse(line) as Record<string, unknown>) } };
+  }
+
+  it('refuses a second running Trace from the same IP with 429 CONCURRENT_TRACE and Retry-After, but not another IP', async () => {
+    const api = await start({ dnsClient: () => hangingDnsClient() }, { limits: SPEC_LIMITS });
+    await postTrace(api, 'https://example.com/', '198.51.100.1');
+
+    const refused = await tryPostTrace(api, 'https://example.com/', '198.51.100.1');
+    expect(refused.statusCode).toBe(429);
+    expect(refused.headers['content-type']).toContain('application/problem+json');
+    expect(refused.json()).toMatchObject({ status: 429, code: 'CONCURRENT_TRACE' });
+    expect(refused.headers['retry-after']).toBe('60');
+    expect((await tryPostTrace(api, 'https://example.com/', '198.51.100.2')).statusCode).toBe(202);
+  });
+
+  it('refuses a fourth Trace in a minute with 429 RATE_LIMITED, retrying when the first leaves the window', async () => {
+    const clock = manualClock();
+    const api = await start({ now: clock.now }, { limits: SPEC_LIMITS });
+    for (let i = 0; i < 3; i += 1) {
+      const { body } = await postTrace(api, 'https://example.com/');
+      await readEvents(api, body.links.events);
+      clock.advance(10_000);
+    }
+
+    const refused = await tryPostTrace(api, 'https://example.com/');
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toMatchObject({ code: 'RATE_LIMITED' });
+    expect(refused.headers['retry-after']).toBe('30');
+  });
+
+  it('refuses everyone past the app-wide hourly cap with 429 CAPACITY_EXCEEDED', async () => {
+    const api = await start({}, { limits: { ...SPEC_LIMITS, perHour: 1 } });
+    const { body } = await postTrace(api, 'https://example.com/', '198.51.100.1');
+    await readEvents(api, body.links.events);
+
+    const refused = await tryPostTrace(api, 'https://example.com/', '198.51.100.2');
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toMatchObject({ code: 'CAPACITY_EXCEEDED' });
+    expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('counts only accepted Traces: refused URLs use up none of the limit', async () => {
+    const api = await start({}, { limits: { ...SPEC_LIMITS, perIpPerMinute: 1 } });
+    for (let i = 0; i < 3; i += 1) expect((await tryPostTrace(api, 'ftp://example.com/')).statusCode).toBe(400);
+    expect((await tryPostTrace(api, 'https://example.com/')).statusCode).toBe(202);
+  });
+
+  it.each([
+    ['ready', 'https://example.com/', { timeout: false }],
+    ['failed', 'https://servfail.example/', { timeout: false }],
+    ['timed out', 'https://example.com/', { timeout: true }],
+  ] as const)('frees the running slot once the Trace has %s', async (_, url, { timeout }) => {
+    const api = await start(timeout ? { dnsClient: () => hangingDnsClient() } : {}, { limits: SPEC_LIMITS, ...(timeout ? { traceTimeoutMs: 20 } : {}) });
+    const { body } = await postTrace(api, url);
+    await readEvents(api, body.links.events);
+    await delay(0);
+
+    expect((await tryPostTrace(api, 'https://example.com/')).statusCode).toBe(202);
+  });
+
+  it('frees the running slot when the run crashes', async () => {
+    let calls = 0;
+    const clockThatBreaks = () => {
+      calls += 1;
+      if (calls > 3) throw new Error('clock broke');
+      return new Date('2026-12-13T10:00:00.000Z');
+    };
+    const api = await start({ now: clockThatBreaks }, { limits: SPEC_LIMITS });
+    await postTrace(api, 'https://servfail.example/');
+    await delay(20);
+    calls = -100;
+
+    expect((await tryPostTrace(api, 'https://example.com/')).statusCode).toBe(202);
+  });
+
+  it('refuses a fourth open event stream from one IP with 429 RATE_LIMITED and no Retry-After, until one closes', async () => {
+    const api = await start({ dnsClient: () => hangingDnsClient() }, { limits: SPEC_LIMITS });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const open = [1, 2, 3].map(() => readEvents(api, body.links.events));
+    await delay(10);
+
+    const refused = await api.inject({ method: 'GET', url: body.links.events });
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toMatchObject({ code: 'RATE_LIMITED' });
+    expect(refused.headers['retry-after']).toBeUndefined();
+    const other = await api.inject({ method: 'GET', url: `/api/v1/traces/${body.traceId}`, remoteAddress: '198.51.100.9' });
+    expect(other.statusCode).toBe(200);
+
+    expect((await deleteTrace(api, body.traceId)).statusCode).toBe(204);
+    await Promise.all(open);
+  });
+
+  it('refuses a request body over 4 KB with 413 PAYLOAD_TOO_LARGE', async () => {
+    const api = await start();
+    const res = await tryPostTrace(api, `https://example.com/${'a'.repeat(5000)}`);
+    expect(res.statusCode).toBe(413);
+    expect(res.json()).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
+  });
+
+  it('keeps at most TRACE_STORE_CAPACITY Traces, evicting the oldest finished one first', async () => {
+    const api = await start({}, { traceStoreCapacity: 2 });
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const { body } = await postTrace(api, 'https://example.com/');
+      await readEvents(api, body.links.events);
+      ids.push(body.traceId);
+    }
+
+    expect((await getTrace(api, ids[0] ?? '')).statusCode).toBe(404);
+    expect((await getTrace(api, ids[1] ?? '')).statusCode).toBe(200);
+    expect((await getTrace(api, ids[2] ?? '')).statusCode).toBe(200);
+  });
+
+  it('refuses a new Trace with 429 CAPACITY_EXCEEDED when every stored Trace is still running', async () => {
+    const api = await start({ dnsClient: () => hangingDnsClient() }, { traceStoreCapacity: 2 });
+    await postTrace(api, 'https://example.com/');
+    await postTrace(api, 'https://example.com/');
+
+    const refused = await tryPostTrace(api, 'https://example.com/');
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toMatchObject({ code: 'CAPACITY_EXCEEDED' });
+    expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('logs the Viewer only as a 12-digit salted hash, the same for one IP, never the IP itself', async () => {
+    const { entries, logStream } = logCapture();
+    const api = await start({ logStream }, { logLevel: 'info', limits: { ...SPEC_LIMITS, perIpPerMinute: 1 } });
+    const { body } = await postTrace(api, 'https://example.com/', '198.51.100.77');
+    await readEvents(api, body.links.events);
+    await tryPostTrace(api, 'https://example.com/', '198.51.100.77');
+
+    const started = entries.find((entry) => entry['msg'] === 'Trace started');
+    const refused = entries.find((entry) => entry['msg'] === 'Trace refused');
+    expect(started?.['viewer']).toMatch(/^[0-9a-f]{12}$/);
+    expect(refused).toMatchObject({ viewer: started?.['viewer'], code: 'RATE_LIMITED' });
+    expect(JSON.stringify(entries)).not.toContain('198.51.100.77');
+  });
+});
+
+describe('DELETE /api/v1/traces/:id (#22)', () => {
+  it('cancels a running Trace: 204, the Trace Source is aborted, no further event, the stream closes and the Trace is gone', async () => {
+    const dns = hangingDnsClient();
+    const api = await start({ dnsClient: () => dns }, { limits: SPEC_LIMITS });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const pending = readEvents(api, body.links.events);
+    await delay(10);
+
+    expect((await deleteTrace(api, body.traceId)).statusCode).toBe(204);
+    const { messages } = await pending;
+    expect(messages.map((m) => m.event.event)).toEqual(['phase']);
+    expect(dns.cancelled).toBe(true);
+    expect((await getTrace(api, body.traceId)).statusCode).toBe(404);
+  });
+
+  it('frees the running slot at once, before the run has settled, so the next Trace from that IP is accepted', async () => {
+    // A source that ignores the abort: the cancelled run stays unsettled until its origin is let go.
+    let letOriginGo = () => {};
+    const origin = new Promise<OriginChoice>((_resolve, reject) => {
+      letOriginGo = () => {
+        reject(new Error('let go'));
+      };
+    });
+    const held: TraceSource = {
+      kind: 'fake',
+      start: () => ({
+        origin,
+        hops: (async function* () {})(),
+        httpCheck: Promise.resolve(null),
+        httpCheckWarnings: [],
+        delegationPath: Promise.resolve(null),
+      }),
+    };
+    const api = await start({ traceSource: held }, { limits: SPEC_LIMITS });
+    const { body } = await postTrace(api, 'https://example.com/');
+    await vi.waitFor(async () => {
+      expect((await getTrace(api, body.traceId)).json<Trace>().phase).toBe('tracing');
+    });
+
+    await deleteTrace(api, body.traceId);
+    const next = await tryPostTrace(api, 'https://example.com/');
+    letOriginGo();
+
+    expect(next.statusCode).toBe(202);
+  });
+
+  it('forgets a finished Trace early and still answers 204', async () => {
+    const api = await start();
+    const { body } = await postTrace(api, 'https://example.com/');
+    await readEvents(api, body.links.events);
+
+    expect((await deleteTrace(api, body.traceId)).statusCode).toBe(204);
+    expect((await getTrace(api, body.traceId)).statusCode).toBe(404);
+  });
+
+  it('answers 404 TRACE_NOT_FOUND for an unknown Trace', async () => {
+    const api = await start();
+    const res = await deleteTrace(api, '00000000-0000-4000-8000-000000000000');
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ code: 'TRACE_NOT_FOUND' });
   });
 });

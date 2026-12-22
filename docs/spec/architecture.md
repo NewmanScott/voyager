@@ -47,7 +47,7 @@ render.yaml            Render Blueprint for both services
 
 | Module | Responsibility | Depends on |
 |---|---|---|
-| `http/` | Fastify routes, Zod type provider, problem+json error handler, OpenAPI | `traces`, `viewer` |
+| `http/` | Fastify routes, Zod type provider, problem+json error handler, OpenAPI; applies the limits to each request | `traces`, `viewer`, `limits` |
 | `traces/` | Creates Traces, runs the Phase state machine, cancels them, and emits events to subscribers | `target`, `dns`, `trace-sources`, `enrichment`, `store` |
 | `target/` | Parses and normalises URLs, applies the URL rules (no network access) | `ip-policy` |
 | `ip-policy/` | Classifies an IP as public or blocked (a pure function) | — |
@@ -244,8 +244,12 @@ src/app/
 | `API_HOSTNAME` | `voyager-api.onrender.com` | Optional. The API's own hostname, refused as a Target (security.md §3.7); defaults to Render's `RENDER_EXTERNAL_HOSTNAME` |
 | `RENDER_EXTERNAL_HOSTNAME` | `voyager-api-6zan.onrender.com` | Set by Render, not by us. The fallback for `API_HOSTNAME` |
 | `MAX_HOPS` | `30` | |
-| `RATE_LIMIT_PER_IP_MINUTE` / `_HOUR` | `3` / `20` | |
-| `RATE_LIMIT_GLOBAL_HOUR` | `200` | |
+| `LIMIT_TRACES_RUNNING_PER_IP` | `1` | Optional; this is the default. Running Traces one IP may have at once (security.md §7) |
+| `LIMIT_TRACES_PER_IP_PER_MINUTE` / `LIMIT_TRACES_PER_IP_PER_HOUR` | `3` / `20` | Optional; these are the defaults. Traces one IP may start in any minute / hour |
+| `LIMIT_TRACES_PER_HOUR` | `200` | Optional; this is the default. Traces everyone together may start in any hour |
+| `LIMIT_STREAMS_PER_IP` | `3` | Optional; this is the default. Open event streams one IP may hold |
+| `BODY_LIMIT_BYTES` | `4096` | Optional; this is the default. Larger request bodies get `413` |
+| `TRACE_STORE_CAPACITY` | `500` | Optional; this is the default. Traces held in memory; the oldest finished one is evicted first |
 | `LOG_LEVEL` | `info` | |
 | `GIT_SHA` | `3f2c9e1` | Optional. Version reported by `/health`; defaults to Render's `RENDER_GIT_COMMIT`, else `dev` |
 | `RENDER_GIT_COMMIT` | `3f2c9e1…` | Set by Render, not by us. The deployed commit SHA; the fallback for `GIT_SHA` |

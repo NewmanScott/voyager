@@ -11,7 +11,7 @@ import tseslint from 'typescript-eslint';
  * Change this table and §3.1 together.
  */
 const API_MODULES = {
-  http: ['traces', 'viewer'],
+  http: ['traces', 'viewer', 'limits'],
   traces: ['target', 'dns', 'trace-sources', 'enrichment', 'store'],
   target: ['ip-policy'],
   'ip-policy': [],

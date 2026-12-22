@@ -21,6 +21,8 @@ const apiUrl = z
   .refine((value) => parseHttpUrl(value) !== undefined, { error: 'must be an http(s) URL such as https://api.globalping.io/v1' })
   .transform((value) => value.replace(/\/+$/, ''));
 
+const positiveInt = z.coerce.number().int().positive();
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -74,6 +76,14 @@ const EnvSchema = z.object({
   GEOLITE2_ASN_PATH: z.string().trim().min(1).default('/data/GeoLite2-ASN.mmdb'),
   // RIPE IPmap, the first placement source (ADR-0006). `false` switches it off with no code deployed.
   IPMAP_ENABLED: z.enum(['true', 'false']).default('true'),
+  // The abuse limits (security.md §7). Only accepted Traces count towards them.
+  LIMIT_TRACES_RUNNING_PER_IP: positiveInt.default(1),
+  LIMIT_TRACES_PER_IP_PER_MINUTE: positiveInt.default(3),
+  LIMIT_TRACES_PER_IP_PER_HOUR: positiveInt.default(20),
+  LIMIT_TRACES_PER_HOUR: positiveInt.default(200),
+  LIMIT_STREAMS_PER_IP: positiveInt.default(3),
+  BODY_LIMIT_BYTES: positiveInt.default(4096),
+  TRACE_STORE_CAPACITY: positiveInt.default(500),
 }).refine((env) => !(env.NODE_ENV === 'production' && env.TRACE_SOURCE === 'fake'), {
   // A played-back Route shown as a real one would misrepresent it (ADR-0002).
   path: ['TRACE_SOURCE'],
@@ -117,6 +127,18 @@ const ConfigSchema = EnvSchema.transform((env) => ({
   geolite: { cityPath: env.GEOLITE2_CITY_PATH, asnPath: env.GEOLITE2_ASN_PATH },
   /** Whether Enrichment asks RIPE IPmap before GeoLite2 (ADR-0006). */
   ipmap: { enabled: env.IPMAP_ENABLED === 'true' },
+  /** What one IP, and everyone together, may do (security.md §7). */
+  limits: {
+    runningPerIp: env.LIMIT_TRACES_RUNNING_PER_IP,
+    perIpPerMinute: env.LIMIT_TRACES_PER_IP_PER_MINUTE,
+    perIpPerHour: env.LIMIT_TRACES_PER_IP_PER_HOUR,
+    perHour: env.LIMIT_TRACES_PER_HOUR,
+    streamsPerIp: env.LIMIT_STREAMS_PER_IP,
+  },
+  /** The largest request body the API reads; a bigger one is refused with 413. */
+  bodyLimitBytes: env.BODY_LIMIT_BYTES,
+  /** The most Traces kept in memory at once (security.md §7). */
+  traceStoreCapacity: env.TRACE_STORE_CAPACITY,
 }));
 
 export type Config = z.output<typeof ConfigSchema>;

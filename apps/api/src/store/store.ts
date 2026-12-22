@@ -18,15 +18,43 @@ interface Entry {
 
 /**
  * In-memory Traces with an ordered event log each, a subscriber list, and expiry (ADR-0004,
- * architecture.md §3.5). Time comes from the `now` it is given.
+ * architecture.md §3.5). It holds at most `capacity` Traces (security.md §7). Time comes from the
+ * `now` it is given.
  */
 export class TraceStore {
   private readonly entries = new Map<string, Entry>();
 
-  constructor(private readonly now: () => Date) {}
+  constructor(
+    private readonly now: () => Date,
+    private readonly capacity: number,
+  ) {}
 
+  /**
+   * Whether one more Trace fits. When the store is full, the finished Trace that expires first is
+   * forgotten to make room; with none finished, there is no room.
+   */
+  makeRoom(): boolean {
+    this.sweep();
+    if (this.entries.size < this.capacity) return true;
+    let oldest: { id: string; expiresAtMs: number } | null = null;
+    for (const [id, { expiresAtMs }] of this.entries) {
+      if (expiresAtMs !== null && (oldest === null || expiresAtMs < oldest.expiresAtMs)) oldest = { id, expiresAtMs };
+    }
+    if (oldest === null) return false;
+    this.entries.delete(oldest.id);
+    return true;
+  }
+
+  /** Stores a new Trace. Call `makeRoom` first: this does not check the capacity. */
   create(trace: Trace): void {
     this.entries.set(trace.id, { trace, events: [], listeners: new Set(), expiresAtMs: null });
+  }
+
+  /** Forgets the Trace at once. Returns whether there was one to forget. */
+  forget(id: string): boolean {
+    const known = this.live(id) !== undefined;
+    this.entries.delete(id);
+    return known;
   }
 
   /** The current snapshot, or `undefined` if the Trace is unknown or has expired. */

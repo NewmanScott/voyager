@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import type { Subscription } from 'rxjs';
+import { type Observable, type Subscription, catchError, of, switchMap } from 'rxjs';
 import {
   API_PREFIX,
   CreateTraceResponse,
@@ -45,6 +45,13 @@ export interface DestinationView {
 /** `hops` with `hop` added in TTL order, replacing a Hop with the same index (an enriched update). */
 function withHop(hops: readonly Hop[], hop: Hop): readonly Hop[] {
   return [...hops.filter((known) => known.index !== hop.index), hop].sort((a, b) => a.index - b.index);
+}
+
+/** The whole seconds a `Retry-After` header asks for; null when it is missing or not a number of seconds. */
+function secondsToWait(header: string | null): number | null {
+  if (header === null || !/^\d+$/.test(header.trim())) return null;
+  const seconds = Number(header.trim());
+  return seconds > 0 ? seconds : null;
 }
 
 /** The current Trace as signals. The only part of the app that talks to the Trace endpoints. */
@@ -104,6 +111,11 @@ export class TraceStore {
   /** The pending `POST /traces`, cancelled by a new submission so a stale answer can't take over. */
   private submission: Subscription | null = null;
   private closeStream: (() => void) | null = null;
+  /**
+   * The Trace the API accepted and has not yet said is finished. It may still be running on the
+   * server even after its stream is lost, so a new submission cancels it first (FR-3).
+   */
+  private runningTraceId: string | null = null;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -113,7 +125,9 @@ export class TraceStore {
 
   /**
    * Starts a Trace of `url` and follows it live. The URL rules run here first, so a Target they
-   * refuse is explained without a request; the API checks every Target again (FR-2).
+   * refuse is explained without a request; the API checks every Target again (FR-2). A Trace
+   * still running is cancelled first, and the new one is sent once the API has answered (FR-3):
+   * the API runs one Trace at a time for each Viewer.
    */
   submit(url: string): void {
     this.stopListening();
@@ -131,13 +145,21 @@ export class TraceStore {
     this.httpCheckSignal.set(null);
     this.failureSignal.set(null);
 
+    const cancelled = this.cancelRunning();
     const checked = checkTargetUrl(url, { apiHostname: this.apiHostname });
     if (!checked.ok) {
+      cancelled.subscribe();
       this.fail(this.explainCode(checked.code, checked.message));
       return;
     }
-    this.submission = this.http
-      .post<unknown>(`${this.config.apiBaseUrl}${API_PREFIX}${TRACES_ROUTE}`, { url: checked.url.href })
+    this.submission = cancelled
+      .pipe(
+        switchMap(() =>
+          this.http.post<unknown>(`${this.config.apiBaseUrl}${API_PREFIX}${TRACES_ROUTE}`, {
+            url: checked.url.href,
+          }),
+        ),
+      )
       .subscribe({
         next: (body) => {
           const created = CreateTraceResponse.safeParse(body);
@@ -145,6 +167,7 @@ export class TraceStore {
             this.fail(INVALID_RESPONSE);
             return;
           }
+          this.runningTraceId = created.data.traceId;
           this.targetSignal.set({ url: checked.url.href, hostname: checked.hostname, scheme: checked.scheme });
           this.follow(created.data.links.events, checked.ipv4Literal ? checked.hostname : null);
         },
@@ -157,6 +180,19 @@ export class TraceStore {
   /** Starts the last Target again. */
   retry(): void {
     if (this.lastUrl !== null) this.submit(this.lastUrl);
+  }
+
+  /**
+   * Cancels the Trace still running, if any, and completes once the API has answered. A failed
+   * cancel is ignored: the Trace ends on its own, and the API explains if it still blocks the next.
+   */
+  private cancelRunning(): Observable<unknown> {
+    const id = this.runningTraceId;
+    this.runningTraceId = null;
+    if (id === null) return of(null);
+    return this.http
+      .delete(`${this.config.apiBaseUrl}${API_PREFIX}${TRACES_ROUTE}/${id}`)
+      .pipe(catchError(() => of(null)));
   }
 
   /** `literalDestination` is the Target's hostname when it is an IPv4 literal. */
@@ -200,6 +236,7 @@ export class TraceStore {
         this.originSignal.set(event.data);
         return;
       case 'completed':
+        this.runningTraceId = null;
         this.stopListening();
         this.phaseSignal.set(event.data.phase);
         this.targetSignal.set(event.data.target);
@@ -213,6 +250,7 @@ export class TraceStore {
         this.httpCheckSignal.set(event.data.httpCheck);
         return;
       case 'failed':
+        this.runningTraceId = null;
         this.fail({ ...FAILURE_EXPLANATIONS[event.data.code], detail: event.data.message, code: event.data.code });
         return;
     }
@@ -228,7 +266,9 @@ export class TraceStore {
     if (!(error instanceof HttpErrorResponse)) return SERVER_UNREACHABLE;
     const problem = Problem.safeParse(error.error);
     if (!problem.success) return SERVER_UNREACHABLE;
-    return this.explainCode(problem.data.code, problem.data.detail ?? problem.data.title);
+    const explanation = this.explainCode(problem.data.code, problem.data.detail ?? problem.data.title);
+    const retryAfterSeconds = error.status === 429 ? secondsToWait(error.headers.get('retry-after')) : null;
+    return retryAfterSeconds === null ? explanation : { ...explanation, retryAfterSeconds };
   }
 
   /** The explanation for a refused Target, with what exactly was wrong as its detail. */
