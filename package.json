@@ -15,10 +15,11 @@
     "dev": "npm run build:contracts && concurrently -k -n contracts,api,web -c gray,blue,magenta \"npm:dev -w @voyager/contracts\" \"npm:dev -w @voyager/api\" \"npm:dev -w @voyager/web\"",
     "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e/tsconfig.json",
-    "test": "npm run build:contracts && npm run test --workspaces --if-present",
+    "test": "npm run build:contracts && npm run test --workspaces --if-present && vitest run -c e2e/vitest.config.ts",
     "build": "npm run build --workspaces --if-present",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm audit --omit=dev --audit-level=high",
     "e2e": "npm run build:contracts && playwright test -c e2e/playwright.config.ts",
+    "e2e:live": "npm run build:contracts && tsx e2e/live/run.ts",
     "smoke:globalping": "npm run build:contracts && tsx --env-file-if-exists=.env apps/api/scripts/globalping-smoke.ts",
     "smoke:live": "npm run build:contracts && tsx apps/api/scripts/live-smoke.ts"
   },
