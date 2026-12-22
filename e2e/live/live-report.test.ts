@@ -96,7 +96,7 @@ describe('classifyHosts', () => {
 });
 
 describe('liveFailures', () => {
-  const clean: LiveObservations = { finalPhase: 'ready', consoleErrors: [], thirdPartyHosts: [] };
+  const clean: LiveObservations = { created: true, finalPhase: 'ready', consoleErrors: [], thirdPartyHosts: [] };
 
   it('passes a Trace that reached ready with no console error and only our hosts contacted', () => {
     expect(liveFailures(clean)).toEqual([]);
@@ -105,6 +105,10 @@ describe('liveFailures', () => {
   it('fails a Trace that did not reach ready, naming where it stopped', () => {
     expect(liveFailures({ ...clean, finalPhase: 'failed' })).toEqual(['The Trace ended failed, not ready.']);
     expect(liveFailures({ ...clean, finalPhase: null })).toEqual(['The Trace never finished.']);
+  });
+
+  it('fails when no Trace was created, rather than calling it unfinished', () => {
+    expect(liveFailures({ ...clean, created: false, finalPhase: null })).toEqual(['No Trace was created.']);
   });
 
   it('fails on any console error, counting them', () => {
@@ -119,7 +123,7 @@ describe('liveFailures', () => {
   });
 
   it('lists every reason when several hold', () => {
-    expect(liveFailures({ finalPhase: 'failed', consoleErrors: ['a'], thirdPartyHosts: ['cdn.example'] })).toHaveLength(3);
+    expect(liveFailures({ created: true, finalPhase: 'failed', consoleErrors: ['a'], thirdPartyHosts: ['cdn.example'] })).toHaveLength(3);
   });
 });
 

@@ -4,23 +4,28 @@
  */
 import { expect, test, type Response } from '@playwright/test';
 import { API_PREFIX, CreateTraceResponse, TRACES_ROUTE, tracePath } from '@voyager/contracts';
+import { z } from 'zod';
+import { LIVE_API_URL, LIVE_TARGET_URL } from './live-defaults';
 import {
   classifyHosts,
   formatLiveReport,
   liveFailures,
   readTraceSnapshot,
   summariseHops,
-  type FinishedTrace,
+  type TraceOutcome,
 } from './live-report';
 
-/** The Target to trace; `npm run e2e:live -- --url <target>` sets it. */
-const TARGET = process.env['LIVE_TARGET_URL'] ?? 'https://example.com';
+/** The web app's `config.json`: only the field this check reads. */
+const ServedConfig = z.object({ apiBaseUrl: z.url() });
 
-/** The API the deployed web app was built against, from the `config.json` it served. */
+/**
+ * The API the deployed web app was built against, from the `config.json` it served. The snapshot is
+ * read from it, but it is not trusted as ours: only LIVE_API_URL is.
+ */
 async function apiBaseUrl(config: Response): Promise<string> {
-  const json = (await config.json()) as { apiBaseUrl?: unknown };
-  if (typeof json.apiBaseUrl !== 'string') throw new Error('config.json names no apiBaseUrl.');
-  return json.apiBaseUrl.replace(/\/$/, '');
+  const parsed = ServedConfig.safeParse(await config.json().catch(() => null));
+  if (!parsed.success) throw new Error('config.json names no apiBaseUrl.');
+  return parsed.data.apiBaseUrl.replace(/\/$/, '');
 }
 
 function isTraceCreation(response: Response): boolean {
@@ -42,17 +47,19 @@ test('one Trace through the live web app reaches ready, with no console error an
   await page.goto('/');
   const api = await apiBaseUrl(await config);
 
-  // The button waits for the API to answer /health, which can take a minute on a cold start.
+  // The button waits for the API to answer /health, which can take a minute on a cold start. Each wait
+  // below has its own limit, together well inside the test's (live.config.ts), so the report prints.
   const submit = page.getByRole('button', { name: 'Trace route' });
   await expect(submit).toBeEnabled({ timeout: 2 * 60_000 });
-  await page.getByLabel('Website URL').fill(TARGET);
-  const creation = page.waitForResponse(isTraceCreation);
+  await page.getByLabel('Website URL').fill(LIVE_TARGET_URL);
+  const creation = page.waitForResponse(isTraceCreation, { timeout: 30_000 }).catch(() => null);
   await submit.click();
-  const created = CreateTraceResponse.safeParse(await (await creation).json().catch(() => null));
+  const creationResponse = await creation;
+  const created = CreateTraceResponse.safeParse(await creationResponse?.json().catch(() => null));
 
-  let trace: FinishedTrace = { finalPhase: null, hops: [] };
+  let trace: TraceOutcome = { finalPhase: null, hops: [] };
   if (created.success) {
-    // Unfinished by the deadline is reported as such, not thrown, so the report still prints.
+    // Unfinished by the deadline is reported as such, not thrown.
     await expect(page.getByTestId('phase-announcement'))
       .toHaveText(/Phase: (Ready|Failed)/, { timeout: 3 * 60_000 })
       .catch(() => undefined);
@@ -61,10 +68,15 @@ test('one Trace through the live web app reaches ready, with no console error an
     trace = readTraceSnapshot(await snapshot.json());
   }
 
-  const hosts = classifyHosts(requested, [web, api]);
-  const failures = liveFailures({ finalPhase: trace.finalPhase, consoleErrors, thirdPartyHosts: hosts.thirdParty });
+  const hosts = classifyHosts(requested, [web, LIVE_API_URL]);
+  const failures = liveFailures({
+    created: created.success,
+    finalPhase: trace.finalPhase,
+    consoleErrors,
+    thirdPartyHosts: hosts.thirdParty,
+  });
   console.log(
-    formatLiveReport({ web, target: TARGET, finalPhase: trace.finalPhase, hops: summariseHops(trace.hops), consoleErrors, hosts, failures }),
+    formatLiveReport({ web, target: LIVE_TARGET_URL, finalPhase: trace.finalPhase, hops: summariseHops(trace.hops), consoleErrors, hosts, failures }),
   );
   expect(failures).toEqual([]);
 });
