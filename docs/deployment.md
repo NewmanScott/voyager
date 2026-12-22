@@ -45,7 +45,7 @@ Nothing environment-specific is in the code: the API checks its environment with
 | `GIT_SHA` | optional | commit SHA | Overrides `RENDER_GIT_COMMIT`; falls back to `dev` |
 | `TRACE_TIMEOUT_MS` | optional | `60000` | A running Trace is aborted after this long. The default is `60000` (60 s) |
 | `HTTP_CHECK_TIMEOUT_MS` | optional | `10000` | The HTTP Check's own budget; past it, the Trace is `ready` with `HTTP_CHECK_FAILED` (security.md §7). The default is `10000` (10 s) |
-| `DELEGATION_PATH_TIMEOUT_MS` | optional | `20000` | The Delegation Path's own budget, from `tracing`; past it, the Trace is `ready` without one (logged as `time-limit`). The default is `20000` (20 s) |
+| `DELEGATION_PATH_TIMEOUT_MS` | optional | `20000` | The Delegation Path's own time limit, from `tracing`; past it, the Trace is `ready` without one (logged as `time-limit`). The default is `20000` (20 s) |
 | `TRACE_TTL_SECONDS` | optional | `600` | A finished Trace is kept this long, then answers `404`. The default is `600` (10 minutes) |
 | `RENDER_EXTERNAL_HOSTNAME` | Render | `voyager-api-6zan.onrender.com` | The API's public hostname, refused as a Target (security.md §3.7) |
 | `API_HOSTNAME` | optional | `api.example.com` | Overrides `RENDER_EXTERNAL_HOSTNAME`, e.g. for a custom domain. A bare hostname: no scheme, port or path |
