@@ -4,6 +4,7 @@
     "noEmit": true,
     "module": "preserve",
     "moduleResolution": "bundler",
+    "customConditions": ["source"],
     "types": ["node"]
   },
   "include": ["**/*.ts"]
