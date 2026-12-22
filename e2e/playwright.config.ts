@@ -9,6 +9,8 @@ import { API_BASE_URL, API_PORT, WEB_PORT } from './servers';
  */
 export default defineConfig({
   testDir: '.',
+  // The live browser check (#51) has its own config, live.config.ts; its unit tests run under Vitest.
+  testIgnore: 'live/**',
   outputDir: '../test-results',
   forbidOnly: !!process.env['CI'],
   // Two browsers at once, as Playwright would run on CI's four-core runner. Each test draws the globe in
