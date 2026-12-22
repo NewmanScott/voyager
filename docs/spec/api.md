@@ -28,7 +28,7 @@ Starts a Trace.
 ```
 
 - Response headers: `Location: /api/v1/traces/{id}`.
-- Errors: `400` (URL rules), `422` (`BLOCKED_DESTINATION`, found before any DNS when the URL is an IP literal), `429` (`RATE_LIMITED`, `CONCURRENT_TRACE`, `CAPACITY_EXCEEDED`, with `Retry-After`).
+- Errors: `400` (URL rules), `413` (`PAYLOAD_TOO_LARGE`, a body over `BODY_LIMIT_BYTES`), `422` (`BLOCKED_DESTINATION`, found before any DNS when the URL is an IP literal), `429` (`CONCURRENT_TRACE`, `RATE_LIMITED`, `CAPACITY_EXCEEDED`, checked in that order, with `Retry-After`: [security.md](./security.md) §7). A refused request does not count against any limit.
 - Problems found after DNS (for example, every resolved IP is blocked) are reported as a `failed` event, not as an HTTP error.
 
 ### `GET /traces/{id}`
@@ -39,9 +39,11 @@ Returns a `Trace` snapshot (§3). `404` `TRACE_NOT_FOUND` if the Trace never exi
 
 `text/event-stream`. It first replays every past event, then streams live ones, and closes after `completed` or `failed`. A `: heartbeat` comment is sent every 15 s. Each event has `id: <sequence>` so the browser can reconnect with `Last-Event-ID`.
 
+One IP may hold 3 open streams (`LIMIT_STREAMS_PER_IP`); another gets `429` `RATE_LIMITED`, with no `Retry-After`: it may open one as soon as one of its own closes.
+
 ### `DELETE /traces/{id}`
 
-Cancels a running Trace and frees its concurrency slot. Returns `204`. On a Trace that has already finished, it deletes the Trace early and still returns `204`. Returns `404` if the Trace is unknown.
+Cancels a running Trace and frees its concurrency slot at once. Returns `204`. The Trace stops quietly, as on shutdown: no further event is sent, its open streams are closed, and it is forgotten at once (`GET` then answers `404`). On a Trace that has already finished, it deletes the Trace early and still returns `204`. Returns `404` if the Trace is unknown. Anyone holding the Trace ID may cancel it; the caller's IP is not checked.
 
 ### `GET /health`
 
@@ -211,9 +213,9 @@ interface Warning { code: WarningCode; message: string; at: string }
 | `PORT_NOT_ALLOWED` | 400 | Not the default port for the scheme |
 | `CREDENTIALS_NOT_ALLOWED` | 400 | The URL contains `user:pass@` |
 | `BLOCKED_DESTINATION` | 422 | IP-literal URL in a blocked range |
-| `RATE_LIMITED` | 429 | Per-IP limit reached |
+| `RATE_LIMITED` | 429 | Per-IP limit reached: Traces per minute or hour, or open event streams |
 | `CONCURRENT_TRACE` | 429 | A Trace is already running for this IP; cancel it first |
-| `CAPACITY_EXCEEDED` | 429 | App-wide hourly cap reached |
+| `CAPACITY_EXCEEDED` | 429 | App-wide hourly cap reached, or every Trace in memory is still running |
 | `TRACE_NOT_FOUND` | 404 | Unknown or expired Trace |
 | `BAD_REQUEST` | 400 | Malformed request (e.g. a body that isn't valid JSON) that no specific code describes |
 | `NOT_FOUND` | 404 | Unknown route |

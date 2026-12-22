@@ -10,6 +10,8 @@ export interface FailureExplanation {
   detail?: string;
   /** The `failed` event's code; absent for a refused Target and a failure with no code. */
   code?: FailureCode;
+  /** How long the API asked the Viewer to wait before trying again: a 429's `Retry-After`. */
+  retryAfterSeconds?: number;
 }
 
 /**
@@ -72,6 +74,18 @@ export const REFUSAL_EXPLANATIONS: Partial<Record<ProblemCode, FailureExplanatio
   BLOCKED_DESTINATION: {
     message: 'This address is private or reserved, so Voyager does not trace it.',
     action: 'edit',
+  },
+  CONCURRENT_TRACE: {
+    message: 'Voyager runs one Trace at a time for each Viewer, and yours, perhaps in another tab, is still running.',
+    action: 'retry',
+  },
+  RATE_LIMITED: {
+    message: 'Voyager limits how often each Viewer can trace, to keep its measurements free.',
+    action: 'retry',
+  },
+  CAPACITY_EXCEEDED: {
+    message: 'Voyager allows only so many Traces each hour across all Viewers, to keep its measurements free.',
+    action: 'retry',
   },
 };
 

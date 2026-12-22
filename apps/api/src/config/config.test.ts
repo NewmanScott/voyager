@@ -36,6 +36,9 @@ describe('loadConfig', () => {
       globalping: { apiUrl: 'https://api.globalping.io/v1', token: null, defaultProbeLocation: 'Virginia+US' },
       geolite: { cityPath: '/srv/geo/City.mmdb', asnPath: '/srv/geo/ASN.mmdb' },
       ipmap: { enabled: true },
+      limits: { runningPerIp: 1, perIpPerMinute: 3, perIpPerHour: 20, perHour: 200, streamsPerIp: 3 },
+      bodyLimitBytes: 4096,
+      traceStoreCapacity: 500,
     });
   });
 
@@ -58,7 +61,42 @@ describe('loadConfig', () => {
       geolite: { cityPath: '/data/GeoLite2-City.mmdb', asnPath: '/data/GeoLite2-ASN.mmdb' },
       // RIPE IPmap places Hops unless switched off (#41).
       ipmap: { enabled: true },
+      // The abuse limits of security.md §7 (#22).
+      limits: { runningPerIp: 1, perIpPerMinute: 3, perIpPerHour: 20, perHour: 200, streamsPerIp: 3 },
+      bodyLimitBytes: 4096,
+      traceStoreCapacity: 500,
     });
+  });
+
+  it('reads the abuse limits, body limit and Trace store capacity', () => {
+    const config = loadConfig({
+      ...validEnv,
+      LIMIT_TRACES_RUNNING_PER_IP: '2',
+      LIMIT_TRACES_PER_IP_PER_MINUTE: '5',
+      LIMIT_TRACES_PER_IP_PER_HOUR: '30',
+      LIMIT_TRACES_PER_HOUR: '400',
+      LIMIT_STREAMS_PER_IP: '4',
+      BODY_LIMIT_BYTES: '8192',
+      TRACE_STORE_CAPACITY: '1000',
+    });
+    expect(config.limits).toEqual({ runningPerIp: 2, perIpPerMinute: 5, perIpPerHour: 30, perHour: 400, streamsPerIp: 4 });
+    expect(config.bodyLimitBytes).toBe(8192);
+    expect(config.traceStoreCapacity).toBe(1000);
+  });
+
+  it('refuses a limit that is not a positive whole number', () => {
+    for (const name of [
+      'LIMIT_TRACES_RUNNING_PER_IP',
+      'LIMIT_TRACES_PER_IP_PER_MINUTE',
+      'LIMIT_TRACES_PER_IP_PER_HOUR',
+      'LIMIT_TRACES_PER_HOUR',
+      'LIMIT_STREAMS_PER_IP',
+      'BODY_LIMIT_BYTES',
+      'TRACE_STORE_CAPACITY',
+    ]) {
+      expect(() => loadConfig({ ...validEnv, [name]: '0' })).toThrow(new RegExp(name));
+      expect(() => loadConfig({ ...validEnv, [name]: 'many' })).toThrow(new RegExp(name));
+    }
   });
 
   it('switches RIPE IPmap off with IPMAP_ENABLED=false, with no code deployed', () => {

@@ -11,6 +11,7 @@ import type {
   Phase,
   PlacementSource,
   RawDelegationPath,
+  ProblemCode,
   RawDelegationReply,
   Target,
   TargetProblemCode,
@@ -78,12 +79,18 @@ export interface TracesOptions {
 export interface ViewerContext {
   /** From the Viewer's IP: where the Probe should be. `null` when unknown. */
   country: CountryCode | null;
+  /**
+   * Counts the Trace against the Viewer's limits, called only once it is accepted. Returns what
+   * frees its running slot, which is called when the run settles, or at once on `cancel`.
+   */
+  acquireSlot: () => () => void;
 }
 
-/** A started Trace, or why the submitted URL was refused before any Trace started. */
+/** A started Trace, or why none was started: the submitted URL was refused, or the store is full. */
 export type CreateOutcome =
   | { ok: true; trace: Trace }
-  | { ok: false; code: TargetProblemCode; message: string };
+  | { ok: false; code: TargetProblemCode; message: string }
+  | { ok: false; code: Extract<ProblemCode, 'CAPACITY_EXCEEDED'>; retryAfterSeconds: number };
 
 /** The Destination and how it was found: `dns` is `null` for an IP-literal Target. */
 type FoundDestination =
@@ -102,9 +109,12 @@ class HttpCheckTimeout extends Error {
   override readonly name = 'HttpCheckTimeout';
 }
 
-/** The abort reason when the API shuts down: the Trace stops quietly. */
-class Shutdown extends Error {
-  override readonly name = 'Shutdown';
+/** The abort reason when the API shuts down or the Viewer cancels: the Trace stops quietly, with no further event. */
+class QuietStop extends Error {
+  override readonly name = 'QuietStop';
+  constructor(readonly why: 'shutdown' | 'cancelled') {
+    super(why);
+  }
 }
 
 function failureMessage(code: FailureCode, trace: Trace, traceTimeoutMs: number): string {
@@ -193,7 +203,7 @@ function unenrichedDestination(destinationIp: AllowedIp): Destination {
  * in the store as an event.
  */
 export class Traces {
-  private readonly running = new Map<string, { controller: AbortController; done: Promise<void> }>();
+  private readonly running = new Map<string, { controller: AbortController; done: Promise<void>; release: () => void }>();
 
   constructor(private readonly options: TracesOptions) {}
 
@@ -204,6 +214,11 @@ export class Traces {
   create(url: string, viewer: ViewerContext): CreateOutcome {
     const parsed = parseTarget(url, { apiHostname: this.options.apiHostname });
     if (!parsed.ok) return parsed;
+    if (!this.options.store.makeRoom()) {
+      // Every stored Trace is running; the oldest is finished by its timeout at the latest.
+      const retryAfterSeconds = Math.ceil(this.options.traceTimeoutMs / 1000);
+      return { ok: false, code: 'CAPACITY_EXCEEDED', retryAfterSeconds };
+    }
     return { ok: true, trace: this.start(parsed.target, parsed.lookup, viewer) };
   }
 
@@ -215,6 +230,7 @@ export class Traces {
     store.create(trace);
     store.record(trace.id, trace, { event: 'phase', data: { phase: 'resolving', at } });
 
+    const release = viewer.acquireSlot();
     const controller = new AbortController();
     const timer = setTimeout(() => {
       controller.abort(new TraceTimeout());
@@ -225,11 +241,27 @@ export class Traces {
         this.options.log.error({ err: error, traceId: trace.id }, 'Trace run crashed');
       })
       .finally(() => {
+        // However the run ended: ready, failed, crashed, timed out, cancelled or shut down.
         clearTimeout(timer);
         this.running.delete(trace.id);
+        release();
       });
-    this.running.set(trace.id, { controller, done });
+    this.running.set(trace.id, { controller, done, release });
     return trace;
+  }
+
+  /**
+   * Cancels the Trace: a running one is aborted quietly, with no further event, and its slot is
+   * freed at once rather than when the run settles. Running or finished, it is forgotten now.
+   * Returns whether there was a Trace to cancel.
+   */
+  cancel(id: string): boolean {
+    const running = this.running.get(id);
+    if (running) {
+      running.controller.abort(new QuietStop('cancelled'));
+      running.release();
+    }
+    return this.options.store.forget(id);
   }
 
   /** The snapshot, or `undefined` if the Trace is unknown or expired. */
@@ -245,7 +277,7 @@ export class Traces {
   /** Aborts every running Trace quietly and waits for each to stop. */
   async close(): Promise<void> {
     const running = [...this.running.values()];
-    for (const { controller } of running) controller.abort(new Shutdown());
+    for (const { controller } of running) controller.abort(new QuietStop('shutdown'));
     await Promise.all(running.map(({ done }) => done));
   }
 
@@ -290,8 +322,8 @@ export class Traces {
       if (signal.reason instanceof TraceTimeout) {
         // Reached only before the first Hop: after it, traceRoute finishes the Trace as truncated.
         this.fail(trace, 'TRACE_TIMEOUT', record, log);
-      } else if (signal.reason instanceof Shutdown) {
-        log.info('Trace stopped by shutdown');
+      } else if (signal.reason instanceof QuietStop) {
+        log.info({ why: signal.reason.why }, 'Trace stopped');
       } else if (error instanceof TraceSourceUnavailable) {
         log.warn({ err: error, source: trace.source }, 'Trace Source unavailable');
         this.fail(trace, error.code, record, log);
@@ -301,7 +333,7 @@ export class Traces {
         this.fail(trace, 'INTERNAL', record, log);
       }
     } finally {
-      // A Trace stopped by shutdown never finished: forget it now.
+      // A Trace stopped quietly never finished: forget it now.
       const expiresAt = trace.expiresAt === null ? this.options.now() : new Date(trace.expiresAt);
       this.options.store.expireAt(trace.id, expiresAt);
     }
@@ -404,7 +436,7 @@ export class Traces {
       }
       const settled = await httpCheck;
       if (settled !== null) this.recordHttpCheck(current, settled, record, log);
-      if (signal.reason instanceof Shutdown) throw signal.reason;
+      if (signal.reason instanceof QuietStop) throw signal.reason;
       return summarise(current().hops, destinationIp);
     } finally {
       clearTimeout(httpCheckTimer);
@@ -508,7 +540,7 @@ export class Traces {
 
   /**
    * The HTTP Check once it settles. One that could not be run is `failed`; one still running when
-   * its own timeout or the Trace's passes is `timeout`. Never rejects. `null` only on shutdown.
+   * its own timeout or the Trace's passes is `timeout`. Never rejects. `null` only on a quiet stop.
    */
   private async settleHttpCheck(
     { httpCheck, httpCheckWarnings }: Pick<TraceRun, 'httpCheck' | 'httpCheckWarnings'>,
@@ -532,7 +564,7 @@ export class Traces {
         return settled(unansweredCheck('failed'));
       }
     }
-    if (signal.reason instanceof Shutdown) return null;
+    if (signal.reason instanceof QuietStop) return null;
     return settled(unansweredCheck('timeout'));
   }
 

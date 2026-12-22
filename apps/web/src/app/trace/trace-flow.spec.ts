@@ -279,18 +279,6 @@ describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
     expect(destination.textContent).toMatch(/picked from DNS/i);
   });
 
-  it('cancels a pending submission when a new one starts, so its late answer is ignored', async () => {
-    const view = await renderApp();
-    const store = TestBed.inject(TraceStore);
-    store.submit('https://first.example/');
-    store.submit('https://second.example/');
-
-    const [first, second] = view.http.match(`${API}/api/v1/traces`);
-    expect(first?.request.body).toEqual({ url: 'https://first.example/' });
-    expect(first?.cancelled).toBe(true);
-    expect(second?.cancelled).toBe(false);
-  });
-
   it('rejects an event that does not match the contracts and stops listening', async () => {
     const view = await renderApp();
     const stream = await submit(view);
@@ -354,6 +342,175 @@ describe('A failed Trace (FR-8)', () => {
     expect(within(alert).getByText('10.0.0.1 is a private or reserved address, which Voyager does not trace.')).toBeTruthy();
     expect(within(alert).getByRole('button', { name: 'Try another URL' })).toBeTruthy();
     expect(FakeEventSource.instances).toHaveLength(0);
+  });
+});
+
+describe('A Trace the API refuses with 429 (#22)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function refuse(view: Awaited<ReturnType<typeof renderApp>>, code: string, retryAfter: string | null) {
+    view.http.expectOne(`${API}/api/v1/traces`).flush(
+      { type: 'about:blank', title: 'Too many requests', status: 429, code, detail: 'problem detail' },
+      {
+        status: 429,
+        statusText: 'Too Many Requests',
+        headers: retryAfter === null ? {} : { 'Retry-After': retryAfter },
+      },
+    );
+    view.detectChanges();
+  }
+
+  it.each([
+    ['CONCURRENT_TRACE', /still running/i],
+    ['RATE_LIMITED', /limits how often/i],
+    ['CAPACITY_EXCEEDED', /each hour across all Viewers/i],
+  ])('explains %s and counts down from Retry-After before it can try again', async (code, explanation) => {
+    vi.useFakeTimers();
+    const view = await renderApp();
+    typeUrl('https://example.com/');
+    refuse(view, code, '3');
+
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toMatch(explanation);
+    expect(within(alert).getByText('problem detail')).toBeTruthy();
+    expect(within(alert).getByRole('button', { name: 'Try again in 3 s' })).toHaveProperty('disabled', true);
+
+    vi.advanceTimersByTime(1000);
+    view.detectChanges();
+    expect(within(alert).getByRole('button', { name: 'Try again in 2 s' })).toHaveProperty('disabled', true);
+
+    vi.advanceTimersByTime(2000);
+    view.detectChanges();
+    const again = within(alert).getByRole('button', { name: 'Try again' });
+    expect(again).toHaveProperty('disabled', false);
+
+    again.click();
+    expect(view.http.expectOne(`${API}/api/v1/traces`).request.body).toEqual({ url: 'https://example.com/' });
+  });
+
+  it('offers "Try again" at once when the refusal says nothing about when', async () => {
+    const view = await renderApp();
+    typeUrl('https://example.com/');
+    refuse(view, 'RATE_LIMITED', null);
+
+    expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Try again' })).toHaveProperty(
+      'disabled',
+      false,
+    );
+  });
+
+  it('keeps the countdown out of what assistive technology announces each second', async () => {
+    const view = await renderApp();
+    typeUrl('https://example.com/');
+    refuse(view, 'CONCURRENT_TRACE', '5');
+
+    const button = within(screen.getByRole('alert')).getByRole('button', { name: 'Try again in 5 s' });
+    expect(button.getAttribute('aria-live')).toBe('off');
+  });
+});
+
+describe('Submitting while a Trace is running (FR-3, #22)', () => {
+  const CANCEL = `${API}/api/v1/traces/${TRACE_ID}`;
+
+  it('lets the Viewer submit while the Trace is running', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'tracing', at: AT });
+
+    expect(screen.getByRole('button', { name: 'Trace route' })).toHaveProperty('disabled', false);
+  });
+
+  it('cancels the running Trace first, and starts the new one once the API has answered', async () => {
+    const view = await renderApp();
+    const first = await submit(view);
+    send(view, first, 'phase', { phase: 'tracing', at: AT });
+
+    typeUrl('https://example.org/');
+    const cancel = view.http.expectOne(CANCEL);
+    expect(cancel.request.method).toBe('DELETE');
+    expect(first.closed).toBe(true);
+    view.http.expectNone(`${API}/api/v1/traces`);
+
+    cancel.flush(null, { status: 204, statusText: 'No Content' });
+    expect(view.http.expectOne(`${API}/api/v1/traces`).request.body).toEqual({ url: 'https://example.org/' });
+  });
+
+  it('starts the new Trace even when the cancel fails', async () => {
+    const view = await renderApp();
+    const first = await submit(view);
+    send(view, first, 'phase', { phase: 'tracing', at: AT });
+
+    typeUrl('https://example.org/');
+    view.http.expectOne(CANCEL).flush(null, { status: 404, statusText: 'Not Found' });
+
+    expect(view.http.expectOne(`${API}/api/v1/traces`).request.body).toEqual({ url: 'https://example.org/' });
+  });
+
+  it('cancels a Trace whose stream was lost before trying again, as it may still be running', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    stream.readyState = 2;
+    stream.onerror?.();
+    view.detectChanges();
+
+    screen.getByRole('button', { name: 'Try again' }).click();
+
+    expect(view.http.expectOne(CANCEL).request.method).toBe('DELETE');
+  });
+
+  it('waits for a submission still pending, cancels the Trace it started, and ignores its late answer', async () => {
+    const view = await renderApp();
+    const store = TestBed.inject(TraceStore);
+    store.submit('https://first.example/');
+    store.submit('https://second.example/');
+
+    // Aborting the pending POST would not stop a Trace the API had already accepted.
+    const first = view.http.expectOne(`${API}/api/v1/traces`);
+    expect(first.request.body).toEqual({ url: 'https://first.example/' });
+    first.flush({
+      traceId: TRACE_ID,
+      phase: 'resolving',
+      links: { self: `/api/v1/traces/${TRACE_ID}`, events: `/api/v1/traces/${TRACE_ID}/events` },
+    });
+
+    expect(FakeEventSource.instances).toHaveLength(0);
+    const cancel = view.http.expectOne(CANCEL);
+    expect(cancel.request.method).toBe('DELETE');
+    view.http.expectNone(`${API}/api/v1/traces`);
+    cancel.flush(null, { status: 204, statusText: 'No Content' });
+    expect(view.http.expectOne(`${API}/api/v1/traces`).request.body).toEqual({ url: 'https://second.example/' });
+  });
+
+  it('sends the new Trace straight away when the pending submission is refused', async () => {
+    const view = await renderApp();
+    const store = TestBed.inject(TraceStore);
+    store.submit('https://first.example/');
+    store.submit('https://second.example/');
+
+    view.http
+      .expectOne(`${API}/api/v1/traces`)
+      .flush(
+        { type: 'about:blank', title: 'Too many', status: 429, code: 'RATE_LIMITED' },
+        { status: 429, statusText: 'Too Many Requests' },
+      );
+
+    view.http.expectNone(CANCEL);
+    expect(view.http.expectOne(`${API}/api/v1/traces`).request.body).toEqual({ url: 'https://second.example/' });
+    expect(store.failure()).toBeNull();
+  });
+
+  it('cancels nothing once the Trace has finished', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'phase', { phase: 'ready', at: AT });
+    send(view, stream, 'completed', readyTrace());
+
+    typeUrl('https://example.org/');
+
+    view.http.expectNone(CANCEL);
+    expect(view.http.expectOne(`${API}/api/v1/traces`).request.body).toEqual({ url: 'https://example.org/' });
   });
 });
 

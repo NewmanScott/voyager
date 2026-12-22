@@ -43,6 +43,14 @@ export default defineConfig({
         GEOLITE2_CITY_PATH: GEOLITE_TEST_PATHS.cityPath,
         GEOLITE2_ASN_PATH: GEOLITE_TEST_PATHS.asnPath,
         LOG_LEVEL: 'warn',
+        // Every test traces from the one localhost Viewer, two workers at once, so the abuse limits of
+        // security.md §7 (1 running, 3 a minute per IP) would refuse most of the run (#22). Refusals are
+        // covered by the API and web unit tests, not here.
+        LIMIT_TRACES_RUNNING_PER_IP: '1000',
+        LIMIT_TRACES_PER_IP_PER_MINUTE: '1000',
+        LIMIT_TRACES_PER_IP_PER_HOUR: '1000',
+        LIMIT_TRACES_PER_HOUR: '1000',
+        LIMIT_STREAMS_PER_IP: '1000',
       },
       reuseExistingServer: false,
       timeout: 60_000,

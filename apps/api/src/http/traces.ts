@@ -10,8 +10,10 @@ import {
   tracePath,
   type Trace,
 } from '@voyager/contracts';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { Limits, Refusal } from '../limits/limits.js';
 import type { StoredEvent, Traces } from '../traces/traces.js';
-import { findViewerCountry, type ViewerCountryLookup } from '../viewer/viewer.js';
+import { findViewerCountry, type ViewerCountryLookup, type ViewerHash } from '../viewer/viewer.js';
 import { problem, sendProblem } from './problem.js';
 
 export interface TraceRoutesOptions {
@@ -20,6 +22,10 @@ export interface TraceRoutesOptions {
   heartbeatMs: number;
   /** The Viewer's country from their IP, for choosing the Probe (ADR-0003). */
   viewerCountry: ViewerCountryLookup;
+  /** The abuse limits each Viewer IP is held to (security.md §7). */
+  limits: Limits;
+  /** How a Viewer appears in the logs, in place of their IP (security.md §9). */
+  viewerHash: ViewerHash;
 }
 
 /** Headers of the spike-0001 setup that streamed unbuffered through Render's proxy. */
@@ -45,14 +51,33 @@ function formatEvent({ id, event }: StoredEvent): string {
   return `id: ${id}\nevent: ${event.event}\ndata: ${JSON.stringify(event.data)}\n\n`;
 }
 
-/** `POST /traces`, `GET /traces/:id` and `GET /traces/:id/events` (api.md §1). */
-export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api, { traces, heartbeatMs, viewerCountry }) => {
-  /** Ends each open stream when the API shuts down, so closing the server doesn't wait on them. */
-  const openStreams = new Set<() => void>();
+const REFUSAL_DETAILS: Record<Refusal['code'], string> = {
+  CONCURRENT_TRACE: 'You already have a Trace running. Wait for it to finish, or cancel it.',
+  RATE_LIMITED: 'You have started too many Traces. Wait a little before starting another.',
+  CAPACITY_EXCEEDED: 'Voyager is tracing as much as it can. Try again shortly.',
+};
+
+/** `POST`, `GET` and `DELETE /traces/:id`, and `GET /traces/:id/events` (api.md §1). */
+export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (
+  api,
+  { traces, heartbeatMs, viewerCountry, limits, viewerHash },
+) => {
+  /** Each Trace's open streams, by how to end them: on shutdown, or when the Trace is cancelled. */
+  const openStreams = new Map<string, Set<() => void>>();
+  const closeStreams = (traceId: string) => {
+    for (const close of openStreams.get(traceId) ?? []) close();
+  };
   api.addHook('preClose', async () => {
-    for (const close of openStreams) close();
+    for (const traceId of [...openStreams.keys()]) closeStreams(traceId);
     await traces.close();
   });
+
+  /** A 429, logged with the Viewer's hash and never their IP. Without `retryAfterSeconds`, no Retry-After. */
+  const refuse = (request: FastifyRequest, reply: FastifyReply, code: Refusal['code'], retryAfterSeconds?: number) => {
+    request.log.info({ viewer: viewerHash(request.ip), code }, 'Trace refused');
+    if (retryAfterSeconds !== undefined) reply.header('retry-after', String(retryAfterSeconds));
+    return sendProblem(reply, problem(code, REFUSAL_DETAILS[code]));
+  };
 
   api.post(
     TRACES_ROUTE,
@@ -60,12 +85,19 @@ export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api
     async (request, reply) => {
       // `request.ip` counts TRUST_PROXY_HOPS back from the socket peer; client-sent country
       // headers are never read (security.md §7).
-      const country = findViewerCountry(viewerCountry, request.ip);
-      const created = traces.create(request.body.url, { country });
-      if (!created.ok) return sendProblem(reply, problem(created.code, created.message));
+      const { ip } = request;
+      const refusal = limits.refusal(ip);
+      if (refusal) return refuse(request, reply, refusal.code, refusal.retryAfterSeconds);
+
+      const country = findViewerCountry(viewerCountry, ip);
+      const created = traces.create(request.body.url, { country, acquireSlot: () => limits.acquire(ip) });
+      if (!created.ok) {
+        if (created.code === 'CAPACITY_EXCEEDED') return refuse(request, reply, created.code, created.retryAfterSeconds);
+        return sendProblem(reply, problem(created.code, created.message));
+      }
       const { trace } = created;
       // The Viewer's country only chooses the Probe: it is never logged (#86, security.md §9).
-      request.log.info({ traceId: trace.id, hostname: trace.target.hostname }, 'Trace started');
+      request.log.info({ traceId: trace.id, hostname: trace.target.hostname, viewer: viewerHash(ip) }, 'Trace started');
       const body: CreateTraceResponse = {
         traceId: trace.id,
         phase: trace.phase,
@@ -80,9 +112,20 @@ export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api
     return trace ? reply.send(trace) : sendProblem(reply, notFound());
   });
 
+  api.delete(`${TRACES_ROUTE}/:id`, { schema: { params: TraceParams } }, async (request, reply) => {
+    // Anyone holding the id may cancel: the id is unguessable, and there is no IP check (#22).
+    const { id } = request.params;
+    if (!traces.cancel(id)) return sendProblem(reply, notFound());
+    closeStreams(id);
+    request.log.info({ traceId: id }, 'Trace cancelled');
+    return reply.code(204).send();
+  });
+
   api.get(`${TRACES_ROUTE}/:id/events`, { schema: { params: TraceParams } }, async (request, reply) => {
     const { id } = request.params;
     if (!traces.get(id)) return sendProblem(reply, notFound());
+    const closeStreamSlot = limits.openStream(request.ip);
+    if (!closeStreamSlot) return refuse(request, reply, 'RATE_LIMITED');
 
     reply.hijack();
     const raw: ServerResponse = reply.raw;
@@ -102,13 +145,19 @@ export const traceRoutes: FastifyPluginAsyncZod<TraceRoutesOptions> = async (api
       raw.end();
     };
     const heartbeat = setInterval(() => raw.write(': heartbeat\n\n'), heartbeatMs);
+    const streams = openStreams.get(id) ?? new Set();
+    openStreams.set(id, streams);
+    streams.add(close);
     cleanups.push(
       () => {
         clearInterval(heartbeat);
       },
-      () => openStreams.delete(close),
+      () => {
+        streams.delete(close);
+        if (streams.size === 0) openStreams.delete(id);
+      },
+      closeStreamSlot,
     );
-    openStreams.add(close);
     raw.on('close', close);
 
     const unsubscribe = traces.subscribe(id, lastEventId(request.headers['last-event-id']), (stored) => {
