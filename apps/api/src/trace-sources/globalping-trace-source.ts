@@ -227,9 +227,9 @@ const sameName = (a: string, b: string) => withoutRoot(a).toLowerCase() === with
 /**
  * A settled `dns` result with `trace` as the Delegation Path of `hostname`. Throws
  * `UnusableDelegationPath` with the reason when it isn't one (#100). Globalping calls each reply
- * a hop. Reply 0 is the Probe's own resolver listing the root servers, and is left out; each later reply is from the server it names, speaking for the
- * zone the reply before it delegated to. The last reply is the Answer, and must answer for
- * `hostname`; a CNAME there is its alias.
+ * a hop. Reply 0 is the Probe's own resolver listing the root servers, and is left out; each
+ * later reply is from the server it names, speaking for the zone the reply before it delegated
+ * to. The last reply is the Answer, and must answer for `hostname`; a CNAME there is its alias.
  */
 function toDelegationPath(result: DnsResult, hostname: string): RawDelegationPath {
   const [listing, ...asked] = result.hops;
