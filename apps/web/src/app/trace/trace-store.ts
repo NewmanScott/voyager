@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { type Observable, type Subscription, catchError, of, switchMap } from 'rxjs';
+import { type Observable, type Subscription, catchError, map, of, shareReplay, switchMap } from 'rxjs';
 import {
   API_PREFIX,
   CreateTraceResponse,
@@ -108,8 +108,14 @@ export class TraceStore {
   readonly running = computed(() => isRunning(this.phaseSignal()));
 
   private lastUrl: string | null = null;
-  /** The pending `POST /traces`, cancelled by a new submission so a stale answer can't take over. */
+  /** Following the pending `POST /traces`; a new submission stops it so a stale answer can't take over. */
   private submission: Subscription | null = null;
+  /**
+   * The ID of the Trace the pending `POST /traces` started, once the API answers (`null` if it
+   * started none). The request itself runs on when a new submission takes over: the API may already
+   * have accepted it, so its Trace must be cancelled, not forgotten.
+   */
+  private pendingTraceId: Observable<string | null> | null = null;
   private closeStream: (() => void) | null = null;
   /**
    * The Trace the API accepted and has not yet said is finished. It may still be running on the
@@ -152,29 +158,35 @@ export class TraceStore {
       this.fail(this.explainCode(checked.code, checked.message));
       return;
     }
-    this.submission = cancelled
-      .pipe(
-        switchMap(() =>
-          this.http.post<unknown>(`${this.config.apiBaseUrl}${API_PREFIX}${TRACES_ROUTE}`, {
-            url: checked.url.href,
-          }),
-        ),
-      )
-      .subscribe({
-        next: (body) => {
-          const created = CreateTraceResponse.safeParse(body);
-          if (!created.success) {
-            this.fail(INVALID_RESPONSE);
-            return;
-          }
-          this.runningTraceId = created.data.traceId;
-          this.targetSignal.set({ url: checked.url.href, hostname: checked.hostname, scheme: checked.scheme });
-          this.follow(created.data.links.events, checked.ipv4Literal ? checked.hostname : null);
-        },
-        error: (error: unknown) => {
-          this.fail(this.explainRefusal(error));
-        },
-      });
+    const answer = cancelled.pipe(
+      switchMap(() =>
+        this.http.post<unknown>(`${this.config.apiBaseUrl}${API_PREFIX}${TRACES_ROUTE}`, {
+          url: checked.url.href,
+        }),
+      ),
+      shareReplay(1),
+    );
+    this.pendingTraceId = answer.pipe(
+      map((body) => CreateTraceResponse.safeParse(body).data?.traceId ?? null),
+      catchError(() => of(null)),
+    );
+    this.submission = answer.subscribe({
+      next: (body) => {
+        this.pendingTraceId = null;
+        const created = CreateTraceResponse.safeParse(body);
+        if (!created.success) {
+          this.fail(INVALID_RESPONSE);
+          return;
+        }
+        this.runningTraceId = created.data.traceId;
+        this.targetSignal.set({ url: checked.url.href, hostname: checked.hostname, scheme: checked.scheme });
+        this.follow(created.data.links.events, checked.ipv4Literal ? checked.hostname : null);
+      },
+      error: (error: unknown) => {
+        this.pendingTraceId = null;
+        this.fail(this.explainRefusal(error));
+      },
+    });
   }
 
   /** Starts the last Target again. */
@@ -183,16 +195,24 @@ export class TraceStore {
   }
 
   /**
-   * Cancels the Trace still running, if any, and completes once the API has answered. A failed
-   * cancel is ignored: the Trace ends on its own, and the API explains if it still blocks the next.
+   * Cancels the Trace still running, if any, and completes once the API has answered: a Trace
+   * whose submission is still pending is cancelled once the API says which Trace it started. A
+   * failed cancel is ignored: the Trace ends on its own, and the API explains if it still blocks
+   * the next.
    */
   private cancelRunning(): Observable<unknown> {
-    const id = this.runningTraceId;
+    const traceId = this.runningTraceId === null ? (this.pendingTraceId ?? of(null)) : of(this.runningTraceId);
     this.runningTraceId = null;
-    if (id === null) return of(null);
-    return this.http
-      .delete(`${this.config.apiBaseUrl}${API_PREFIX}${TRACES_ROUTE}/${id}`)
-      .pipe(catchError(() => of(null)));
+    this.pendingTraceId = null;
+    return traceId.pipe(
+      switchMap((id) =>
+        id === null
+          ? of(null)
+          : this.http
+              .delete(`${this.config.apiBaseUrl}${API_PREFIX}${TRACES_ROUTE}/${id}`)
+              .pipe(catchError(() => of(null))),
+      ),
+    );
   }
 
   /** `literalDestination` is the Target's hostname when it is an IPv4 literal. */

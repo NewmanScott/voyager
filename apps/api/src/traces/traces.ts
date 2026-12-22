@@ -11,6 +11,7 @@ import type {
   Phase,
   PlacementSource,
   RawDelegationPath,
+  ProblemCode,
   RawDelegationReply,
   Target,
   TargetProblemCode,
@@ -89,7 +90,7 @@ export interface ViewerContext {
 export type CreateOutcome =
   | { ok: true; trace: Trace }
   | { ok: false; code: TargetProblemCode; message: string }
-  | { ok: false; code: 'CAPACITY_EXCEEDED'; message: string; retryAfterSeconds: number };
+  | { ok: false; code: Extract<ProblemCode, 'CAPACITY_EXCEEDED'>; retryAfterSeconds: number };
 
 /** The Destination and how it was found: `dns` is `null` for an IP-literal Target. */
 type FoundDestination =
@@ -216,7 +217,7 @@ export class Traces {
     if (!this.options.store.makeRoom()) {
       // Every stored Trace is running; the oldest is finished by its timeout at the latest.
       const retryAfterSeconds = Math.ceil(this.options.traceTimeoutMs / 1000);
-      return { ok: false, code: 'CAPACITY_EXCEEDED', message: 'Voyager is tracing as much as it can. Try again shortly.', retryAfterSeconds };
+      return { ok: false, code: 'CAPACITY_EXCEEDED', retryAfterSeconds };
     }
     return { ok: true, trace: this.start(parsed.target, parsed.lookup, viewer) };
   }

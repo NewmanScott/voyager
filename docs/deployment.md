@@ -54,7 +54,6 @@ Nothing environment-specific is in the code: the API checks its environment with
 | `GLOBALPING_API_URL` | optional | `https://api.globalping.io/v1` | The default; override only to point at another Globalping deployment |
 | `GEOLITE2_CITY_PATH` / `GEOLITE2_ASN_PATH` | optional | `/data/GeoLite2-City.mmdb` / `/data/GeoLite2-ASN.mmdb` | Where the image puts GeoLite2; these are the defaults. In production the API refuses to start if either file is missing |
 | `IPMAP_ENABLED` | `render.yaml` | `true` | RIPE IPmap places Hops before GeoLite2 (ADR-0006). Set `false` in the Render dashboard to switch it off with no code deployed, e.g. if IPmap is down and every Trace shows `IPMAP_UNAVAILABLE`. Also the default |
-
 | `LIMIT_TRACES_RUNNING_PER_IP` | optional | `1` | Running Traces one IP may have at once; past it, `429 CONCURRENT_TRACE` (security.md §7). Also the default |
 | `LIMIT_TRACES_PER_IP_PER_MINUTE` / `LIMIT_TRACES_PER_IP_PER_HOUR` | optional | `3` / `20` | Traces one IP may start in any minute / hour; past it, `429 RATE_LIMITED`. Also the defaults |
 | `LIMIT_TRACES_PER_HOUR` | optional | `200` | Traces everyone together may start in any hour; past it, `429 CAPACITY_EXCEEDED`. Two Globalping tests a Trace keep this inside the 500-an-hour quota. Also the default |
