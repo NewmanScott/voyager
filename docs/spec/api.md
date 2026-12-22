@@ -59,7 +59,7 @@ Each event's `data` is JSON checked against the schemas in `packages/contracts`.
 | `dns` | `DnsResult` | End of `resolving` |
 | `origin` | `Origin` | The Trace Source has chosen its Origin |
 | `hop` | `Hop` | A Hop is discovered (unenriched), and again when it is enriched (same `index`: replace it) |
-| `delegationPath` | `DelegationPath` | The Delegation Path settles, during `enriching` and just before `httpCheck`; never sent when there is none |
+| `delegationPath` | `DelegationPath` | The Delegation Path settles, during `enriching` and just before `httpCheck`, within `DELEGATION_PATH_TIMEOUT_MS` of `tracing`; never sent when there is none |
 | `httpCheck` | `HttpCheck` | The HTTP Check settles |
 | `warning` | `Warning` | A Warning is added |
 | `completed` | `Trace` (full) | Reached `ready` |
@@ -101,7 +101,8 @@ interface DnsResult {
 
 // How the Target's hostname is found, measured by the Probe (GLOSSARY: Delegation Path).
 // It explains the lookup; the Destination still comes from `dns`. `ready` waits for it, but
-// never past the HTTP Check's time limit: a Delegation Path still running then is left out.
+// never past its own time limit (DELEGATION_PATH_TIMEOUT_MS, from `tracing`) or the Trace's:
+// a Delegation Path still running then is left out. The HTTP Check's time limit doesn't stop it.
 interface DelegationPath {
   referrals: DelegationReply[];       // from the root down
   answer: DelegationReply & { alias: string | null }; // alias: the CNAME target; its own servers are not followed

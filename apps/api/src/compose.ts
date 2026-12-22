@@ -122,6 +122,7 @@ export async function composeApp(config: Config, options: ComposeOptions = {}): 
         now,
         traceTimeoutMs: config.traceTimeoutMs,
         httpCheckTimeoutMs: config.httpCheckTimeoutMs,
+        delegationPathTimeoutMs: config.delegationPathTimeoutMs,
         traceTtlMs: config.traceTtlMs,
         apiHostname: config.apiHostname,
         log,

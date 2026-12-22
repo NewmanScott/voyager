@@ -40,6 +40,7 @@ import type { EventListener, TraceStore } from '../store/store.js';
 import { parseTarget, type AllowedIp, type DestinationLookup } from '../target/target.js';
 import {
   TraceSourceUnavailable,
+  UnusableDelegationPath,
   publicAddress,
   toHop,
   unansweredCheck,
@@ -68,6 +69,8 @@ export interface TracesOptions {
   traceTimeoutMs: number;
   /** The HTTP Check gives up after this long (`HTTP_CHECK_TIMEOUT_MS`); the Trace goes on. */
   httpCheckTimeoutMs: number;
+  /** The Delegation Path is waited for this long from `tracing` (`DELEGATION_PATH_TIMEOUT_MS`); the Trace goes on without it. */
+  delegationPathTimeoutMs: number;
   /** A finished Trace is kept this long (`TRACE_TTL_SECONDS`). */
   traceTtlMs: number;
   log: FastifyBaseLogger;
@@ -107,6 +110,11 @@ class TraceTimeout extends Error {
 /** The abort reason when the HTTP Check runs past `HTTP_CHECK_TIMEOUT_MS`. */
 class HttpCheckTimeout extends Error {
   override readonly name = 'HttpCheckTimeout';
+}
+
+/** The abort reason when the Delegation Path runs past `DELEGATION_PATH_TIMEOUT_MS` (#100). */
+class DelegationPathTimeout extends Error {
+  override readonly name = 'DelegationPathTimeout';
 }
 
 /** The abort reason when the API shuts down or the Viewer cancels: the Trace stops quietly, with no further event. */
@@ -364,6 +372,12 @@ export class Traces {
       httpCheckRun.abort(new HttpCheckTimeout());
     }, this.options.httpCheckTimeoutMs);
     const httpCheckSignal = AbortSignal.any([signal, httpCheckRun.signal]);
+    // The Delegation Path's own time limit, apart from the HTTP Check's (#100). It also stops once the Trace no longer needs it.
+    const delegationPathRun = new AbortController();
+    const delegationPathTimer = setTimeout(() => {
+      delegationPathRun.abort(new DelegationPathTimeout());
+    }, this.options.delegationPathTimeoutMs);
+    const delegationPathSignal = AbortSignal.any([signal, delegationPathRun.signal]);
     try {
       const { target } = current();
       const url = new URL(target.url);
@@ -377,11 +391,12 @@ export class Traces {
         viewerCountry: viewer.country,
         signal,
         httpCheckSignal,
+        delegationPathSignal,
       });
       // Settles on its own, alongside the Route; awaited during `enriching`.
       const httpCheck = this.settleHttpCheck(run, signal, httpCheckSignal, log);
-      // Settles alongside the Route too, within the HTTP Check's time limit; recorded just before it.
-      const delegationPath = this.settleDelegationPath(run.delegationPath, httpCheckSignal, log);
+      // Settles alongside the Route too, within its own time limit; recorded just before the HTTP Check.
+      const delegationPath = this.settleDelegationPath(run.delegationPath, delegationPathSignal, log);
 
       /** Why the Route stopped early, if it did: kept, not failed, once a Hop has arrived (PRD principle 4). */
       let truncatedBecause: string | null = null;
@@ -441,6 +456,8 @@ export class Traces {
     } finally {
       clearTimeout(httpCheckTimer);
       httpCheckRun.abort();
+      clearTimeout(delegationPathTimer);
+      delegationPathRun.abort();
     }
   }
 
@@ -569,20 +586,28 @@ export class Traces {
   }
 
   /**
-   * The Delegation Path once it settles, or `null` when there is none, it could not be measured, or
-   * `httpCheckSignal` stopped it first. Never rejects: a missing Delegation Path is left out quietly.
+   * The Delegation Path once it settles, or `null` when there is none, it is not one, it could not
+   * be measured, or `delegationPathSignal` stopped it first. Never rejects: a missing Delegation Path
+   * is left out quietly for the Viewer, with one log line giving the `reason` (#100). An IP-literal
+   * Target has none by design, so logs nothing. No line names a server asked (security.md §9).
    */
   private async settleDelegationPath(
     delegationPath: Promise<RawDelegationPath | null>,
-    httpCheckSignal: AbortSignal,
+    delegationPathSignal: AbortSignal,
     log: FastifyBaseLogger,
   ): Promise<RawDelegationPath | null> {
+    const leftOut = (reason: string) => {
+      log.info({ phase: 'enriching', reason }, 'Delegation Path left out');
+    };
     try {
-      const path = await untilAborted(delegationPath, httpCheckSignal);
-      if (path === null && httpCheckSignal.aborted) log.info({ phase: 'enriching' }, 'Delegation Path stopped before it was measured');
+      const path = await untilAborted(delegationPath, delegationPathSignal);
+      if (path === null && delegationPathSignal.aborted) {
+        leftOut(delegationPathSignal.reason instanceof DelegationPathTimeout ? 'time-limit' : 'trace-stopped');
+      }
       return path;
     } catch (error) {
-      log.warn({ err: error }, 'Delegation Path could not be measured');
+      if (error instanceof UnusableDelegationPath) leftOut(error.reason);
+      else log.warn({ err: error, reason: 'unavailable' }, 'Delegation Path could not be measured');
       return null;
     }
   }
