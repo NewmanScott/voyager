@@ -67,6 +67,8 @@ export function classifyHosts(requestedUrls: readonly string[], ourOrigins: read
 
 /** What the live run saw that decides whether it passes. */
 export interface LiveObservations {
+  /** Whether the API answered the page's `POST /traces` with a Trace. */
+  created: boolean;
   /** The Phase the Trace finished in, or `null` when it never finished. */
   finalPhase: Phase | null;
   consoleErrors: readonly string[];
@@ -74,9 +76,10 @@ export interface LiveObservations {
 }
 
 /** Why the live run fails: empty when it passes. */
-export function liveFailures({ finalPhase, consoleErrors, thirdPartyHosts }: LiveObservations): string[] {
+export function liveFailures({ created, finalPhase, consoleErrors, thirdPartyHosts }: LiveObservations): string[] {
   const failures: string[] = [];
-  if (finalPhase === null) failures.push('The Trace never finished.');
+  if (!created) failures.push('No Trace was created.');
+  else if (finalPhase === null) failures.push('The Trace never finished.');
   else if (finalPhase !== 'ready') failures.push(`The Trace ended ${finalPhase}, not ready.`);
   if (consoleErrors.length > 0) {
     failures.push(`${consoleErrors.length} console error${consoleErrors.length === 1 ? '' : 's'}.`);
@@ -85,8 +88,8 @@ export function liveFailures({ finalPhase, consoleErrors, thirdPartyHosts }: Liv
   return failures;
 }
 
-/** The finished Trace as the API holds it: the Phase it ended in, and its Hops. */
-export interface FinishedTrace {
+/** What became of the Trace, as the API holds it: the Phase it ended in, if any, and its Hops. */
+export interface TraceOutcome {
   /** `ready` or `failed`, or `null` when the Trace was still running. */
   finalPhase: Phase | null;
   /** In TTL order (api.md §3). */
@@ -94,7 +97,7 @@ export interface FinishedTrace {
 }
 
 /** Reads a Trace snapshot (`GET /traces/:id`), checked against the contract. */
-export function readTraceSnapshot(json: unknown): FinishedTrace {
+export function readTraceSnapshot(json: unknown): TraceOutcome {
   const parsed = Trace.safeParse(json);
   if (!parsed.success) throw new Error('The Trace snapshot does not match the contract.');
   const { phase, hops } = parsed.data;

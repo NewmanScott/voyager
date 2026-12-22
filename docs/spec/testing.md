@@ -6,11 +6,12 @@
 
 | Layer | Tool | Scope | Runs in CI |
 |---|---|---|---|
-| Unit | Vitest | Pure modules on both sides | Yes |
+| Unit | Vitest | Pure modules on both sides, and those of the live browser check (`e2e/live/`) | Yes |
 | API integration | Vitest + Fastify `inject` | Routes, the Trace lifecycle and SSE, using a `FakeTraceSource` | Yes |
 | Adapter contract | Vitest + recorded fixtures | `GlobalpingTraceSource` against recorded Globalping responses (an injected `fetch` replays them; no new dependency) | Yes |
 | Component | Vitest + Angular Testing Library | Panels, forms, `TraceStore`, the globe adapter's inputs and events (globe.gl mocked) | Yes |
 | End-to-end | Playwright | The main flow against the API with `TRACE_SOURCE=fake`, which plays back the recorded fixtures over real SSE, and `FAKE_DNS=true`, which answers a hostname Target from a recorded zone (example.com only) so no run makes a real DNS lookup (`npm run e2e`, its own CI job) | Yes |
+| Live browser check | Playwright (`e2e/live.config.ts`, no `webServer`) | One real Trace through the deployed web app (`npm run e2e:live -- [--url <target>]`): prints the placed Hops by Placement Source, the Unplaced ones by reason, the console errors and every host the page contacted, and fails on a console error, a host other than the web app and API, or a Trace that does not reach `ready` | Manual / after deploy, never blocks a merge |
 | Live smoke test | Node script | One real Trace through the deployed API (example.com); `npm run smoke:globalping` runs one real `mtr`, its `http` HTTP Check and, for a hostname, its `dns` Delegation Path through `GlobalpingTraceSource` and can re-record the fixtures | Manual / after deploy, never blocks a merge |
 
 **Writing a Playwright spec (#83).** Import `test` and `expect` from `e2e/fixtures.ts`, not from `@playwright/test`: its fixture serves every page the `config.json` the static site would serve, pointing at the API started for the run. Without it the page loads against no API and fails as if the app were broken. Everything the API answers in the run is recorded, IPmap's locations included: nothing is looked up live. The e2e project has no DOM types, so browser code in `evaluate` declares the few properties it reads.
