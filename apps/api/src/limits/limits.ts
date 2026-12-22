@@ -1,3 +1,5 @@
+import type { ProblemCode } from '@voyager/contracts';
+
 /** The abuse limits (security.md §7), read from config. */
 export interface LimitSettings {
   /** Running Traces one IP may have at once. */
@@ -14,11 +16,9 @@ export interface LimitSettings {
   traceTimeoutMs: number;
 }
 
-export type LimitCode = 'CONCURRENT_TRACE' | 'RATE_LIMITED' | 'CAPACITY_EXCEEDED';
-
 /** Why a Trace may not start now, and how many seconds until it may. */
 export interface Refusal {
-  code: LimitCode;
+  code: Extract<ProblemCode, 'CONCURRENT_TRACE' | 'RATE_LIMITED' | 'CAPACITY_EXCEEDED'>;
   retryAfterSeconds: number;
 }
 

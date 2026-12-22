@@ -279,18 +279,6 @@ describe('Submitting a Target and following its Trace (FR-5, FR-7)', () => {
     expect(destination.textContent).toMatch(/picked from DNS/i);
   });
 
-  it('cancels a pending submission when a new one starts, so its late answer is ignored', async () => {
-    const view = await renderApp();
-    const store = TestBed.inject(TraceStore);
-    store.submit('https://first.example/');
-    store.submit('https://second.example/');
-
-    const [first, second] = view.http.match(`${API}/api/v1/traces`);
-    expect(first?.request.body).toEqual({ url: 'https://first.example/' });
-    expect(first?.cancelled).toBe(true);
-    expect(second?.cancelled).toBe(false);
-  });
-
   it('rejects an event that does not match the contracts and stops listening', async () => {
     const view = await renderApp();
     const stream = await submit(view);
@@ -470,6 +458,47 @@ describe('Submitting while a Trace is running (FR-3, #22)', () => {
     screen.getByRole('button', { name: 'Try again' }).click();
 
     expect(view.http.expectOne(CANCEL).request.method).toBe('DELETE');
+  });
+
+  it('waits for a submission still pending, cancels the Trace it started, and ignores its late answer', async () => {
+    const view = await renderApp();
+    const store = TestBed.inject(TraceStore);
+    store.submit('https://first.example/');
+    store.submit('https://second.example/');
+
+    // Aborting the pending POST would not stop a Trace the API had already accepted.
+    const first = view.http.expectOne(`${API}/api/v1/traces`);
+    expect(first.request.body).toEqual({ url: 'https://first.example/' });
+    first.flush({
+      traceId: TRACE_ID,
+      phase: 'resolving',
+      links: { self: `/api/v1/traces/${TRACE_ID}`, events: `/api/v1/traces/${TRACE_ID}/events` },
+    });
+
+    expect(FakeEventSource.instances).toHaveLength(0);
+    const cancel = view.http.expectOne(CANCEL);
+    expect(cancel.request.method).toBe('DELETE');
+    view.http.expectNone(`${API}/api/v1/traces`);
+    cancel.flush(null, { status: 204, statusText: 'No Content' });
+    expect(view.http.expectOne(`${API}/api/v1/traces`).request.body).toEqual({ url: 'https://second.example/' });
+  });
+
+  it('sends the new Trace straight away when the pending submission is refused', async () => {
+    const view = await renderApp();
+    const store = TestBed.inject(TraceStore);
+    store.submit('https://first.example/');
+    store.submit('https://second.example/');
+
+    view.http
+      .expectOne(`${API}/api/v1/traces`)
+      .flush(
+        { type: 'about:blank', title: 'Too many', status: 429, code: 'RATE_LIMITED' },
+        { status: 429, statusText: 'Too Many Requests' },
+      );
+
+    view.http.expectNone(CANCEL);
+    expect(view.http.expectOne(`${API}/api/v1/traces`).request.body).toEqual({ url: 'https://second.example/' });
+    expect(store.failure()).toBeNull();
   });
 
   it('cancels nothing once the Trace has finished', async () => {
