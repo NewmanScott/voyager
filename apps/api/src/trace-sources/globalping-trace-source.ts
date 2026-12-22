@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { CountryCode, HttpCheck, Origin, RawDelegationPath, RawDelegationReply, RawHop } from '@voyager/contracts';
 import {
   TraceSourceUnavailable,
+  UnusableDelegationPath,
   unansweredCheck,
   type OriginChoice,
   type SourceWarning,
@@ -224,21 +225,22 @@ const withoutRoot = (name: string) => (name.endsWith('.') ? name.slice(0, -1) : 
 const sameName = (a: string, b: string) => withoutRoot(a).toLowerCase() === withoutRoot(b).toLowerCase();
 
 /**
- * A settled `dns` result with `trace` as the Delegation Path of `hostname`, or `null` when it
- * isn't one. Globalping calls each reply a hop. Reply 0 is the Probe's own resolver listing the
- * root servers, and is left out; each later reply is from the server it names, speaking for the
+ * A settled `dns` result with `trace` as the Delegation Path of `hostname`. Throws
+ * `UnusableDelegationPath` with the reason when it isn't one (#100). Globalping calls each reply
+ * a hop. Reply 0 is the Probe's own resolver listing the root servers, and is left out; each later reply is from the server it names, speaking for the
  * zone the reply before it delegated to. The last reply is the Answer, and must answer for
  * `hostname`; a CNAME there is its alias.
  */
-function toDelegationPath(result: DnsResult, hostname: string): RawDelegationPath | null {
+function toDelegationPath(result: DnsResult, hostname: string): RawDelegationPath {
   const [listing, ...asked] = result.hops;
-  if (result.status !== 'finished' || listing === undefined) return null;
+  if (result.status !== 'finished') throw new UnusableDelegationPath('not-finished');
+  if (listing === undefined) throw new UnusableDelegationPath('too-few-replies');
   // dig lists the replies in the order it received them, so each server's line is the next one naming it.
   let received = [...(result.rawOutput ?? '').matchAll(RECEIVED_LINE)];
   const replies: RawDelegationReply[] = [];
   for (const [i, reply] of asked.entries()) {
     const zone = result.hops[i]?.answers.find((answer) => answer.type === 'NS')?.name;
-    if (zone === undefined) return null;
+    if (zone === undefined) throw new UnusableDelegationPath('no-zone');
     const at = received.findIndex((line) => line[2] !== undefined && sameName(line[2], reply.resolver));
     const ip = received[at]?.[1] ?? null;
     if (at !== -1) received = received.slice(at + 1);
@@ -246,10 +248,10 @@ function toDelegationPath(result: DnsResult, hostname: string): RawDelegationPat
   }
   const answer = replies.at(-1);
   const answering = asked.at(-1);
-  if (answer === undefined || answering === undefined || replies.length < 2) return null;
+  if (answer === undefined || answering === undefined || replies.length < 2) throw new UnusableDelegationPath('too-few-replies');
   const forHostname = answering.answers.filter((record) => sameName(record.name, hostname));
   const cname = forHostname.find((record) => record.type === 'CNAME');
-  if (cname === undefined && !forHostname.some((record) => record.type === 'A')) return null;
+  if (cname === undefined && !forHostname.some((record) => record.type === 'A')) throw new UnusableDelegationPath('no-answer');
   return { referrals: replies.slice(0, -1), answer: { ...answer, alias: cname === undefined ? null : withoutRoot(cname.value) } };
 }
 
@@ -343,16 +345,17 @@ export class GlobalpingTraceSource implements TraceSource {
 
   /**
    * Measures the Delegation Path of the Target's hostname as a `dns` measurement with `trace` on
-   * the `mtr` measurement's Probe, or `null` for an IP-literal Target or a result that isn't one.
-   * It stops with `httpCheckSignal`. Errors never name the servers asked: they would show where
-   * the Probe is (security.md §9).
+   * the `mtr` measurement's Probe, or `null` for an IP-literal Target; `UnusableDelegationPath` for
+   * a result that isn't one. It stops with `delegationPathSignal`, never with the HTTP Check
+   * (#100). Errors never name the servers asked: they would show where the Probe is
+   * (security.md §9).
    */
   private async runDelegationPath(request: TraceSourceRequest, mtrId: string): Promise<RawDelegationPath | null> {
     const hostname = request.delegationHostname;
     if (hostname === null) return null;
     const response = await this.call('/measurements', {
       method: 'POST',
-      signal: request.httpCheckSignal,
+      signal: request.delegationPathSignal,
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         type: 'dns',
@@ -363,7 +366,7 @@ export class GlobalpingTraceSource implements TraceSource {
     });
     if (!response.ok) throw await unavailable(response, 'creating the Delegation Path measurement');
     const { id } = await parse(response, Created, 'created measurement');
-    const result = await this.poll(id, DnsMeasurement, request.httpCheckSignal, () => {});
+    const result = await this.poll(id, DnsMeasurement, request.delegationPathSignal, () => {});
     return toDelegationPath(result, hostname);
   }
 

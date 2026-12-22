@@ -16,10 +16,15 @@ export interface TraceSourceRequest {
   viewerCountry: CountryCode | null;
   signal: AbortSignal;
   /**
-   * Stops the HTTP Check and the Delegation Path, not the Route: aborts with `signal`, when the
-   * HTTP Check's own timeout (`HTTP_CHECK_TIMEOUT_MS`) passes, or once the Trace no longer needs them.
+   * Stops the HTTP Check only: aborts with `signal`, when the HTTP Check's own timeout
+   * (`HTTP_CHECK_TIMEOUT_MS`) passes, or once the Trace no longer needs it.
    */
   httpCheckSignal: AbortSignal;
+  /**
+   * Stops the Delegation Path only: aborts with `signal`, when its own time limit
+   * (`DELEGATION_PATH_TIMEOUT_MS`) passes, or once the Trace no longer needs it (#100).
+   */
+  delegationPathSignal: AbortSignal;
 }
 
 /** A Warning a Trace Source raises about its own run, such as `PROBE_LOCATION_FALLBACK`. */
@@ -59,7 +64,9 @@ export interface TraceRun {
   httpCheckWarnings: readonly SourceWarning[];
   /**
    * The Delegation Path of `delegationHostname`, measured alongside the Route; stops with
-   * `httpCheckSignal`. `null` when there is no hostname or this source measures none. May reject.
+   * `delegationPathSignal`. `null` when there is no hostname or this source measures none. Rejects
+   * with `UnusableDelegationPath` when the measurement gave no Delegation Path, and with any other
+   * error when it could not be measured.
    */
   delegationPath: Promise<RawDelegationPath | null>;
 }
@@ -68,6 +75,28 @@ export interface TraceRun {
 export interface TraceSource {
   readonly kind: TraceSourceKind;
   start(request: TraceSourceRequest): TraceRun;
+}
+
+/** Why a measured Delegation Path could not be read as one (#100). Logged, never shown to the Viewer. */
+export type UnusableDelegationPathReason =
+  /** The measurement ended without finishing, as when the Probe went offline. */
+  | 'not-finished'
+  /** A reply named no NS zone for the next one to speak for. */
+  | 'no-zone'
+  /** Fewer than a Referral and an Answer came back. */
+  | 'too-few-replies'
+  /** The last reply has no A or CNAME record for the hostname. */
+  | 'no-answer';
+
+/**
+ * The Delegation Path measurement finished but is not a Delegation Path. Its message never names a
+ * server asked: that would show where the Probe is (security.md §9).
+ */
+export class UnusableDelegationPath extends Error {
+  override readonly name = 'UnusableDelegationPath';
+  constructor(readonly reason: UnusableDelegationPathReason) {
+    super(`The Delegation Path measurement gave no Delegation Path (${reason}).`);
+  }
 }
 
 /** The configured Trace Source can't measure this Trace: it fails with `TRACE_SOURCE_UNAVAILABLE`. */

@@ -4,9 +4,11 @@ import { TraceRecording, type HttpCheck, type RawDelegationPath, type RawHop } f
 import { RECORDINGS_DIR } from '@voyager/contracts/recordings';
 import {
   TraceSourceUnavailable,
+  UnusableDelegationPath,
   type TraceRun,
   type TraceSource,
   type TraceSourceRequest,
+  type UnusableDelegationPathReason,
 } from './trace-source.js';
 
 /** The longest a timer may wait (2^31 − 1 ms): a stall lasts until the Trace is aborted. */
@@ -28,14 +30,18 @@ export interface FakeTraceSourceOptions {
   failAfterHops?: number;
   /** Tests: the HTTP Check never settles, until its signal aborts. */
   stallHttpCheck?: boolean;
+  /** Tests: the HTTP Check settles this long after the run starts, unless its signal aborts first. */
+  delayHttpCheckMs?: number;
   /** Tests: the HTTP Check can't be run, as when Globalping refuses it. */
   failHttpCheck?: boolean;
-  /** Tests: the Delegation Path never settles, until the HTTP Check's signal aborts. */
+  /** Tests: the Delegation Path never settles, until its own signal aborts. */
   stallDelegationPath?: boolean;
-  /** Tests: the Delegation Path settles this long after the run starts, as a slow resolution would. */
+  /** Tests: the Delegation Path settles this long after the run starts, as a slow resolution would, unless its signal aborts first. */
   delayDelegationPathMs?: number;
   /** Tests: the Delegation Path can't be measured. */
   failDelegationPath?: boolean;
+  /** Tests: the Delegation Path measurement finishes but is not one, for this reason. */
+  unusableDelegationPath?: UnusableDelegationPathReason;
 }
 
 /**
@@ -64,15 +70,17 @@ export class FakeTraceSource implements TraceSource {
 
   private async check(signal: AbortSignal): Promise<HttpCheck> {
     if (this.options.stallHttpCheck) await delay(FOREVER_MS, undefined, { signal });
+    if (this.options.delayHttpCheckMs) await delay(this.options.delayHttpCheckMs, undefined, { signal });
     if (this.options.failHttpCheck) throw new TraceSourceUnavailable('The recording was told to fail the HTTP Check.');
     return this.options.recording.httpCheck;
   }
 
-  private async delegationPath({ delegationHostname, httpCheckSignal }: TraceSourceRequest): Promise<RawDelegationPath | null> {
+  private async delegationPath({ delegationHostname, delegationPathSignal: signal }: TraceSourceRequest): Promise<RawDelegationPath | null> {
     if (delegationHostname === null) return null;
-    if (this.options.stallDelegationPath) await delay(FOREVER_MS, undefined, { signal: httpCheckSignal });
-    if (this.options.delayDelegationPathMs) await delay(this.options.delayDelegationPathMs, undefined, { signal: httpCheckSignal });
+    if (this.options.stallDelegationPath) await delay(FOREVER_MS, undefined, { signal });
+    if (this.options.delayDelegationPathMs) await delay(this.options.delayDelegationPathMs, undefined, { signal });
     if (this.options.failDelegationPath) throw new TraceSourceUnavailable('The recording was told to fail the Delegation Path.');
+    if (this.options.unusableDelegationPath) throw new UnusableDelegationPath(this.options.unusableDelegationPath);
     return this.options.recording.delegationPath ?? null;
   }
 
