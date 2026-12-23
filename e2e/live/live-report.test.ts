@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Hop } from '@voyager/contracts';
+import type { Hop, Warning } from '@voyager/contracts';
 import {
   classifyHosts,
   formatLiveReport,
@@ -12,6 +12,7 @@ import {
 const rtt = { minMs: 1, avgMs: 1, maxMs: 1, samples: 3 };
 const noNetwork = { asn: null, organisation: null };
 const noLocation = { city: null, country: null, point: null, accuracyRadiusKm: null };
+const ipmapDown: Warning = { code: 'IPMAP_UNAVAILABLE', message: 'RIPE IPmap answered 502.', at: '2026-12-18T12:00:05.000Z' };
 
 function responding(index: number, placement: Extract<Hop, { kind: 'responding' }>['placement']): Hop {
   return {
@@ -130,7 +131,7 @@ describe('liveFailures', () => {
 describe('readTraceSnapshot', () => {
   const pending = responding(2, { placed: false, reason: 'pending' });
   const enriched = responding(2, { placed: true, source: 'geolite2' });
-  const snapshot = (phase: string, hops: Hop[]) => ({
+  const snapshot = (phase: string, hops: Hop[], warnings: Warning[] = []) => ({
     id: '6f1c3c43-1a63-4f43-9a52-6e0f1b2c3d4e',
     target: { url: 'https://example.com/', hostname: 'example.com', scheme: 'https' },
     phase,
@@ -145,13 +146,17 @@ describe('readTraceSnapshot', () => {
     hops,
     httpCheck: null,
     summary: null,
-    warnings: [],
+    warnings,
     failure: null,
   });
 
   it('reads the Phase a finished Trace ended in and its Hops', () => {
-    expect(readTraceSnapshot(snapshot('ready', [enriched]))).toEqual({ finalPhase: 'ready', hops: [enriched] });
-    expect(readTraceSnapshot(snapshot('failed', [pending]))).toEqual({ finalPhase: 'failed', hops: [pending] });
+    expect(readTraceSnapshot(snapshot('ready', [enriched]))).toEqual({ finalPhase: 'ready', hops: [enriched], warnings: [] });
+    expect(readTraceSnapshot(snapshot('failed', [pending]))).toEqual({ finalPhase: 'failed', hops: [pending], warnings: [] });
+  });
+
+  it("reads the Trace's Warnings, such as IPmap being unavailable", () => {
+    expect(readTraceSnapshot(snapshot('ready', [enriched], [ipmapDown])).warnings).toEqual([ipmapDown]);
   });
 
   it('has no final Phase for a Trace still running', () => {
@@ -177,6 +182,10 @@ describe('formatLiveReport', () => {
         internal: 1,
       },
       consoleErrors: ['Failed to load resource'],
+      warnings: [
+        ipmapDown,
+        { code: 'DESTINATION_NOT_REACHED', message: 'The last Hop was not the Destination.', at: '2026-12-18T12:00:06.000Z' },
+      ],
       hosts: { ours: ['voyager-api.example', 'voyager-web.example'], thirdParty: ['fonts.example'] },
       failures: ['1 console error.', 'Contacted a third-party host: fonts.example.'],
     });
@@ -190,6 +199,9 @@ describe('formatLiveReport', () => {
         '  Unplaced: 2 (anycast 1, no-location 1)',
         'Console errors: 1',
         '  Failed to load resource',
+        'Warnings: 2',
+        '  IPMAP_UNAVAILABLE: RIPE IPmap answered 502.',
+        '  DESTINATION_NOT_REACHED: The last Hop was not the Destination.',
         'Hosts contacted:',
         '  voyager-api.example (ours)',
         '  voyager-web.example (ours)',
@@ -207,13 +219,31 @@ describe('formatLiveReport', () => {
       finalPhase: null,
       hops: summariseHops([]),
       consoleErrors: [],
+      warnings: [],
       hosts: { ours: [], thirdParty: [] },
       failures: [],
     });
 
     expect(report).toContain('Phase: did not finish');
     expect(report).toContain('  Placed: 0\n  Unplaced: 0');
-    expect(report).toContain('Console errors: 0');
+    expect(report).toContain('Console errors: 0\nWarnings: 0\nHosts contacted:');
+    expect(report.endsWith('PASS')).toBe(true);
+  });
+
+  it('prints Warnings as information only: a run with Warnings and no failures still passes', () => {
+    const report = formatLiveReport({
+      web: 'https://voyager-web.example',
+      target: 'https://example.com',
+      finalPhase: 'ready',
+      hops: summariseHops([]),
+      consoleErrors: [],
+      warnings: [ipmapDown],
+      hosts: { ours: [], thirdParty: [] },
+      failures: liveFailures({ created: true, finalPhase: 'ready', consoleErrors: [], thirdPartyHosts: [] }),
+    });
+
+    expect(report).toContain('Warnings: 1\n  IPMAP_UNAVAILABLE: RIPE IPmap answered 502.');
+    expect(report).not.toContain('FAIL:');
     expect(report.endsWith('PASS')).toBe(true);
   });
 });

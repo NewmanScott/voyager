@@ -57,7 +57,7 @@ test('one Trace through the live web app reaches ready, with no console error an
   const creationResponse = await creation;
   const created = CreateTraceResponse.safeParse(await creationResponse?.json().catch(() => null));
 
-  let trace: TraceOutcome = { finalPhase: null, hops: [] };
+  let trace: TraceOutcome = { finalPhase: null, hops: [], warnings: [] };
   if (created.success) {
     // Unfinished by the deadline is reported as such, not thrown.
     await expect(page.getByTestId('phase-announcement'))
@@ -76,7 +76,16 @@ test('one Trace through the live web app reaches ready, with no console error an
     thirdPartyHosts: hosts.thirdParty,
   });
   console.log(
-    formatLiveReport({ web, target: LIVE_TARGET_URL, finalPhase: trace.finalPhase, hops: summariseHops(trace.hops), consoleErrors, hosts, failures }),
+    formatLiveReport({
+      web,
+      target: LIVE_TARGET_URL,
+      finalPhase: trace.finalPhase,
+      hops: summariseHops(trace.hops),
+      consoleErrors,
+      warnings: trace.warnings,
+      hosts,
+      failures,
+    }),
   );
   expect(failures).toEqual([]);
 });
