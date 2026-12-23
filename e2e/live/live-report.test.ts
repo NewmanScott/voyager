@@ -12,6 +12,7 @@ import {
 const rtt = { minMs: 1, avgMs: 1, maxMs: 1, samples: 3 };
 const noNetwork = { asn: null, organisation: null };
 const noLocation = { city: null, country: null, point: null, accuracyRadiusKm: null };
+const ipmapDown: Warning = { code: 'IPMAP_UNAVAILABLE', message: 'RIPE IPmap answered 502.', at: '2026-12-18T12:00:05.000Z' };
 
 function responding(index: number, placement: Extract<Hop, { kind: 'responding' }>['placement']): Hop {
   return {
@@ -155,12 +156,6 @@ describe('readTraceSnapshot', () => {
   });
 
   it("reads the Trace's Warnings, such as IPmap being unavailable", () => {
-    const ipmapDown: Warning = {
-      code: 'IPMAP_UNAVAILABLE',
-      message: 'RIPE IPmap answered 502; Hops were placed without it.',
-      at: '2026-12-18T12:00:05.000Z',
-    };
-
     expect(readTraceSnapshot(snapshot('ready', [enriched], [ipmapDown])).warnings).toEqual([ipmapDown]);
   });
 
@@ -188,7 +183,7 @@ describe('formatLiveReport', () => {
       },
       consoleErrors: ['Failed to load resource'],
       warnings: [
-        { code: 'IPMAP_UNAVAILABLE', message: 'RIPE IPmap answered 502.', at: '2026-12-18T12:00:05.000Z' },
+        ipmapDown,
         { code: 'DESTINATION_NOT_REACHED', message: 'The last Hop was not the Destination.', at: '2026-12-18T12:00:06.000Z' },
       ],
       hosts: { ours: ['voyager-api.example', 'voyager-web.example'], thirdParty: ['fonts.example'] },
@@ -242,7 +237,7 @@ describe('formatLiveReport', () => {
       finalPhase: 'ready',
       hops: summariseHops([]),
       consoleErrors: [],
-      warnings: [{ code: 'IPMAP_UNAVAILABLE', message: 'RIPE IPmap answered 502.', at: '2026-12-18T12:00:05.000Z' }],
+      warnings: [ipmapDown],
       hosts: { ours: [], thirdParty: [] },
       failures: liveFailures({ created: true, finalPhase: 'ready', consoleErrors: [], thirdPartyHosts: [] }),
     });
