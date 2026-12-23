@@ -33,6 +33,7 @@ const config: Config = {
   version: 'test',
   traceTimeoutMs: 60_000,
   httpCheckTimeoutMs: 10_000,
+  delegationPathTimeoutMs: 20_000,
   traceTtlMs: 600_000,
   apiHostname: 'voyager-api.example.net',
   traceSource: 'fake',
@@ -990,6 +991,13 @@ describe('an HTTP Check that fails (#20)', () => {
 });
 
 describe('the Delegation Path (#92)', () => {
+  /** The API's log lines about the Delegation Path, parsed. */
+  function delegationPathLogs() {
+    const entries: Record<string, unknown>[] = [];
+    const logStream = { write: (line: string) => void entries.push(JSON.parse(line) as Record<string, unknown>) };
+    const about = () => entries.filter((entry) => String(entry['msg']).includes('Delegation Path'));
+    return { logStream, about };
+  }
   /**
    * example.com's Delegation Path as the reachable recording carries it (measured on a Globalping
    * probe), each name server unplaced: IPmap is off and the test GeoLite2 knows none of them.
@@ -1018,9 +1026,10 @@ describe('the Delegation Path (#92)', () => {
     expect(snapshot.delegationPath).toEqual(EXAMPLE_COM_PATH);
   });
 
-  it('has none for an IP-literal Target, which was not resolved, and asks the Trace Source for none', async () => {
+  it('has none for an IP-literal Target, which was not resolved, asks the Trace Source for none, and logs nothing about it', async () => {
     const spy = spyingSource(fakeSource());
-    const api = await start({ traceSource: spy.source });
+    const logs = delegationPathLogs();
+    const api = await start({ traceSource: spy.source, logStream: logs.logStream }, { logLevel: 'info' });
     const { body } = await postTrace(api, 'http://1.1.1.1/');
     const { messages } = await readEvents(api, body.links.events);
 
@@ -1028,10 +1037,12 @@ describe('the Delegation Path (#92)', () => {
     expect(spy.requests[0]?.delegationHostname).toBeNull();
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot).toMatchObject({ phase: 'ready', delegationPath: null });
+    expect(logs.about()).toEqual([]);
   });
 
-  it('is left out quietly when it could not be measured: no Warning, and the Trace is ready', async () => {
-    const api = await start({ traceSource: fakeSource({ failDelegationPath: true }) });
+  it('is left out quietly when it could not be measured: no Warning, the Trace is ready, and a warn log says why', async () => {
+    const logs = delegationPathLogs();
+    const api = await start({ traceSource: fakeSource({ failDelegationPath: true }), logStream: logs.logStream }, { logLevel: 'info' });
     const { body } = await postTrace(api, 'https://example.com/');
     const { messages } = await readEvents(api, body.links.events);
 
@@ -1039,10 +1050,29 @@ describe('the Delegation Path (#92)', () => {
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot).toMatchObject({ phase: 'ready', delegationPath: null, httpCheck: { outcome: 'ok' } });
     expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
+    expect(logs.about()).toEqual([
+      expect.objectContaining({ level: 40, traceId: body.traceId, reason: 'unavailable', msg: 'Delegation Path could not be measured' }),
+    ]);
   });
 
-  it('is waited for when it settles after the Route, within HTTP_CHECK_TIMEOUT_MS: ready comes after it', async () => {
-    const api = await start({ traceSource: fakeSource({ delayDelegationPathMs: 100 }) }, { httpCheckTimeoutMs: 5_000 });
+  it.each(['not-finished', 'no-zone', 'too-few-replies', 'no-answer'] as const)(
+    'is left out quietly when the result is not one (%s), with an info log giving that reason',
+    async (reason) => {
+      const logs = delegationPathLogs();
+      const api = await start({ traceSource: fakeSource({ unusableDelegationPath: reason }), logStream: logs.logStream }, { logLevel: 'info' });
+      const { body } = await postTrace(api, 'https://example.com/');
+      const { messages } = await readEvents(api, body.links.events);
+
+      expect(messages.some((m) => m.event.event === 'delegationPath')).toBe(false);
+      const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+      expect(snapshot).toMatchObject({ phase: 'ready', delegationPath: null });
+      expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
+      expect(logs.about()).toEqual([expect.objectContaining({ level: 30, traceId: body.traceId, reason, msg: 'Delegation Path left out' })]);
+    },
+  );
+
+  it("is waited for past the HTTP Check's time limit, within its own (#100): ready comes after it", async () => {
+    const api = await start({ traceSource: fakeSource({ delayDelegationPathMs: 100 }) }, { httpCheckTimeoutMs: 30, delegationPathTimeoutMs: 5_000 });
     const { body } = await postTrace(api, 'https://example.com/');
     const { messages } = await readEvents(api, body.links.events);
 
@@ -1056,8 +1086,10 @@ describe('the Delegation Path (#92)', () => {
     expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
   });
 
-  it('is waited for no longer than HTTP_CHECK_TIMEOUT_MS, then left out quietly', async () => {
-    const api = await start({ traceSource: fakeSource({ stallDelegationPath: true }) }, { httpCheckTimeoutMs: 30 });
+  it('is waited for no longer than DELEGATION_PATH_TIMEOUT_MS, then left out quietly with an info log saying so', async () => {
+    const spy = spyingSource(fakeSource({ stallDelegationPath: true }));
+    const logs = delegationPathLogs();
+    const api = await start({ traceSource: spy.source, logStream: logs.logStream }, { httpCheckTimeoutMs: 5_000, delegationPathTimeoutMs: 30, logLevel: 'info' });
     const { body } = await postTrace(api, 'https://example.com/');
     const { messages } = await readEvents(api, body.links.events);
 
@@ -1065,6 +1097,71 @@ describe('the Delegation Path (#92)', () => {
     const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
     expect(snapshot).toMatchObject({ phase: 'ready', delegationPath: null, httpCheck: { outcome: 'ok' } });
     expect(snapshot.warnings.map((w) => w.code)).toEqual(['ENRICHMENT_PARTIAL']);
+    expect(spy.requests[0]?.delegationPathSignal.aborted).toBe(true);
+    expect(logs.about()).toEqual([expect.objectContaining({ level: 30, traceId: body.traceId, reason: 'time-limit', msg: 'Delegation Path left out' })]);
+  });
+
+  it('is stopped with the Trace when TRACE_TIMEOUT_MS passes first, with an info log saying so', async () => {
+    const logs = delegationPathLogs();
+    const api = await start(
+      { traceSource: fakeSource({ stallAfterHops: 3, stallDelegationPath: true }), logStream: logs.logStream },
+      { traceTimeoutMs: 50, delegationPathTimeoutMs: 5_000, logLevel: 'info' },
+    );
+    const { body } = await postTrace(api, 'https://example.com/');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', delegationPath: null });
+    expect(logs.about()).toEqual([
+      expect.objectContaining({ level: 30, traceId: body.traceId, phase: 'tracing', reason: 'trace-stopped', msg: 'Delegation Path left out' }),
+    ]);
+  });
+
+  it('is stopped when the Viewer cancels the Trace, and logs nothing: no one will read it', async () => {
+    const logs = delegationPathLogs();
+    const spy = spyingSource(fakeSource({ stallAfterHops: 3, stallDelegationPath: true }));
+    const api = await start({ traceSource: spy.source, logStream: logs.logStream }, { logLevel: 'info' });
+    const { body } = await postTrace(api, 'https://example.com/');
+    const pending = readEvents(api, body.links.events);
+    await delay(20);
+
+    expect((await deleteTrace(api, body.traceId)).statusCode).toBe(204);
+    await pending;
+    expect(spy.requests[0]?.delegationPathSignal.aborted).toBe(true);
+    expect(logs.about()).toEqual([]);
+  });
+
+  it('logs nothing when the Trace fails before any Hop', async () => {
+    const logs = delegationPathLogs();
+    const api = await start({ traceSource: fakeSource({ failAfterHops: 0, stallDelegationPath: true }), logStream: logs.logStream }, { logLevel: 'info' });
+    const { body } = await postTrace(api, 'https://example.com/');
+    await readEvents(api, body.links.events);
+
+    expect(logs.about()).toEqual([]);
+  });
+
+  it("is not stopped by the HTTP Check's time limit: a timed-out HTTP Check still gets its Delegation Path (#100)", async () => {
+    const api = await start(
+      { traceSource: fakeSource({ stallHttpCheck: true, delayDelegationPathMs: 100 }) },
+      { httpCheckTimeoutMs: 30, delegationPathTimeoutMs: 5_000 },
+    );
+    const { body } = await postTrace(api, 'https://example.com/');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', delegationPath: EXAMPLE_COM_PATH, httpCheck: { outcome: 'timeout' } });
+  });
+
+  it("does not stop the HTTP Check at its own time limit (#100)", async () => {
+    const api = await start(
+      { traceSource: fakeSource({ stallDelegationPath: true, delayHttpCheckMs: 100 }) },
+      { httpCheckTimeoutMs: 5_000, delegationPathTimeoutMs: 30 },
+    );
+    const { body } = await postTrace(api, 'https://example.com/');
+    await readEvents(api, body.links.events);
+
+    const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+    expect(snapshot).toMatchObject({ phase: 'ready', delegationPath: null, httpCheck: { outcome: 'ok' } });
   });
 });
 

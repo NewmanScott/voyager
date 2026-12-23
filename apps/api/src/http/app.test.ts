@@ -16,6 +16,7 @@ const config: Config = {
   version: '0123abcd',
   traceTimeoutMs: 60_000,
   httpCheckTimeoutMs: 10_000,
+  delegationPathTimeoutMs: 20_000,
   traceTtlMs: 600_000,
   apiHostname: 'voyager-api.example.net',
   traceSource: 'fake',

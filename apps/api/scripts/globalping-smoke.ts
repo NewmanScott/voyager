@@ -89,6 +89,7 @@ const run = source.start({
   viewerCountry: country,
   signal,
   httpCheckSignal: AbortSignal.any([signal, AbortSignal.timeout(config.httpCheckTimeoutMs)]),
+  delegationPathSignal: AbortSignal.any([signal, AbortSignal.timeout(config.delegationPathTimeoutMs)]),
 });
 
 console.log(`Globalping ${token === null ? 'without a token' : 'with GLOBALPING_TOKEN'}: mtr ${target.ip}, ${scheme}://${hostname}${values.path}`);

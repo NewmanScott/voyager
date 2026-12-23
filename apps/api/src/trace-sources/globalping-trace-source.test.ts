@@ -12,7 +12,7 @@ import {
   type GlobalpingExchange,
 } from './fake-globalping-fetch.js';
 import { GlobalpingTraceSource, type GlobalpingTraceSourceOptions } from './globalping-trace-source.js';
-import { TraceSourceUnavailable, type TraceRun, type TraceSourceRequest } from './trace-source.js';
+import { TraceSourceUnavailable, UnusableDelegationPath, type TraceRun, type TraceSourceRequest } from './trace-source.js';
 
 const REACHABLE = await loadGlobalpingExchanges('reachable');
 const VIEWER_COUNTRY = await loadGlobalpingExchanges('viewer-country');
@@ -68,6 +68,7 @@ function start(
     viewerCountry = null,
     signal = new AbortController().signal,
     httpCheckSignal,
+    delegationPathSignal,
   }: Partial<Omit<TraceSourceRequest, 'destinationIp'>> & { destination?: string } = {},
 ): TraceRun {
   return traceSource.start({
@@ -79,6 +80,7 @@ function start(
     viewerCountry,
     signal,
     httpCheckSignal: httpCheckSignal ?? signal,
+    delegationPathSignal: delegationPathSignal ?? signal,
   });
 }
 
@@ -664,22 +666,45 @@ describe('GlobalpingTraceSource: the Delegation Path (#93)', () => {
     expect(dnsRequests[1]).toEqual({ method: 'GET', path: `/measurements/${dnsId}`, ifNoneMatch: null, authorization: null });
   });
 
-  it.each(['failed', 'offline'])('has no Delegation Path when the dns measurement ended as %s', async (status) => {
+  /** Expects `path` to reject as unusable for `reason`, with no server asked named (security.md §9). */
+  async function expectUnusable(path: Promise<unknown>, reason: string) {
+    const error: unknown = await path.catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(UnusableDelegationPath);
+    expect(error).toMatchObject({ reason });
+    expect(String(error)).not.toMatch(/servers\.net|cloudflare|\d+\.\d+\.\d+\.\d+/);
+  }
+
+  it.each(['failed', 'offline'])('has no Delegation Path, as not-finished, when the dns measurement ended as %s', async (status) => {
     const poll = rewrittenDnsPoll((result) => ({ ...result, status }));
 
-    await expect(pathFrom(dnsCreated(), poll)).resolves.toBeNull();
+    await expectUnusable(pathFrom(dnsCreated(), poll), 'not-finished');
   });
 
-  it('has no Delegation Path when the trace stopped before a Referral and an Answer', async () => {
+  it('has no Delegation Path, as too-few-replies, when the trace stopped before a Referral and an Answer', async () => {
     const poll = rewrittenDnsPoll((result) => ({ ...result, hops: result.hops.slice(0, 2) }));
 
-    await expect(pathFrom(dnsCreated(), poll)).resolves.toBeNull();
+    await expectUnusable(pathFrom(dnsCreated(), poll), 'too-few-replies');
   });
 
-  it('has no Delegation Path when the last reply does not answer for the hostname', async () => {
+  it('has no Delegation Path, as too-few-replies, when the trace has no reply at all', async () => {
+    const poll = rewrittenDnsPoll((result) => ({ ...result, hops: [] }));
+
+    await expectUnusable(pathFrom(dnsCreated(), poll), 'too-few-replies');
+  });
+
+  it('has no Delegation Path, as no-zone, when a reply names no NS zone for the next one', async () => {
+    const poll = rewrittenDnsPoll((result) => ({
+      ...result,
+      hops: result.hops.map((hop, i) => (i === 1 ? { ...hop, answers: hop.answers.filter((answer) => answer.type !== 'NS') } : hop)),
+    }));
+
+    await expectUnusable(pathFrom(dnsCreated(), poll), 'no-zone');
+  });
+
+  it('has no Delegation Path, as no-answer, when the last reply does not answer for the hostname', async () => {
     const run = start(source(withDns(dnsCreated(), recordedDnsPoll)).traceSource, { ...example, delegationHostname: 'www.example.com' });
 
-    await expect(run.delegationPath).resolves.toBeNull();
+    await expectUnusable(run.delegationPath, 'no-answer');
   });
 
   it("names the alias when the Answer is a CNAME, without following it", async () => {
@@ -745,19 +770,28 @@ describe('GlobalpingTraceSource: the Delegation Path (#93)', () => {
     expect(String(error instanceof Error ? error.cause : null)).not.toMatch(/servers\.net/);
   });
 
-  it('stops polling as soon as the HTTP Check signal aborts', async () => {
+  it('stops polling as soon as the Delegation Path signal aborts', async () => {
     const inProgress = rewrittenDnsPoll((result) => ({ ...result, status: 'in-progress' }), 'in-progress');
-    const checkController = new AbortController();
+    const pathController = new AbortController();
     const { traceSource, dnsRequests } = source(withDns(dnsCreated(), inProgress), {
       wait: async (_ms, signal) => {
-        if (signal === checkController.signal) checkController.abort(new Error('HTTP Check timed out'));
+        if (signal === pathController.signal) pathController.abort(new Error('Delegation Path timed out'));
         signal.throwIfAborted();
       },
     });
-    const run = start(traceSource, { ...example, httpCheckSignal: checkController.signal });
+    const run = start(traceSource, { ...example, delegationPathSignal: pathController.signal });
 
-    await expect(run.delegationPath).rejects.toThrow('HTTP Check timed out');
+    await expect(run.delegationPath).rejects.toThrow('Delegation Path timed out');
     expect(dnsRequests.filter((request) => request.method === 'GET')).toHaveLength(1);
+  });
+
+  it('is not stopped by the HTTP Check signal (#100)', async () => {
+    const checkController = new AbortController();
+    checkController.abort(new Error('HTTP Check timed out'));
+    const run = start(source(withDns(dnsCreated(), recordedDnsPoll)).traceSource, { ...example, httpCheckSignal: checkController.signal });
+    run.httpCheck.catch(() => {}); // Stopped before it began; only the dns measurement is under test.
+
+    await expect(run.delegationPath).resolves.not.toBeNull();
   });
 
   it('measures no Delegation Path for an IP-literal Target', async () => {
