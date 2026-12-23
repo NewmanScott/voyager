@@ -168,7 +168,7 @@ Enrichment tries more than one placement source for each Responding Hop, in orde
 
 **IPmap requests:**
 - One batched `GET https://ipmap-api.ripe.net/v1/locate/all?resources=…&client=voyager` per Trace, sent once the Route ends. Enrichment awaits its answer (or its failure), then reads GeoLite2, a local synchronous lookup, for each address; running the two in parallel would gain nothing. It holds the Destination and the Responding Hops: only public addresses, never the Viewer's IP (security.md §9).
-- The request has a 2 s timeout and also stops with the Trace. Answers are cached in memory, at most 20,000 addresses, least recently used out first; a failed request caches nothing.
+- Each attempt has a 2 s timeout, and the request also stops with the Trace. An attempt that fails in a way that looks transient (a 5xx, its timeout or a network error) is retried once, after a 250 ms pause the Trace's end cuts short (#104); a 429, any other 4xx or an answer not in IPmap's shape is not. The log line for IPmap's answer says how many attempts it took, and a retried failure is logged at `warn`. Answers are cached in memory, at most 20,000 addresses, least recently used out first; a failed request caches nothing.
 - An IPmap failure never fails a Trace: every Hop is placed from its hostname and GeoLite2 alone, and the Trace gets `IPMAP_UNAVAILABLE`. `IPMAP_ENABLED=false` switches IPmap off, with no Warning.
 - With `TRACE_SOURCE=fake`, IPmap answers come from recorded responses (`packages/contracts/fixtures/ipmap/`), so a played-back Route's addresses are never sent anywhere.
 

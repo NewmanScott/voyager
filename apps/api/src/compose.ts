@@ -66,8 +66,10 @@ const SWEEP_INTERVAL_MS = 60_000;
 const FAKE_HOP_DELAY_MS = 150;
 
 const IPMAP_API_URL = 'https://ipmap-api.ripe.net/v1';
-/** One IPmap request per Trace may take this long (#41); past it, the Hops are placed without it. */
+/** Each attempt at an IPmap request may take this long (#41); past it, that attempt has failed. */
 const IPMAP_TIMEOUT_MS = 2000;
+/** The pause before the one retry of an IPmap request that failed in a way that looks transient (#104). */
+const IPMAP_RETRY_DELAY_MS = 250;
 /** How many addresses' IPmap answers are remembered. About 100 bytes each: a few MB at most. */
 const IPMAP_CACHE_SIZE = 20_000;
 
@@ -78,7 +80,7 @@ const IPMAP_CACHE_SIZE = 20_000;
 async function configuredIpmap(config: Config): Promise<Ipmap> {
   if (!config.ipmap.enabled) return noIpmap;
   const fetch = config.traceSource === 'fake' ? recordedIpmapFetch(await loadIpmapRecording('recordings')) : globalThis.fetch;
-  return createIpmap({ fetch, apiUrl: IPMAP_API_URL, timeoutMs: IPMAP_TIMEOUT_MS, cacheSize: IPMAP_CACHE_SIZE });
+  return createIpmap({ fetch, apiUrl: IPMAP_API_URL, timeoutMs: IPMAP_TIMEOUT_MS, retryDelayMs: IPMAP_RETRY_DELAY_MS, cacheSize: IPMAP_CACHE_SIZE });
 }
 
 /** The one Trace Source `TRACE_SOURCE` names. Never a fallback chain (ADR-0002). */

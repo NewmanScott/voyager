@@ -221,6 +221,11 @@ function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | 
   });
 }
 
+/** Logs, at `warn`, the failed IPmap attempt `lookup` asked again after, if there was one (#104). */
+function logIpmapRetry(lookup: IpmapLookup, log: FastifyBaseLogger): void {
+  if (lookup.retriedAfter !== undefined) log.warn({ phase: 'enriching', err: lookup.retriedAfter }, 'IPmap failed; asked again');
+}
+
 /** The Destination before enrichment: only its IP is known. */
 function unenrichedDestination(destinationIp: AllowedIp): Destination {
   return {
@@ -488,8 +493,10 @@ export class Traces {
     const started = performance.now();
     const lookup = await this.options.ipmap.locate(ips, signal);
     const durationMs = Math.round(performance.now() - started);
-    if (lookup.ok) log.info({ phase: 'enriching', durationMs, addresses: lookup.answers.size }, 'IPmap answered');
-    else log.warn({ phase: 'enriching', durationMs, err: lookup.error }, 'IPmap unavailable');
+    logIpmapRetry(lookup, log);
+    const { attempts } = lookup;
+    if (lookup.ok) log.info({ phase: 'enriching', durationMs, attempts, addresses: lookup.answers.size }, 'IPmap answered');
+    else log.warn({ phase: 'enriching', durationMs, attempts, err: lookup.error }, 'IPmap unavailable');
     return lookup;
   }
 
@@ -537,8 +544,9 @@ export class Traces {
     log: FastifyBaseLogger,
   ): Promise<DelegationPath> {
     const ips = [...new Set([...raw.referrals, raw.answer].flatMap(({ ip }) => publicAddress(ip) ?? []))];
-    const lookup: IpmapLookup = ips.length === 0 ? { ok: true, answers: new Map() } : await this.options.ipmap.locate(ips, signal);
-    if (!lookup.ok) log.warn({ phase: 'enriching', err: lookup.error }, 'IPmap unavailable for the Delegation Path');
+    const lookup: IpmapLookup = ips.length === 0 ? { ok: true, answers: new Map(), attempts: 0 } : await this.options.ipmap.locate(ips, signal);
+    logIpmapRetry(lookup, log);
+    if (!lookup.ok) log.warn({ phase: 'enriching', attempts: lookup.attempts, err: lookup.error }, 'IPmap unavailable for the Delegation Path');
     const context = { reference, countries: this.options.countries };
     const placed = <Reply extends RawDelegationReply>(reply: Reply) =>
       enrichDelegationReply(reply, publicAddress(reply.ip), this.options.geo, lookup, context);

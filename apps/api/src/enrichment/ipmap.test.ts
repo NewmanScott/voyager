@@ -20,8 +20,8 @@ function recorded() {
   return { fetch, urls };
 }
 
-function ipmapWith(fetch: typeof globalThis.fetch, cacheSize = 100, timeoutMs = 2000) {
-  return createIpmap({ fetch, apiUrl: FAKE_IPMAP_API_URL, timeoutMs, cacheSize });
+function ipmapWith(fetch: typeof globalThis.fetch, { cacheSize = 100, timeoutMs = 2000, retryDelayMs = 0 } = {}) {
+  return createIpmap({ fetch, apiUrl: FAKE_IPMAP_API_URL, timeoutMs, retryDelayMs, cacheSize });
 }
 
 function answers(lookup: IpmapLookup) {
@@ -30,6 +30,14 @@ function answers(lookup: IpmapLookup) {
 }
 
 const signal = new AbortController().signal;
+
+/** A fetch that never answers, and fails as `fetch` does once its signal aborts. */
+const hanging = (_input?: unknown, init?: RequestInit): Promise<Response> =>
+  new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => {
+      reject(new DOMException('The operation was aborted.', 'AbortError'));
+    });
+  });
 
 describe('the IPmap client: reading an answer', () => {
   it("places a Hop where IPmap's latency engine locates it, with the latency radius as its accuracy", async () => {
@@ -90,7 +98,7 @@ describe('the IPmap client: requests', () => {
 
   it('forgets the least recently used answer once it holds as many as it may', async () => {
     const { fetch, urls } = recorded();
-    const ipmap = ipmapWith(fetch, 2);
+    const ipmap = ipmapWith(fetch, { cacheSize: 2 });
     await ipmap.locate([LOS_ANGELES_HOP, CHICAGO_HOP], signal);
     await ipmap.locate([LOS_ANGELES_HOP], signal); // Los Angeles is now the most recently used.
     await ipmap.locate([UNKNOWN], signal); // Full: Chicago is forgotten.
@@ -100,21 +108,15 @@ describe('the IPmap client: requests', () => {
 });
 
 describe('the IPmap client: when IPmap is unavailable', () => {
-  /** A fetch that never answers, and fails as `fetch` does once its signal aborts. */
-  const hanging: typeof globalThis.fetch = (_input, init) =>
-    new Promise((_resolve, reject) => {
-      init?.signal?.addEventListener('abort', () => {
-        reject(new DOMException('The operation was aborted.', 'AbortError'));
-      });
-    });
-
-  it('is unavailable when IPmap answers with an error status, and remembers nothing', async () => {
+  it('is unavailable when IPmap answers with an error status twice, and remembers nothing', async () => {
     const { fetch, urls } = recorded();
     let calls = 0;
-    const failingOnce: typeof globalThis.fetch = (input, init) =>
-      calls++ === 0 ? Promise.resolve(new Response('busy', { status: 503 })) : fetch(input, init);
-    const ipmap = ipmapWith(failingOnce);
-    expect((await ipmap.locate([LOS_ANGELES_HOP], signal)).ok).toBe(false);
+    const failingTwice: typeof globalThis.fetch = (input, init) =>
+      calls++ < 2 ? Promise.resolve(new Response('busy', { status: 500 + calls })) : fetch(input, init);
+    const ipmap = ipmapWith(failingTwice);
+    const lookup = await ipmap.locate([LOS_ANGELES_HOP], signal);
+    expect(lookup).toEqual({ ok: false, error: new Error('IPmap answered 502'), attempts: 2, retriedAfter: new Error('IPmap answered 501') });
+    expect(calls).toBe(2);
     expect(answers(await ipmap.locate([LOS_ANGELES_HOP], signal)).get(LOS_ANGELES_HOP)).toMatchObject({ kind: 'located' });
     expect(urls).toHaveLength(1);
   });
@@ -131,7 +133,7 @@ describe('the IPmap client: when IPmap is unavailable', () => {
 
   it('gives up after its timeout', async () => {
     const started = performance.now();
-    const lookup = await ipmapWith(hanging, 100, 20).locate([LOS_ANGELES_HOP], signal);
+    const lookup = await ipmapWith(hanging, { timeoutMs: 20 }).locate([LOS_ANGELES_HOP], signal);
     expect(lookup.ok).toBe(false);
     expect(performance.now() - started).toBeLessThan(1000);
   });
@@ -141,5 +143,78 @@ describe('the IPmap client: when IPmap is unavailable', () => {
     const pending = ipmapWith(hanging).locate([LOS_ANGELES_HOP], trace.signal);
     trace.abort();
     expect((await pending).ok).toBe(false);
+  });
+});
+
+describe('the IPmap client: retrying once after a failure that looks transient (#104)', () => {
+  /** A fetch that gives each of `first` in turn, then answers from the spike's recording; and how often it was called. */
+  function failingFirst(...first: ((input: unknown, init?: RequestInit) => Promise<Response>)[]) {
+    const answer = recordedIpmapFetch(SPIKE);
+    let calls = 0;
+    const fetch: typeof globalThis.fetch = (input, init) => first[calls++]?.(input, init) ?? answer(input, init);
+    return { fetch, calls: () => calls };
+  }
+  const status = (code: number) => () => Promise.resolve(new Response('busy', { status: code }));
+
+  it('asks again after IPmap answers 5xx, and gives the second answer', async () => {
+    const { fetch, calls } = failingFirst(status(502));
+    const lookup = await ipmapWith(fetch).locate([LOS_ANGELES_HOP], signal);
+    expect(answers(lookup).get(LOS_ANGELES_HOP)).toMatchObject({ kind: 'located', location: { city: 'Los Angeles' } });
+    expect(calls()).toBe(2);
+  });
+
+  it('says how many attempts it took, and why the first one failed', async () => {
+    const { fetch } = failingFirst(status(502));
+    const ipmap = ipmapWith(fetch);
+    expect(await ipmap.locate([LOS_ANGELES_HOP], signal)).toMatchObject({ ok: true, attempts: 2, retriedAfter: new Error('IPmap answered 502') });
+    expect(await ipmap.locate([LOS_ANGELES_HOP, CHICAGO_HOP], signal)).toMatchObject({ ok: true, attempts: 1 });
+    expect(await ipmap.locate([LOS_ANGELES_HOP], signal)).toMatchObject({ ok: true, attempts: 0 });
+  });
+
+  it('asks again after the first attempt runs past its time limit', async () => {
+    const { fetch, calls } = failingFirst(hanging);
+    const lookup = await ipmapWith(fetch, { timeoutMs: 20 }).locate([LOS_ANGELES_HOP], signal);
+    expect(answers(lookup).get(LOS_ANGELES_HOP)).toMatchObject({ kind: 'located' });
+    expect(calls()).toBe(2);
+  });
+
+  it('asks again after a network error', async () => {
+    const { fetch, calls } = failingFirst(() => Promise.reject(new TypeError('fetch failed')));
+    expect((await ipmapWith(fetch).locate([LOS_ANGELES_HOP], signal)).ok).toBe(true);
+    expect(calls()).toBe(2);
+  });
+
+  it.each([
+    ['429, asking it to slow down', status(429)],
+    ['another 4xx', status(400)],
+    ['a 200 whose body is not in the shape IPmap sends', () => Promise.resolve(Response.json({ results: [] }))],
+  ])('does not ask again after %s', async (_, first) => {
+    const { fetch, calls } = failingFirst(first);
+    expect((await ipmapWith(fetch).locate([LOS_ANGELES_HOP], signal)).ok).toBe(false);
+    expect(calls()).toBe(1);
+  });
+
+  it("does not ask again once the Trace's signal aborts during the first attempt", async () => {
+    const trace = new AbortController();
+    const { fetch, calls } = failingFirst(hanging);
+    const pending = ipmapWith(fetch).locate([LOS_ANGELES_HOP], trace.signal);
+    trace.abort();
+    expect((await pending).ok).toBe(false);
+    expect(calls()).toBe(1);
+  });
+
+  it("stops pausing, and does not ask again, once the Trace's signal aborts during the pause", async () => {
+    const trace = new AbortController();
+    const { fetch, calls } = failingFirst(() => {
+      setTimeout(() => {
+        trace.abort();
+      }, 10);
+      return status(503)();
+    });
+    const started = performance.now();
+    const lookup = await ipmapWith(fetch, { retryDelayMs: 60_000 }).locate([LOS_ANGELES_HOP], trace.signal);
+    expect(lookup).toEqual({ ok: false, error: new Error('IPmap answered 503'), attempts: 1 });
+    expect(calls()).toBe(1);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });
