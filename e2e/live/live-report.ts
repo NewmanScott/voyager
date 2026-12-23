@@ -94,7 +94,7 @@ export interface TraceOutcome {
   finalPhase: Phase | null;
   /** In TTL order (api.md §3). */
   hops: Hop[];
-  /** In the order the Trace raised them; empty when there was no snapshot to read. */
+  /** In the order the Trace raised them, so far if it never finished; empty when no Trace was created. */
   warnings: Warning[];
 }
 
