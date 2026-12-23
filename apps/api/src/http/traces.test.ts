@@ -11,7 +11,8 @@ import {
   type FakeZoneEntry,
 } from '../dns/fake-dns-client.js';
 import { composeApp, type ComposeOptions } from '../compose.js';
-import type { Ipmap, IpmapAnswer } from '../enrichment/enrichment.js';
+import { createIpmap, type Ipmap, type IpmapAnswer } from '../enrichment/enrichment.js';
+import { FAKE_IPMAP_API_URL, loadIpmapRecording, recordedIpmapFetch } from '../enrichment/fake-ipmap.js';
 import { GEOLITE_TEST_PATHS } from '../enrichment/fake-geolite.js';
 import { FakeTraceSource, loadRecording, type FakeTraceSourceOptions } from '../trace-sources/fake-trace-source.js';
 import {
@@ -1375,8 +1376,8 @@ describe('enriching the Route (#21)', () => {
           asked.push([...ips]);
           return Promise.resolve(
             answers === 'unavailable'
-              ? { ok: false, error: new Error('IPmap is down') }
-              : { ok: true, answers: new Map(ips.map((ip) => [ip, answers[ip] ?? { kind: 'none' }])) },
+              ? { ok: false, error: new Error('IPmap is down'), attempts: 2 }
+              : { ok: true, answers: new Map(ips.map((ip) => [ip, answers[ip] ?? { kind: 'none' }])), attempts: 1 },
           );
         },
       };
@@ -1477,6 +1478,27 @@ describe('enriching the Route (#21)', () => {
         ['IPMAP_UNAVAILABLE', 'RIPE IPmap could not be reached, so Hops were placed from their hostnames and GeoLite2 alone.'],
         ['ENRICHMENT_PARTIAL', '3 of 5 Responding Hops could not be placed on the globe: they have no credible city-level location.'],
       ]);
+    });
+
+    it("places the Hops from IPmap's answers, with no IPMAP_UNAVAILABLE, when its first attempt fails and the retry succeeds (#104)", async () => {
+      const recorded = recordedIpmapFetch(await loadIpmapRecording('recordings'));
+      let calls = 0;
+      const failingOnce: typeof fetch = (input, init) =>
+        calls++ === 0 ? Promise.resolve(new Response('Bad Gateway', { status: 502 })) : recorded(input, init);
+      const ipmap = createIpmap({ fetch: failingOnce, apiUrl: FAKE_IPMAP_API_URL, timeoutMs: 2000, retryDelayMs: 0, cacheSize: 100 });
+      const entries: Record<string, unknown>[] = [];
+      const logStream = { write: (line: string) => void entries.push(JSON.parse(line) as Record<string, unknown>) };
+      const api = await start({ traceSource: fakeSource({ recording: ORIGIN_DOUBTFUL }), ipmap, logStream }, { logLevel: 'info' });
+      const { body } = await postTrace(api, `http://${ORIGIN_DOUBTFUL.destinationIp}/`);
+      await readEvents(api, body.links.events);
+
+      const snapshot = Trace.parse((await getTrace(api, body.traceId)).json());
+      expect(snapshot.hops.filter((hop) => hop.kind === 'responding' && hop.placement.placed && hop.placement.source === 'ipmap')).toHaveLength(3);
+      expect(snapshot.warnings.map((w) => w.code)).toEqual(['ORIGIN_LOCATION_DOUBTFUL', 'ENRICHMENT_PARTIAL']);
+      expect(entries.filter((entry) => entry['msg'] === 'IPmap failed; asked again')).toMatchObject([
+        { level: 40, err: { message: 'IPmap answered 502' } },
+      ]);
+      expect(entries.find((entry) => entry['msg'] === 'IPmap answered')).toMatchObject({ attempts: 2 });
     });
 
     it('adds no Warning about IPmap when it is switched off', async () => {
