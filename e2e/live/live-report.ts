@@ -2,7 +2,7 @@
  * The pure half of the live browser check (#51, docs/agents/workflow.md step 8): what the
  * Playwright driver (live-trace.spec.ts) saw, summarised and judged. No I/O here.
  */
-import { Trace, type Hop, type Phase, type Placement, type PlacementSource } from '@voyager/contracts';
+import { Trace, type Hop, type Phase, type Placement, type PlacementSource, type Warning } from '@voyager/contracts';
 
 type UnplacedReason = Extract<Placement, { placed: false }>['reason'];
 
@@ -88,20 +88,22 @@ export function liveFailures({ created, finalPhase, consoleErrors, thirdPartyHos
   return failures;
 }
 
-/** What became of the Trace, as the API holds it: the Phase it ended in, if any, and its Hops. */
+/** What became of the Trace, as the API holds it: the Phase it ended in, if any, its Hops and its Warnings. */
 export interface TraceOutcome {
   /** `ready` or `failed`, or `null` when the Trace was still running. */
   finalPhase: Phase | null;
   /** In TTL order (api.md §3). */
   hops: Hop[];
+  /** In the order the Trace raised them; empty when there was no snapshot to read. */
+  warnings: Warning[];
 }
 
 /** Reads a Trace snapshot (`GET /traces/:id`), checked against the contract. */
 export function readTraceSnapshot(json: unknown): TraceOutcome {
   const parsed = Trace.safeParse(json);
   if (!parsed.success) throw new Error('The Trace snapshot does not match the contract.');
-  const { phase, hops } = parsed.data;
-  return { finalPhase: phase === 'ready' || phase === 'failed' ? phase : null, hops };
+  const { phase, hops, warnings } = parsed.data;
+  return { finalPhase: phase === 'ready' || phase === 'failed' ? phase : null, hops, warnings };
 }
 
 /** Everything the live run prints. */
@@ -111,6 +113,8 @@ export interface LiveReport {
   finalPhase: Phase | null;
   hops: HopSummary;
   consoleErrors: readonly string[];
+  /** Information only: they never become failures (a third-party outage is not ours to fail on). */
+  warnings: readonly Warning[];
   hosts: ContactedHosts;
   failures: readonly string[];
 }
@@ -123,7 +127,7 @@ function breakdown(counts: Partial<Record<string, number>>): string {
   return parts.length === 0 ? '' : ` (${parts.join(', ')})`;
 }
 
-/** The run's output, one fact a line, ending in PASS or one FAIL line per reason. */
+/** The run's output, one fact a line, ending in PASS or one FAIL line per reason. Warnings are listed, never judged. */
 export function formatLiveReport(report: LiveReport): string {
   const { hops } = report;
   return [
@@ -134,6 +138,8 @@ export function formatLiveReport(report: LiveReport): string {
     `  Unplaced: ${hops.unplaced.total}${breakdown(hops.unplaced.byReason)}`,
     `Console errors: ${report.consoleErrors.length}`,
     ...report.consoleErrors.map((error) => `  ${error}`),
+    `Warnings: ${report.warnings.length}`,
+    ...report.warnings.map(({ code, message }) => `  ${code}: ${message}`),
     'Hosts contacted:',
     ...report.hosts.ours.map((host) => `  ${host} (ours)`),
     ...report.hosts.thirdParty.map((host) => `  ${host} (third-party)`),
