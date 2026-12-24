@@ -94,7 +94,7 @@ The goal is a polished, technically honest experience that shows frontend archit
 ### 5.6 Replay
 
 - **FR-19:** When the Trace reaches `ready`, Replay starts: packet markers travel the Route from the Origin to the Destination.
-- **FR-20:** The packet moves over the globe at one constant speed (#107): each segment's duration is proportional to the great-circle angle between its ends, about 6 s for a quarter of the way round the globe at 1× (#109; it was 3 s in #107), with a floor of 0.8 s so a short hop is still seen to move. Round-trip times do not set the pace: the Hops tab shows them (FR-12).
+- **FR-20:** The packet moves over the globe at one constant speed (#107): each segment's duration is proportional to the great-circle angle between its ends, about 6 s for a quarter of the way round the globe at 1× (#109), with a floor of 0.8 s so a short hop is still seen to move. Round-trip times do not set the pace: the Hops tab shows them (FR-12).
 - **FR-21:** Arcs stay drawn after packets pass. Replay loops, with a short pause at the Destination.
 - **FR-22:** Controls: play/pause, restart, and a speed setting from 0.25× to 4×, default 1×. They sit at the left end of the Hop strip (FR-44), shown only while there is a Replay.
 - **FR-23:** If reduced motion is preferred, Replay starts paused.

@@ -85,6 +85,10 @@ _Avoid_: Private hop, hidden hop
 How long a packet took to reach a Hop and its answer to come back. Traceroute measures it a few times per Hop, giving the fastest (min), average (avg) and slowest (max).
 _Avoid_: Ping, response time
 
+**Time so far**:
+The longest average Round-Trip Time of the Hops up to and including a Hop, from the Origin at 0 ms. What a Hop adds is how far it moves the time so far on: a Hop faster than one before it adds nothing, and a Hop with no RTT leaves it as it is.
+_Avoid_: cumulative latency, total time
+
 **Autonomous System (AS)**:
 A network run by one organisation and known by its number, the ASN, such as a provider, a carrier or a cloud. A Route crosses from one AS to the next where the ASN of its Responding Hops changes.
 _Avoid_: ISP (for any AS), provider network
