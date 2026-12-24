@@ -740,7 +740,7 @@ describe('Replay in the Hop strip (#71)', () => {
   /**
    * The Recording's Hops once enriched, with Hops 3, 5 and 6 (the Destination) placed. The Origin and
    * the three places are a few hundred km apart at most, so each of the three arcs takes the shortest
-   * time, 400 ms at 1x (#107), and the packet then waits 1.5 s at the Destination before the Replay loops.
+   * time, 800 ms at 1x (#109), and the packet then waits 1.5 s at the Destination before the Replay loops.
    */
   const POINTS: Record<number, { lat: number; lng: number; city: string }> = {
     3: { lat: 39.04, lng: -77.49, city: 'Ashburn' },
@@ -788,11 +788,11 @@ describe('Replay in the Hop strip (#71)', () => {
     const { wait } = await replaying();
     expect(current()).toEqual(['Origin']);
 
-    wait(500);
+    wait(900);
     expect(current()).toEqual(['Hop 3']);
-    wait(400);
+    wait(800);
     expect(current()).toEqual(['Hop 5']);
-    wait(400);
+    wait(800);
     expect(current()).toEqual(['Hop 6']);
     // At the Destination for 1.5 s, then the Replay loops.
     wait(1300);
@@ -803,7 +803,7 @@ describe('Replay in the Hop strip (#71)', () => {
 
   it('keeps the mark where it is while paused, and takes it back to the Origin on Restart', async () => {
     const { wait, click } = await replaying();
-    wait(500);
+    wait(900);
 
     click(within(replay() as HTMLElement).getByRole('button', { name: 'Pause' }));
     wait(500);
@@ -840,7 +840,7 @@ describe('Replay in the Hop strip (#71)', () => {
   it('keeps the selection apart from the mark', async () => {
     const { wait, click } = await replaying();
     click(chip(/^Hop 5/));
-    wait(500);
+    wait(900);
 
     expect(current()).toEqual(['Hop 3']);
     expect(chip(/^Hop 5/).getAttribute('aria-expanded')).toBe('true');
