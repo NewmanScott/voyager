@@ -141,7 +141,6 @@ app-viewer-tabs {
   font-size: 0.8125rem;
 }
 
-/* #59: the way into the Walkthrough: a line on what it is, then the button. */
 .credits {
   flex: none;
   padding: 0.5rem 1.25rem 0.75rem;

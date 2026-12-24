@@ -14,7 +14,7 @@ import {
 import { countryNameInSentence } from '../core/country-name';
 import type { HopSelection } from '../trace/selection';
 
-/** One row of the hop list, as text. */
+/** A Hop's details as text, for its popup and the Hops tab. */
 export interface HopRow {
   index: number;
   kind: Hop['kind'];
@@ -24,8 +24,6 @@ export interface HopRow {
   network: string;
   /** City and country, always labelled approximate (FR-18). */
   location: string;
-  /** Why a Responding Hop is not drawn on the globe (FR-13); `null` when it is, or is not yet enriched. */
-  unplacedReason: string | null;
   /** Where a Placed Hop's location came from, such as "Location: RIPE IPmap"; `null` for any other Hop. */
   locationSource: string | null;
   rtt: string;
@@ -97,7 +95,6 @@ export function toHopRow(hop: Hop): HopRow {
         hostname: hop.hostname ?? NONE,
         network: networkText(hop.network),
         location: hopLocationText(hop),
-        unplacedReason: unplacedReasonText(hop.placement),
         locationSource: locationSourceText(hop.placement),
         rtt: formatMs(hop.rtt.avgMs),
         loss: formatPercent(hop.lossPercent),
@@ -110,7 +107,6 @@ export function toHopRow(hop: Hop): HopRow {
         hostname: NONE,
         network: NONE,
         location: NONE,
-        unplacedReason: null,
         locationSource: null,
         rtt: NONE,
         loss: formatPercent(hop.lossPercent),
@@ -123,7 +119,6 @@ export function toHopRow(hop: Hop): HopRow {
         hostname: NONE,
         network: NONE,
         location: NONE,
-        unplacedReason: null,
         locationSource: null,
         rtt: hop.rtt === null ? NONE : formatMs(hop.rtt.avgMs),
         loss: NONE,

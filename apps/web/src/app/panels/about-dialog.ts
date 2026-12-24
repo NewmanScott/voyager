@@ -31,7 +31,7 @@ import { ChangeDetectionStrategy, Component, type ElementRef, viewChild } from '
           </li>
           <li>
             <strong>The animation is a Replay of the measured Route, not live packets.</strong>
-            No packet is captured or followed; the markers light up in proportion to the times the Probe measured.
+            No packet is captured or followed; a marker moves along the drawn Route at one steady speed.
           </li>
           <li>
             <strong>Locations are approximate.</strong>
