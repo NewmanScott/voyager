@@ -19,5 +19,9 @@
     "ipaddr.js": "^2.5.0",
     "maxmind": "^5.1.1",
     "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "ajv": "^8.18.0",
+    "ajv-formats": "^3.0.1"
   }
 }
