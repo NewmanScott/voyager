@@ -161,13 +161,11 @@ export class App {
       anycast: this.trace.enrichedDestination()?.anycast ?? false,
     }),
   );
-  /** The entry point shows once a Lesson is ready; it never opens the Walkthrough by itself. */
-  protected readonly walkthroughReady = computed(() => firstReadyLesson(this.lessons()) !== null);
-  /** Which Lesson the Viewer has open, or none. */
+  /** The Lesson the Viewer moved to, or none: the Walkthrough tab then shows the first ready one (#107). */
   private readonly openLessonId = signal<LessonId | null>(null);
   protected readonly openLesson = computed(() => {
     const id = this.openLessonId();
-    return id === null ? null : readyLesson(this.lessons(), id);
+    return (id === null ? null : readyLesson(this.lessons(), id)) ?? firstReadyLesson(this.lessons());
   });
   /** The hop rows with an "Explain" link: Silent and Internal Hops, and where the ASN changes (#63). */
   protected readonly hopExplanations = computed(() => hopExplanations(this.lessons(), this.trace.hops()));
@@ -175,7 +173,7 @@ export class App {
   protected readonly tab = signal<ViewerTab>('trace');
   protected readonly tabId = computed(() => viewerTabId(this.tab()));
   /**
-   * The Viewer asked for a Lesson (the entry button, an "Explain" link), so its heading takes the
+   * The Viewer asked for a Lesson (an "Explain" link), so its heading takes the
    * focus as the Walkthrough tab opens; coming back to the tab leaves the focus on the tab (#69).
    */
   protected readonly lessonAsked = signal(false);
@@ -200,7 +198,6 @@ export class App {
   });
   /** The Hop the open Lesson opened: its focus Hop, or the row whose "Explain" link opened it. */
   private readonly lessonOpenedHop = signal<number | null>(null);
-  private readonly walkthroughEntry = viewChild<ElementRef<HTMLButtonElement>>('walkthroughEntry');
   private readonly hopStrip = viewChild(HopStrip);
   private readonly injector = inject(Injector);
 
@@ -300,15 +297,9 @@ export class App {
     this.sheetHandle().revealControlled();
   }
 
-  /** Closes the Walkthrough; its entry point, back in its place, takes the focus. */
-  protected closeWalkthrough(): void {
-    this.openLessonId.set(null);
-    afterNextRender(() => this.walkthroughEntry()?.nativeElement.focus(), { injector: this.injector });
-  }
-
   /**
    * A new Trace has new Hops: a popup or highlight of the last one would name a Hop it doesn't have,
-   * and the Walkthrough of the last one would mix two Traces.
+   * and the Walkthrough of the last one would mix two Traces, so it goes back to its first Lesson.
    */
   private forgetHops(): void {
     this.select(null);

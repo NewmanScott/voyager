@@ -118,7 +118,7 @@
           }
 
           @case ('walkthrough') {
-            <!-- #59: never opens by itself. -->
+            <!-- #107: the first ready Lesson shows as soon as there is one; there is nothing to start or close. -->
             @if (openLesson(); as lesson) {
               <app-walkthrough-panel
                 [lessons]="lessons()"
@@ -130,15 +130,7 @@
                 [failed]="trace.phase() === 'failed'"
                 (showInStrip)="showInStrip($event)"
                 (tryAnother)="onFailureAction('edit')"
-                (closed)="closeWalkthrough()"
               />
-            } @else if (walkthroughReady()) {
-              <div class="walkthrough-entry">
-                <p id="walkthrough-lead">A Walkthrough explains this Trace Lesson by Lesson, with its own measured numbers.</p>
-                <button #walkthroughEntry type="button" class="primary" aria-describedby="walkthrough-lead" (click)="openWalkthrough()">
-                  Walk through this Trace
-                </button>
-              </div>
             } @else if (trace.phase() === 'failed') {
               <p class="empty">This kind of failure has no Walkthrough. The message above says what to do next.</p>
             } @else {

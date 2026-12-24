@@ -217,14 +217,14 @@ describe('The panel above the tabs (#69)', () => {
 });
 
 describe('The tabs (#69)', () => {
-  it('has Trace, Walkthrough, Hops and HTTP & DNS, with Trace open at first', async () => {
+  it('has Trace, Hops, HTTP & DNS and Walkthrough, with Trace open at first (#107)', async () => {
     await renderApp();
 
     expect(within(tablist()).getAllByRole('tab').map((t) => t.textContent.trim())).toEqual([
       'Trace',
-      'Walkthrough',
       'Hops',
       'HTTP & DNS',
+      'Walkthrough',
     ]);
     expect(selectedTab()).toBe(tab('Trace'));
     expect(tabpanel().getAttribute('aria-labelledby')).toBe(tab('Trace').id);
@@ -237,7 +237,7 @@ describe('The tabs (#69)', () => {
 
     expect(tab('Hops').getAttribute('aria-selected')).toBe('true');
     expect(tab('Trace').getAttribute('aria-selected')).toBe('false');
-    expect(within(tablist()).getAllByRole('tab').map((t) => t.tabIndex)).toEqual([-1, -1, 0, -1]);
+    expect(within(tablist()).getAllByRole('tab').map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1]);
     expect(tabpanel().getAttribute('aria-labelledby')).toBe(tab('Hops').id);
   });
 
@@ -246,18 +246,18 @@ describe('The tabs (#69)', () => {
     tab('Trace').focus();
 
     press('ArrowRight');
-    expect(selectedTab()).toBe(tab('Walkthrough'));
-    expect(document.activeElement).toBe(tab('Walkthrough'));
+    expect(selectedTab()).toBe(tab(/^Hops/));
+    expect(document.activeElement).toBe(tab(/^Hops/));
 
     press('ArrowLeft');
     press('ArrowLeft');
-    expect(selectedTab()).toBe(tab('HTTP & DNS'));
-    expect(document.activeElement).toBe(tab('HTTP & DNS'));
+    expect(selectedTab()).toBe(tab('Walkthrough'));
+    expect(document.activeElement).toBe(tab('Walkthrough'));
 
     press('Home');
     expect(document.activeElement).toBe(tab('Trace'));
     press('End');
-    expect(document.activeElement).toBe(tab('HTTP & DNS'));
+    expect(document.activeElement).toBe(tab('Walkthrough'));
     press('ArrowRight');
     expect(selectedTab()).toBe(tab('Trace'));
   });
@@ -350,20 +350,19 @@ describe('The tabs (#69)', () => {
     expect(within(tabpanel()).getByRole('button', { name: 'Hop 3' }).getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('opens the Trace tab and closes the Walkthrough when a new Trace starts', async () => {
+  it('opens the Trace tab, and the Walkthrough at its first Lesson, when a new Trace starts', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace());
     click(tab('Walkthrough'));
-    click(screen.getByRole('button', { name: 'Walk through this Trace' }));
-    expect(screen.getByRole('region', { name: 'Walkthrough' })).toBeTruthy();
+    click(within(tabpanel()).getByRole('button', { name: /^Path/ }));
 
     submit('https://example.org/');
 
     expect(selectedTab()).toBe(tab('Trace'));
     click(tab('Walkthrough'));
-    expect(screen.queryByRole('region', { name: 'Walkthrough' })).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Walkthrough' })).getByRole('heading', { level: 3 }).textContent).toBe('What the URL asks for');
   });
 });
 
@@ -378,15 +377,14 @@ describe('The Walkthrough tab (#69)', () => {
     return app;
   }
 
-  it('holds the lead line and "Walk through this Trace", which opens the Walkthrough there with focus on its heading', async () => {
+  it('shows the first ready Lesson as soon as it is opened, leaving the focus off its heading (#107)', async () => {
     const { click } = await readyApp();
-    click(tab('Walkthrough'));
-    expect(tabpanel().textContent).toContain('A Walkthrough explains this Trace Lesson by Lesson');
 
-    click(within(tabpanel()).getByRole('button', { name: 'Walk through this Trace' }));
+    click(tab('Walkthrough'));
 
     expect(within(tabpanel()).getByRole('region', { name: 'Walkthrough' })).toBeTruthy();
-    expect(document.activeElement).toBe(lessonHeading());
+    expect(lessonHeading().textContent).toBe('What the URL asks for');
+    expect(document.activeElement).not.toBe(lessonHeading());
   });
 
   it.each([
@@ -418,11 +416,10 @@ describe('The Walkthrough tab (#69)', () => {
   it('leaves the focus on the tab when the Viewer comes back to an open Walkthrough by keyboard', async () => {
     const { click, press } = await readyApp();
     click(tab('Walkthrough'));
-    click(within(tabpanel()).getByRole('button', { name: 'Walk through this Trace' }));
     click(tab('Trace'));
     tab('Trace').focus();
 
-    press('ArrowRight');
+    press('ArrowLeft');
 
     expect(lessonHeading()).toBeTruthy();
     expect(document.activeElement).toBe(tab('Walkthrough'));
@@ -431,7 +428,6 @@ describe('The Walkthrough tab (#69)', () => {
   it('takes the focus to the chip, the Lesson still open, when a Lesson asks to show its Hop in the Hop strip (#72)', async () => {
     const { click } = await readyApp();
     click(tab('Walkthrough'));
-    click(within(tabpanel()).getByRole('button', { name: 'Walk through this Trace' }));
     click(within(tabpanel()).getByRole('button', { name: /^Path/ }));
     expect(atChip(screen.getByRole('dialog', { name: 'Hop 6' }))).toBe(true);
 
@@ -497,15 +493,6 @@ describe('The bottom sheet on a narrow screen (#73)', () => {
     send('failed', { code: 'TRACE_SOURCE_UNAVAILABLE', message: 'Globalping is down.', at: AT });
 
     expect(details().contains(screen.getByRole('alert'))).toBe(false);
-  });
-
-  it('expands when "Walk through this Trace" opens the Walkthrough', async () => {
-    const { click } = await readyApp();
-    click(tab('Walkthrough'));
-
-    click(screen.getByRole('button', { name: 'Walk through this Trace' }));
-
-    expect(handle().getAttribute('aria-expanded')).toBe('true');
   });
 
   it('expands when an "Explain" link opens its Lesson', async () => {
@@ -751,9 +738,9 @@ describe('Replay in the Hop strip (#71)', () => {
       .map((c) => c.textContent.replace(/\s+/g, ' ').trim().split(',')[0]);
 
   /**
-   * The Recording's Hops once enriched, with Hops 3, 5 and 6 (the Destination) placed. Each ΔRTT is
-   * under 5 ms, so each of the three arcs takes 200 ms at 1x, and the packet then waits 1.5 s at the
-   * Destination before the Replay loops.
+   * The Recording's Hops once enriched, with Hops 3, 5 and 6 (the Destination) placed. The Origin and
+   * the three places are a few hundred km apart at most, so each of the three arcs takes the shortest
+   * time, 400 ms at 1x (#107), and the packet then waits 1.5 s at the Destination before the Replay loops.
    */
   const POINTS: Record<number, { lat: number; lng: number; city: string }> = {
     3: { lat: 39.04, lng: -77.49, city: 'Ashburn' },
@@ -801,14 +788,14 @@ describe('Replay in the Hop strip (#71)', () => {
     const { wait } = await replaying();
     expect(current()).toEqual(['Origin']);
 
-    wait(250);
+    wait(500);
     expect(current()).toEqual(['Hop 3']);
-    wait(200);
+    wait(400);
     expect(current()).toEqual(['Hop 5']);
-    wait(200);
+    wait(400);
     expect(current()).toEqual(['Hop 6']);
     // At the Destination for 1.5 s, then the Replay loops.
-    wait(1400);
+    wait(1300);
     expect(current()).toEqual(['Hop 6']);
     wait(200);
     expect(current()).toEqual(['Origin']);
@@ -816,7 +803,7 @@ describe('Replay in the Hop strip (#71)', () => {
 
   it('keeps the mark where it is while paused, and takes it back to the Origin on Restart', async () => {
     const { wait, click } = await replaying();
-    wait(250);
+    wait(500);
 
     click(within(replay() as HTMLElement).getByRole('button', { name: 'Pause' }));
     wait(500);
@@ -853,7 +840,7 @@ describe('Replay in the Hop strip (#71)', () => {
   it('keeps the selection apart from the mark', async () => {
     const { wait, click } = await replaying();
     click(chip(/^Hop 5/));
-    wait(250);
+    wait(500);
 
     expect(current()).toEqual(['Hop 3']);
     expect(chip(/^Hop 5/).getAttribute('aria-expanded')).toBe('true');

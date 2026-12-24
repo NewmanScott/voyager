@@ -198,15 +198,6 @@ function queryRegion(name: string): HTMLElement | null {
   return screen.queryByRole('region', { name });
 }
 
-/** The entry point, on the Walkthrough tab (#69). */
-const queryEntryPoint = () => {
-  openTab('Walkthrough');
-  return screen.queryByRole('button', { name: 'Walk through this Trace' });
-};
-const entryPoint = () => {
-  openTab('Walkthrough');
-  return screen.getByRole('button', { name: 'Walk through this Trace' });
-};
 const panel = () => region('Walkthrough');
 const rail = () => within(panel()).getByRole('navigation', { name: 'Lessons' });
 const railButton = (name: string) => within(rail()).getByRole('button', { name: new RegExp(`^${name}`) });
@@ -222,39 +213,30 @@ const belowTheFold = () =>
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 5000, 100, 20));
 
 describe('Opening the Walkthrough (#60)', () => {
-  it('offers "Walk through this Trace" once the API accepts the Target, and never opens it by itself', async () => {
+  it('shows the first ready Lesson on its tab as soon as the API accepts the Target, with no button to start it (#107)', async () => {
     const { submit } = await renderApp();
-    expect(queryEntryPoint()).toBeNull();
+    expect(queryRegion('Walkthrough')).toBeNull();
 
+    submit();
+
+    expect(lessonHeading().textContent).toBe('What the URL asks for');
+    expect(within(panel()).getByText('example.com')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Walk through this Trace' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close the Walkthrough' })).toBeNull();
+  });
+
+  it('keeps the Lesson the Viewer was on when they leave the tab and come back', async () => {
+    const { submit, click } = await renderApp();
     const send = submit();
-    expect(queryEntryPoint()).not.toBeNull();
-
-    send('phase', { phase: 'tracing', at: AT });
-    send('hop', HOPS[0]);
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace());
-    expect(queryRegion('Walkthrough')).toBeNull();
-    expect(queryEntryPoint()).not.toBeNull();
-  });
+    openTab('Walkthrough');
+    click(railButton('Path'));
 
-  it('says in one line what a Walkthrough is, as the entry point\'s description', async () => {
-    const { submit } = await renderApp();
-    submit();
+    openTab('Trace');
+    openTab('Walkthrough');
 
-    const lead = document.getElementById(entryPoint().getAttribute('aria-describedby') ?? '');
-    expect(lead?.textContent.trim()).toBe('A Walkthrough explains this Trace Lesson by Lesson, with its own measured numbers.');
-  });
-
-  it('opens at the first ready Lesson, under the entry point, with focus on its heading', async () => {
-    const { submit, click } = await renderApp();
-    submit();
-
-    click(entryPoint());
-
-    expect(queryEntryPoint()).toBeNull();
-    expect(lessonHeading().textContent).toBe('What the URL asks for');
-    expect(document.activeElement).toBe(lessonHeading());
-    expect(within(panel()).getByText('example.com')).toBeTruthy();
+    expect(lessonHeading().textContent).toBe('How traceroute finds the path');
   });
 });
 
@@ -263,7 +245,7 @@ describe('The rail of Lessons (#60)', () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'tracing', at: AT });
-    click(entryPoint());
+    openTab('Walkthrough');
 
     const buttons = within(rail()).getAllByRole('button');
     expect(buttons.map((button) => button.textContent.trim().replace(/\s+/g, ' '))).toEqual([
@@ -290,7 +272,7 @@ describe('The rail of Lessons (#60)', () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'tracing', at: AT });
-    click(entryPoint());
+    openTab('Walkthrough');
     send('hop', HOPS[0]);
 
     click(railButton('Path'));
@@ -310,7 +292,7 @@ describe('Moving through the Walkthrough (#60)', () => {
     send('dns', DNS);
     send('origin', ORIGIN);
     send('hop', HOPS[0]);
-    click(entryPoint());
+    openTab('Walkthrough');
 
     click(within(panel()).getByRole('button', { name: 'Next: DNS' }));
     click(within(panel()).getByRole('button', { name: 'Next: Path' }));
@@ -327,21 +309,20 @@ describe('Moving through the Walkthrough (#60)', () => {
     expect(lessonHeading().textContent).toBe('What the URL asks for');
   });
 
-  it('turns Next into Done on the last Lesson, which closes the Walkthrough', async () => {
+  it('has no Next on the last Lesson, and nothing that closes the Walkthrough (#107)', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     // Every Hop answered and none has a known network, so Limits follows Round trips, and is last.
     send('completed', readyTrace({ hops: [HOPS[1], HOPS[3]].filter((hop) => hop !== undefined) }));
-    click(entryPoint());
+    openTab('Walkthrough');
     click(railButton('Path'));
     click(within(panel()).getByRole('button', { name: 'Next: Round trips' }));
     click(within(panel()).getByRole('button', { name: 'Next: Limits' }));
 
-    click(within(panel()).getByRole('button', { name: 'Done' }));
-
-    expect(queryRegion('Walkthrough')).toBeNull();
-    expect(document.activeElement).toBe(entryPoint());
+    expect(lessonHeading().textContent).toBe('What this Trace cannot show');
+    expect(within(panel()).queryByRole('button', { name: /^Next/ })).toBeNull();
+    expect(within(panel()).queryByRole('button', { name: 'Done' })).toBeNull();
   });
 
   it('moves the focus to the heading of a Lesson out of view, bringing the panel into view first', async () => {
@@ -349,7 +330,7 @@ describe('Moving through the Walkthrough (#60)', () => {
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace());
-    click(entryPoint());
+    openTab('Walkthrough');
     const scrolls = scrolled();
     belowTheFold();
 
@@ -363,38 +344,25 @@ describe('Moving through the Walkthrough (#60)', () => {
   it('keeps "how it works" closed until the Viewer opens it', async () => {
     const { submit, click } = await renderApp();
     submit();
-    click(entryPoint());
+    openTab('Walkthrough');
 
     const details = panel().querySelector('details');
     expect(details?.open).toBe(false);
     expect(details?.querySelector('summary')?.textContent).toContain('How it works');
   });
 
-  it('closes back to the entry point, which takes the focus', async () => {
-    const { submit, click } = await renderApp();
-    submit();
-    click(entryPoint());
-
-    click(within(panel()).getByRole('button', { name: 'Close the Walkthrough' }));
-
-    expect(queryRegion('Walkthrough')).toBeNull();
-    expect(document.activeElement).toBe(entryPoint());
-  });
-
-  it('closes and resets when a new Trace starts', async () => {
+  it('goes back to the first Lesson when a new Trace starts', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'tracing', at: AT });
     send('hop', HOPS[0]);
-    click(entryPoint());
+    openTab('Walkthrough');
     click(railButton('Path'));
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace());
 
     submit('https://example.org/');
 
-    expect(queryRegion('Walkthrough')).toBeNull();
-    click(entryPoint());
     expect(lessonHeading().textContent).toBe('What the URL asks for');
     expect(panel().textContent).toContain('example.org');
   });
@@ -406,7 +374,7 @@ describe('The Path Lesson focuses the Destination Hop (#60)', () => {
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace());
-    click(entryPoint());
+    openTab('Walkthrough');
     const scrolls = scrolled();
 
     click(railButton('Path'));
@@ -424,7 +392,7 @@ describe('The Path Lesson focuses the Destination Hop (#60)', () => {
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace());
-    click(entryPoint());
+    openTab('Walkthrough');
 
     click(railButton('Path'));
     expect(panel().textContent).toContain('Hop 4 has no marker on the globe.');
@@ -443,7 +411,7 @@ describe('The Path Lesson focuses the Destination Hop (#60)', () => {
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace());
-    click(entryPoint());
+    openTab('Walkthrough');
     click(railButton('Path'));
     expect(panel().textContent).not.toContain('no marker on the globe');
 
@@ -460,7 +428,7 @@ describe('The Path Lesson focuses the Destination Hop (#60)', () => {
     send('completed', readyTrace({ hops: [...HOPS.slice(0, 3), PLACED_DESTINATION] }));
     const replay = screen.getByRole('region', { name: 'Replay' });
     click(within(replay).getByRole('button', { name: 'Pause' }));
-    click(entryPoint());
+    openTab('Walkthrough');
 
     click(railButton('Path'));
 
@@ -539,7 +507,7 @@ describe('No Walkthrough without an accepted Target (#60)', () => {
     detectChanges();
 
     expect(screen.getByRole('alert')).toBeTruthy();
-    expect(queryEntryPoint()).toBeNull();
+    expect(queryRegion('Walkthrough')).toBeNull();
   });
 });
 
@@ -547,7 +515,7 @@ describe('The DNS Lesson (#61)', () => {
   it('waits on the rail for the DNS lookup, then shows the records, the Destination marked, looked up by the Voyager server', async () => {
     const { submit, click } = await renderApp();
     const send = submit();
-    click(entryPoint());
+    openTab('Walkthrough');
     expect(railButton('DNS').textContent.trim().replace(/\s+/g, ' ')).toBe('DNS waiting for the DNS lookup');
     expect(railButton('DNS').getAttribute('aria-disabled')).toBe('true');
 
@@ -575,7 +543,7 @@ describe('The DNS Lesson (#61)', () => {
     const send = submit();
     send('dns', DNS);
     send('origin', ORIGIN);
-    click(entryPoint());
+    openTab('Walkthrough');
     click(railButton('DNS'));
 
     send('delegationPath', DELEGATION_PATH);
@@ -601,7 +569,7 @@ describe('The DNS Lesson (#61)', () => {
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace({ delegationPath: DELEGATION_PATH }));
-    click(entryPoint());
+    openTab('Walkthrough');
     click(railButton('DNS'));
 
     expect(within(within(panel()).getByRole('list', { name: 'Delegation Path' })).getAllByRole('listitem')).toHaveLength(3);
@@ -642,7 +610,7 @@ describe('The Round trips Lesson focuses the farthest Placed Hop (#62)', () => {
     const { submit, click } = await renderApp();
     const send = submit();
     send('phase', { phase: 'tracing', at: AT });
-    click(entryPoint());
+    openTab('Walkthrough');
     expect(railButton('Round trips').getAttribute('aria-disabled')).toBe('true');
 
     send('phase', { phase: 'ready', at: AT });
@@ -662,7 +630,7 @@ describe('The Round trips Lesson focuses the farthest Placed Hop (#62)', () => {
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', placedRoute());
-    click(entryPoint());
+    openTab('Walkthrough');
 
     click(railButton('Round trips'));
     expect(document.activeElement).toBe(lessonHeading());
@@ -676,7 +644,7 @@ describe('The Round trips Lesson focuses the farthest Placed Hop (#62)', () => {
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', placedRoute());
-    click(entryPoint());
+    openTab('Walkthrough');
 
     click(railButton('Round trips'));
 
@@ -689,7 +657,7 @@ describe('The Round trips Lesson focuses the farthest Placed Hop (#62)', () => {
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace());
-    click(entryPoint());
+    openTab('Walkthrough');
 
     click(railButton('Round trips'));
 
@@ -791,7 +759,7 @@ describe('The HTTP Lesson (#64)', () => {
     send('dns', DNS);
     send('origin', ORIGIN);
     for (const hop of HOPS) send('hop', hop);
-    click(entryPoint());
+    openTab('Walkthrough');
     expect(railButton('HTTP').getAttribute('aria-disabled')).toBe('true');
 
     send('httpCheck', CHECK);
@@ -810,7 +778,7 @@ describe('The HTTP Lesson (#64)', () => {
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace({ httpCheck: CHECK }));
-    click(entryPoint());
+    openTab('Walkthrough');
     click(railButton('HTTP'));
 
     const times = within(panel()).getByRole('list', { name: 'Where the 41 ms went' });
@@ -837,7 +805,7 @@ describe('The HTTP Lesson (#64)', () => {
       timings: { totalMs: null, dnsMs: null, tcpMs: null, tlsMs: null, firstByteMs: null, downloadMs: null },
     };
     send('completed', readyTrace({ httpCheck: timeout }));
-    click(entryPoint());
+    openTab('Walkthrough');
     click(railButton('HTTP'));
 
     expect(panel().textContent).toContain('No response in time: the HTTP Check timed out.');
@@ -865,7 +833,7 @@ describe('The Limits Lesson (#65)', () => {
     const send = submit();
     send('phase', { phase: 'ready', at: AT });
     send('completed', readyTrace({ destination: { ip: '93.184.215.14', network: NO_NETWORK, location: NO_LOCATION, anycast: true } }));
-    click(entryPoint());
+    openTab('Walkthrough');
 
     click(railButton('Limits'));
 
@@ -875,7 +843,7 @@ describe('The Limits Lesson (#65)', () => {
     expect(panel().textContent).toContain('About this Trace as a whole');
     expect(panel().textContent).toContain('This Trace was measured from one place: the Globalping Probe in Ashburn, US (AS14618).');
     expect(panel().textContent).toContain("RIPE IPmap's lookup found the Destination, 93.184.215.14, to be anycast");
-    expect(within(panel()).getByRole('button', { name: 'Done' })).toBeTruthy();
+    expect(within(panel()).queryByRole('button', { name: /^Next/ })).toBeNull();
   });
 });
 
@@ -893,7 +861,7 @@ describe('The Walkthrough of a failed Trace (#65)', () => {
   it('explains a name DNS found no address for, after the URL Lesson (DNS_NO_RESULT)', async () => {
     const { click } = await failWith('DNS_NO_RESULT');
 
-    click(entryPoint());
+    openTab('Walkthrough');
     expect(within(rail()).getAllByRole('button').map((button) => button.textContent.trim())).toEqual(['URL', 'DNS']);
     click(within(panel()).getByRole('button', { name: 'Next: DNS' }));
 
@@ -905,8 +873,8 @@ describe('The Walkthrough of a failed Trace (#65)', () => {
   it('puts the error box first, before the Walkthrough, which ends with "Try another URL", focusing the URL field', async () => {
     const { click } = await failWith('DNS_NO_RESULT');
 
-    expect(screen.getByRole('alert').compareDocumentPosition(entryPoint()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    click(entryPoint());
+    expect(screen.getByRole('alert').compareDocumentPosition(panel()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    openTab('Walkthrough');
     click(within(panel()).getByRole('button', { name: 'Next: DNS' }));
     expect(within(panel()).queryByRole('button', { name: 'Done' })).toBeNull();
 
@@ -918,7 +886,7 @@ describe('The Walkthrough of a failed Trace (#65)', () => {
   it('explains IPv4 and IPv6 for a name with only IPv6 addresses (NO_IPV4)', async () => {
     const { click } = await failWith('NO_IPV4');
 
-    click(entryPoint());
+    openTab('Walkthrough');
     click(railButton('IPv4 and IPv6'));
 
     expect(lessonHeading().textContent).toBe('Why there was no address to trace');
@@ -929,7 +897,7 @@ describe('The Walkthrough of a failed Trace (#65)', () => {
       send('dns', DNS);
     });
 
-    click(entryPoint());
+    openTab('Walkthrough');
 
     expect(within(rail()).getAllByRole('button').map((button) => button.textContent.trim())).toEqual(['URL', 'DNS', 'Limits']);
     click(railButton('Limits'));
@@ -942,13 +910,12 @@ describe('The Walkthrough of a failed Trace (#65)', () => {
       const { submit, click } = await renderApp();
       const send = submit();
       send('dns', DNS);
-      click(entryPoint());
+      openTab('Walkthrough');
 
       send('phase', { phase: 'failed', at: AT });
       send('failed', { code, message: 'server message', at: AT });
 
       expect(queryRegion('Walkthrough')).toBeNull();
-      expect(queryEntryPoint()).toBeNull();
       expect(screen.getByRole('alert')).toBeTruthy();
     },
   );

@@ -142,16 +142,6 @@ app-viewer-tabs {
 }
 
 /* #59: the way into the Walkthrough: a line on what it is, then the button. */
-.walkthrough-entry {
-  margin-block: 1.25rem;
-}
-
-.walkthrough-entry p {
-  max-width: 40ch;
-  margin: 0 0 0.75rem;
-  color: var(--muted);
-}
-
 .credits {
   flex: none;
   padding: 0.5rem 1.25rem 0.75rem;
