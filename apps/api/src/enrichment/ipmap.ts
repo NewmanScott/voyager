@@ -1,12 +1,19 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 import type { IpmapAnswer } from './placement.js';
 
 /**
  * RIPE IPmap's answers for a batch of addresses, or `ok: false` when IPmap could not be asked: it
- * failed, timed out or sent something unreadable. An address it was asked for but has no answer
- * for is `none`.
+ * failed, timed out or sent something unreadable, on the last attempt. An address it was asked for
+ * but has no answer for is `none`. `attempts` counts the requests made: 0 when every answer was
+ * remembered, 2 when the first failed and was retried, with that first failure in `retriedAfter`.
  */
-export type IpmapLookup = { ok: true; answers: ReadonlyMap<string, IpmapAnswer> } | { ok: false; error: unknown };
+export type IpmapLookup = ({ ok: true; answers: ReadonlyMap<string, IpmapAnswer> } | { ok: false; error: unknown }) & IpmapAttempts;
+
+interface IpmapAttempts {
+  attempts: number;
+  retriedAfter?: unknown;
+}
 
 /** RIPE IPmap (architecture.md §3.4). `locate` never throws. */
 export interface Ipmap {
@@ -19,7 +26,7 @@ const NONE: IpmapAnswer = { kind: 'none' };
 
 /** IPmap switched off (`IPMAP_ENABLED=false`): knows nothing, and is never unavailable. */
 export const noIpmap: Ipmap = {
-  locate: (ips) => Promise.resolve({ ok: true, answers: new Map(ips.map((ip) => [ip, NONE])) }),
+  locate: (ips) => Promise.resolve({ ok: true, answers: new Map(ips.map((ip) => [ip, NONE])), attempts: 0 }),
 };
 
 /** The answer `lookup` holds for `ip`: `none` when it has none, or when IPmap was unavailable. */
@@ -31,10 +38,25 @@ export interface IpmapOptions {
   fetch: typeof fetch;
   /** `https://ipmap-api.ripe.net/v1`, with no trailing slash. */
   apiUrl: string;
-  /** One request may take this long; past it, IPmap is unavailable for that Trace. */
+  /** Each attempt may take this long; past it, that attempt has failed. */
   timeoutMs: number;
+  /** The pause before the one retry after a failure that looks transient. */
+  retryDelayMs: number;
   /** How many addresses' answers are remembered; the least recently used is forgotten first. */
   cacheSize: number;
+}
+
+/** One request to IPmap: its answer, or why it failed and whether that looks transient, so worth asking again. */
+type Attempt = { ok: true; response: LocateAllResponse } | { ok: false; error: unknown; transient: boolean };
+
+/** Waits `ms`: true once it has, false if `signal` aborts first. */
+async function paused(ms: number, signal: AbortSignal): Promise<boolean> {
+  try {
+    await sleep(ms, undefined, { signal });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** IPmap's docs ask callers to name themselves (spike 0002). */
@@ -89,7 +111,7 @@ function answerFor(ip: string, { data, metadata }: LocateAllResponse): IpmapAnsw
 }
 
 /** An IPmap client over its batched `/locate/all` API, with an in-memory LRU cache of answers. */
-export function createIpmap({ fetch, apiUrl, timeoutMs, cacheSize }: IpmapOptions): Ipmap {
+export function createIpmap({ fetch, apiUrl, timeoutMs, retryDelayMs, cacheSize }: IpmapOptions): Ipmap {
   // A Map keeps insertion order: the first key is the least recently used.
   const cache = new Map<string, IpmapAnswer>();
   const remember = (ip: string, answer: IpmapAnswer) => {
@@ -102,29 +124,48 @@ export function createIpmap({ fetch, apiUrl, timeoutMs, cacheSize }: IpmapOption
     }
   };
 
-  async function ask(ips: readonly string[], signal: AbortSignal): Promise<LocateAllResponse> {
+  async function attempt(ips: readonly string[], signal: AbortSignal): Promise<Attempt> {
     const url = new URL(`${apiUrl}/locate/all`);
     url.searchParams.set('resources', ips.join(','));
     url.searchParams.set('client', CLIENT);
-    const response = await fetch(url, {
-      headers: { accept: 'application/json' },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
-    });
-    if (!response.ok) throw new Error(`IPmap answered ${response.status}`);
-    return LocateAllResponse.parse(await response.json());
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+      });
+    } catch (error) {
+      // A network error, this attempt's own timeout, or the Trace's signal: that one also ends the pause, so is never retried.
+      return { ok: false, error, transient: true };
+    }
+    if (!response.ok) {
+      // Free the connection; a body that already broke off has nothing left to free.
+      await response.body?.cancel().catch(() => undefined);
+      return { ok: false, error: new Error(`IPmap answered ${response.status}`), transient: response.status >= 500 };
+    }
+    try {
+      return { ok: true, response: LocateAllResponse.parse(await response.json()) };
+    } catch (error) {
+      return { ok: false, error, transient: false };
+    }
   }
 
   return {
     async locate(ips, signal) {
       const unique = [...new Set(ips)];
       const missing = unique.filter((ip) => !cache.has(ip));
+      let attemptsMade: IpmapAttempts = { attempts: 0 };
       if (missing.length > 0) {
-        try {
-          const response = await ask(missing, signal);
-          for (const ip of missing) remember(ip, answerFor(ip, response));
-        } catch (error) {
-          return { ok: false, error };
+        const first = await attempt(missing, signal);
+        let last = first;
+        attemptsMade = { attempts: 1 };
+        // At most one retry, and only after a failure that looks transient.
+        if (!first.ok && first.transient && (await paused(retryDelayMs, signal))) {
+          last = await attempt(missing, signal);
+          attemptsMade = { attempts: 2, retriedAfter: first.error };
         }
+        if (!last.ok) return { ok: false, error: last.error, ...attemptsMade };
+        for (const ip of missing) remember(ip, answerFor(ip, last.response));
       }
       const answers = new Map<string, IpmapAnswer>();
       for (const ip of unique) {
@@ -132,7 +173,7 @@ export function createIpmap({ fetch, apiUrl, timeoutMs, cacheSize }: IpmapOption
         remember(ip, answer);
         answers.set(ip, answer);
       }
-      return { ok: true, answers };
+      return { ok: true, answers, ...attemptsMade };
     },
   };
 }
