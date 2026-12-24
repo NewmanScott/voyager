@@ -47,8 +47,9 @@ test('submitting a Target streams its Route into the hop list until the Trace is
   // Hop 5 is unknown to IPmap: its GTT hostname names Washington (#44).
   await expect(rows.nth(4)).toContainText('Washington, US');
   await expect(rows.nth(5)).toContainText('Anycast');
-  // A row selects its Hop: its popup says where the location came from.
-  await rows.nth(2).getByRole('button', { name: 'Hop 3', exact: true }).click();
+  // A click anywhere on a row, its bar too, selects its Hop (#107): its popup says where the location came from.
+  const row = await rows.nth(2).boundingBox();
+  await rows.nth(2).click({ position: { x: (row?.width ?? 0) * 0.5, y: (row?.height ?? 0) - 8 } });
   const popup = page.getByRole('dialog', { name: 'Hop 3' });
   await expect(popup).toContainText('Ashburn, US (approximate)');
   await expect(popup).toContainText('Location: RIPE IPmap');

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/angular';
+import { render, screen } from '@testing-library/angular';
 import type { Hop } from '@voyager/contracts';
 import type { HopSelection } from '../trace/selection';
 import { HopList } from './hop-list';
@@ -47,14 +47,6 @@ describe('HopList: linked to the globe (FR-14)', () => {
 
     expect(selectedHopChange).toHaveBeenCalledWith(3);
     expect(document.activeElement).toBe(button);
-  });
-
-  it('opens the popup from a click anywhere on the row', async () => {
-    const { selectedHopChange } = await renderList();
-
-    within(rowOf('Hop 2')).getByText('No response').click();
-
-    expect(selectedHopChange).toHaveBeenCalledWith(2);
   });
 
   it('highlights a Hop while the pointer is over its row, or its button has focus', async () => {

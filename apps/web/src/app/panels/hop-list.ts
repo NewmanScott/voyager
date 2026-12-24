@@ -32,7 +32,6 @@ import { waterfallRows } from './waterfall';
             [class]="row.kind"
             [class.highlighted]="highlightedHop() === row.index"
             [class.selected]="selectedHop() === row.index"
-            (click)="selectedHopChange.emit(row.index)"
             (mouseenter)="hover(row.index)"
             (mouseleave)="hover(null)"
           >
@@ -40,6 +39,7 @@ import { waterfallRows } from './waterfall';
               type="button"
               class="hop-button"
               [attr.aria-expanded]="selectedHop() === row.index"
+              (click)="selectedHopChange.emit(row.index)"
               (focusin)="focus(row.index)"
               (focusout)="focus(null)"
             >
@@ -99,8 +99,16 @@ import { waterfallRows } from './waterfall';
       row-gap: 0.375rem;
       align-items: center;
       padding: 0.5rem;
+      position: relative;
       border-bottom: 1px solid var(--line);
       cursor: pointer;
+    }
+    /* The button's hit area covers its row, so a click anywhere on the row selects the Hop (#107). */
+    .hop-button::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 1;
     }
     .hop-button {
       grid-area: hop;
@@ -175,6 +183,8 @@ import { waterfallRows } from './waterfall';
     }
     /* Small and quiet under what the Hop is: the row stays the subject. */
     .explain {
+      position: relative;
+      z-index: 2;
       display: block;
       font-size: 0.85em;
       font-style: normal;

@@ -11,6 +11,9 @@ import {
   type ReplaySegment,
 } from './replay';
 
+/** A fraction or a time to within float rounding: the durations come from trigonometry. */
+const near = (expected: number): number => expect.closeTo(expected) as number;
+
 /** Where the Origin's probe is. */
 const ASHBURN_POINT = { lat: 39.04, lng: -77.49 };
 
@@ -73,21 +76,21 @@ describe('packetAt: one constant speed (FR-20)', () => {
   it('takes 3 s at 1× to go a quarter of the way round the globe, and half that for half as far', () => {
     const segments = [leg('origin', 1, { lat: 0, lng: 0 }, { lat: 0, lng: 90 }), leg(1, 2, { lat: 0, lng: 90 }, { lat: 0, lng: 135 })];
 
-    expect(packetAt(segments, 1500)).toEqual({ kind: 'travelling', segment: 0, fraction: expect.closeTo(0.5) });
-    expect(packetAt(segments, 3000 + 375)).toEqual({ kind: 'travelling', segment: 1, fraction: expect.closeTo(0.25) });
+    expect(packetAt(segments, 1500)).toEqual({ kind: 'travelling', segment: 0, fraction: near(0.5) });
+    expect(packetAt(segments, 3000 + 375)).toEqual({ kind: 'travelling', segment: 1, fraction: near(0.25) });
   });
 
   it('gives a short hop the 0.4 s floor, so the packet is still seen to move', () => {
     // 1° would take 33 ms.
     const segments = [leg('origin', 1, { lat: 0, lng: 0 }, { lat: 0, lng: 1 })];
 
-    expect(packetAt(segments, 200)).toEqual({ kind: 'travelling', segment: 0, fraction: expect.closeTo(0.5) });
+    expect(packetAt(segments, 200)).toEqual({ kind: 'travelling', segment: 0, fraction: near(0.5) });
   });
 
   it('ignores the round-trip times: a slow Hop in the same place as the Origin takes the floor too', () => {
     const segments = segmentsOf([placed(1, 150, ASHBURN_POINT)]);
 
-    expect(packetAt(segments, 200)).toEqual({ kind: 'travelling', segment: 0, fraction: expect.closeTo(0.5) });
+    expect(packetAt(segments, 200)).toEqual({ kind: 'travelling', segment: 0, fraction: near(0.5) });
   });
 
   it('has no packet without segments', () => {
@@ -106,7 +109,7 @@ describe('packetAt: looping (FR-21)', () => {
 
   it('then starts again from the Origin', () => {
     expect(packetAt(segments(), 4500)).toEqual({ kind: 'travelling', segment: 0, fraction: 0 });
-    expect(packetAt(segments(), 4500 + 4500 + 1875)).toEqual({ kind: 'travelling', segment: 1, fraction: expect.closeTo(0.25) });
+    expect(packetAt(segments(), 4500 + 4500 + 1875)).toEqual({ kind: 'travelling', segment: 1, fraction: near(0.25) });
   });
 });
 
@@ -125,14 +128,14 @@ describe('the Replay clock (FR-22)', () => {
     const halfway = advance(startClock({ playing: true }), 1500);
     const faster = { ...halfway, speed: 2 } as const;
 
-    expect(packetAt(segments(), advance(faster, 0).elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: expect.closeTo(0.5) });
-    expect(packetAt(segments(), advance(faster, 375).elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: expect.closeTo(0.75) });
+    expect(packetAt(segments(), advance(faster, 0).elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: near(0.5) });
+    expect(packetAt(segments(), advance(faster, 375).elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: near(0.75) });
   });
 
   it('moves a quarter as far at 0.25×', () => {
     const clock = advance(startClock({ playing: true, speed: 0.25 }), 3000);
 
-    expect(packetAt(segments(), clock.elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: expect.closeTo(0.25) });
+    expect(packetAt(segments(), clock.elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: near(0.25) });
   });
 
   it('stands still while paused, and carries on from there when resumed', () => {
@@ -143,7 +146,7 @@ describe('the Replay clock (FR-22)', () => {
     expect(packetAt(segments(), advance({ ...later, playing: true }, 750).elapsedMs)).toEqual({
       kind: 'travelling',
       segment: 0,
-      fraction: expect.closeTo(0.5),
+      fraction: near(0.5),
     });
   });
 

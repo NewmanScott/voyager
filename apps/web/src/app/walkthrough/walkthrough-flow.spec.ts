@@ -342,7 +342,7 @@ describe('Moving through the Walkthrough (#60)', () => {
   });
 
   it('keeps "how it works" closed until the Viewer opens it', async () => {
-    const { submit, click } = await renderApp();
+    const { submit } = await renderApp();
     submit();
     openTab('Walkthrough');
 
@@ -907,7 +907,7 @@ describe('The Walkthrough of a failed Trace (#65)', () => {
   it.each(['TRACE_SOURCE_UNAVAILABLE', 'BLOCKED_DESTINATION', 'INTERNAL'])(
     'offers no Walkthrough, and closes an open one, when the failure is not about the Route (%s)',
     async (code) => {
-      const { submit, click } = await renderApp();
+      const { submit } = await renderApp();
       const send = submit();
       send('dns', DNS);
       openTab('Walkthrough');
