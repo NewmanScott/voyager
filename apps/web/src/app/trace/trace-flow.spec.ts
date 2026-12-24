@@ -925,7 +925,7 @@ describe('Replaying the Route (FR-19 to FR-23, FR-27)', () => {
     await tracedRoute(view);
 
     const controls = replay();
-    expect(controls?.textContent).toContain('A replay of measured round-trip times, not live packets.');
+    expect(controls?.textContent).toContain('A replay of the measured Route, not live packets.');
     expect(within(controls as HTMLElement).getByRole('button', { name: 'Pause' })).toBeTruthy();
   });
 

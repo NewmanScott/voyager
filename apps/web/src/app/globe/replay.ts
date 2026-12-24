@@ -1,16 +1,19 @@
-import type { GeoPoint, Hop } from '@voyager/contracts';
+import type { GeoPoint } from '@voyager/contracts';
 import type { HopSelection } from '../trace/selection';
-import { type GlobeMarker, type GlobeRoute, selectionOf } from './globe-route';
+import { type GlobeRoute, selectionOf } from './globe-route';
 
 /**
  * The Replay engine (FR-19 to FR-21): pure, so it reads no clock. The page's clock advances by
  * `dt × speed` each frame, and the engine says where the packet is at that elapsed time.
  */
 
-/** On screen at 1×, each ms of ΔRTT takes this long. */
-export const REPLAY_MS_PER_RTT_MS = 40;
-/** A segment with less ΔRTT than this (or a negative one) takes this much: 200 ms at 1×. */
-export const SHORTEST_SEGMENT_RTT_MS = 5;
+/**
+ * The packet moves at one speed over the globe (FR-20): at 1×, this long for a quarter of the way
+ * round it, a 90° great-circle angle.
+ */
+export const REPLAY_MS_PER_QUARTER_TURN = 3000;
+/** No segment takes less than this at 1×, so a short hop is still seen to move. */
+export const SHORTEST_SEGMENT_MS = 400;
 /** The packet waits this long at the Destination, then the Replay loops from the Origin (FR-21). */
 export const DESTINATION_PAUSE_MS = 1500;
 
@@ -50,8 +53,6 @@ export interface ReplaySegment {
   to: HopSelection;
   start: GeoPoint;
   end: GeoPoint;
-  /** The minimum RTT at its end minus at its start; the Origin counts as 0 ms. */
-  deltaRttMs: number;
 }
 
 /** Where the packet is on the Route. */
@@ -61,15 +62,8 @@ export type ReplayPosition =
   /** Arrived, in the pause before the Replay loops. */
   | { kind: 'at-destination' };
 
-/** The minimum RTT at a marker: the least noisy, as placement uses (architecture §3.4). */
-function minRttMs(marker: GlobeMarker | undefined, hops: readonly Hop[]): number {
-  if (marker === undefined || marker.hopIndex === null) return 0;
-  const hop = hops.find(({ index }) => index === marker.hopIndex);
-  return hop?.kind === 'responding' ? hop.rtt.minMs : 0;
-}
-
 /** The Replay's segments: the Route's drawn arcs, in Route order. */
-export function replaySegments({ markers, arcs }: GlobeRoute, hops: readonly Hop[]): ReplaySegment[] {
+export function replaySegments({ markers, arcs }: GlobeRoute): ReplaySegment[] {
   const marker = (id: string) => markers.find((candidate) => candidate.id === id);
   // Every arc joins two of the Route's markers; only the Origin's has no Hop.
   const selection = (id: string): HopSelection => {
@@ -82,13 +76,34 @@ export function replaySegments({ markers, arcs }: GlobeRoute, hops: readonly Hop
     to: selection(arc.toId),
     start: { lat: arc.startLat, lng: arc.startLng },
     end: { lat: arc.endLat, lng: arc.endLng },
-    deltaRttMs: minRttMs(marker(arc.toId), hops) - minRttMs(marker(arc.fromId), hops),
   }));
 }
 
-/** How long a segment takes on screen at 1×. Negative ΔRTT is clamped to the floor (FR-20). */
-function durationMs({ deltaRttMs }: ReplaySegment): number {
-  return Math.max(deltaRttMs, SHORTEST_SEGMENT_RTT_MS) * REPLAY_MS_PER_RTT_MS;
+type Vector = readonly [x: number, y: number, z: number];
+
+const RADIANS = Math.PI / 180;
+
+/** Keeps a cosine rounded just past ±1 inside `Math.acos`'s domain. */
+const clampUnit = (cosine: number): number => Math.min(1, Math.max(-1, cosine));
+
+/** globe.gl's axes, with the globe's radius as 1. */
+function toVector({ lat, lng }: GeoPoint, altitude: number): Vector {
+  const phi = (90 - lat) * RADIANS;
+  const theta = (90 - lng) * RADIANS;
+  const r = 1 + altitude;
+  return [r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta)];
+}
+
+/** The angle between two points on the ground, seen from the globe's centre, in radians. */
+function greatCircleAngle(start: GeoPoint, end: GeoPoint): number {
+  const [a, b] = [toVector(start, 0), toVector(end, 0)];
+  return Math.acos(clampUnit(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+}
+
+/** How long a segment takes on screen at 1×: in proportion to how far it goes, with a floor (FR-20). */
+function durationMs({ start, end }: ReplaySegment): number {
+  const quarterTurns = greatCircleAngle(start, end) / (Math.PI / 2);
+  return Math.max(quarterTurns * REPLAY_MS_PER_QUARTER_TURN, SHORTEST_SEGMENT_MS);
 }
 
 /** Where the packet is after `elapsedMs` of Replay time; `null` when there is no Replay. */
@@ -130,21 +145,6 @@ const CONTROL_POINT_ALTITUDE_FACTOR = 1.5;
 /** A point above the globe; `altitude` is in globe radii. */
 export type PacketPoint = GeoPoint & { altitude: number };
 
-type Vector = readonly [x: number, y: number, z: number];
-
-const RADIANS = Math.PI / 180;
-
-/** Keeps a cosine rounded just past ±1 inside `Math.acos`'s domain. */
-const clampUnit = (cosine: number): number => Math.min(1, Math.max(-1, cosine));
-
-/** globe.gl's axes, with the globe's radius as 1. */
-function toVector({ lat, lng }: GeoPoint, altitude: number): Vector {
-  const phi = (90 - lat) * RADIANS;
-  const theta = (90 - lng) * RADIANS;
-  const r = 1 + altitude;
-  return [r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta)];
-}
-
 function toPacketPoint([x, y, z]: Vector): PacketPoint {
   const r = Math.hypot(x, y, z);
   const lng = 90 - Math.atan2(z, x) / RADIANS;
@@ -167,7 +167,7 @@ const sum = (...vectors: Vector[]): Vector =>
  */
 export function packetPoint({ start, end }: ReplaySegment, fraction: number): PacketPoint {
   const [a, b] = [toVector(start, 0), toVector(end, 0)];
-  const angle = Math.acos(clampUnit(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+  const angle = greatCircleAngle(start, end);
   if (angle === 0) return { ...start, altitude: 0 };
   const alongGreatCircle = (t: number): Vector =>
     scaled(sum(scaled(a, Math.sin((1 - t) * angle)), scaled(b, Math.sin(t * angle))), 1 / Math.sin(angle));

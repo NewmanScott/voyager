@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { REPLAY_SPEEDS, type ReplaySpeed } from '../globe/replay';
 
 /** What the Replay is: measured round-trip times replayed, never captured packets (principle 3). */
-export const REPLAY_HINT = 'A replay of measured round-trip times, not live packets.';
+export const REPLAY_HINT = 'A replay of the measured Route, not live packets.';
 
 /**
  * The Replay's controls (FR-22), at the Hop strip's left end (FR-44): play or pause, restart, and

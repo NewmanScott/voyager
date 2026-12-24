@@ -234,7 +234,7 @@ test.describe('the Replay (#25)', () => {
     test.slow();
     const replay = await traceToReady(page);
 
-    await expect(replay).toContainText('A replay of measured round-trip times, not live packets.');
+    await expect(replay).toContainText('A replay of the measured Route, not live packets.');
     const packet = page.locator('.globe-packet');
     await expect(packet).toHaveCount(1);
     // globe.gl places the packet's element on screen with a CSS transform. The recorded Route is
@@ -598,7 +598,7 @@ test.describe('the bottom sheet at 390 px (#73)', () => {
     // Replay is play/pause only, still saying what it plays.
     const replay = page.getByRole('region', { name: 'Replay' });
     if ((await replay.count()) > 0) {
-      await expect(replay.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveAccessibleDescription('A replay of measured round-trip times, not live packets.');
+      await expect(replay.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveAccessibleDescription('A replay of the measured Route, not live packets.');
       await expect(replay.getByRole('button', { name: 'Restart' })).toBeHidden();
       await expect(replay.getByRole('combobox', { name: 'Speed' })).toBeHidden();
     }

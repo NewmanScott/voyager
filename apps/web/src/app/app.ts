@@ -107,7 +107,7 @@ export class App {
 
   protected readonly replay = inject(ReplayPlayer);
   /** The Replay's segments: the drawn arcs, in Route order (FR-19). */
-  private readonly replaySegments = computed(() => replaySegments(this.globeRoute(), this.trace.hops()));
+  private readonly replaySegments = computed(() => replaySegments(this.globeRoute()));
   /**
    * There is a Replay once the Trace is `ready`, on a globe with at least one arc. Without one (no
    * WebGL, or globe.gl failed to load) there is nothing to animate, so its controls are hidden (FR-27).
