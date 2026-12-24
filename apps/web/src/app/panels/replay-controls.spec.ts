@@ -14,18 +14,18 @@ async function renderControls(state: { playing?: boolean; speed?: ReplaySpeed } 
 }
 
 describe('ReplayControls (FR-22)', () => {
-  it('says it is a Replay of measured round-trip times, not live packets', async () => {
+  it('says it is a Replay of the measured Route, not live packets', async () => {
     await renderControls();
 
     const region = screen.getByRole('region', { name: 'Replay' });
-    expect(region.textContent).toContain('A replay of measured round-trip times, not live packets.');
+    expect(region.textContent).toContain('A replay of the measured Route, not live packets.');
   });
 
   it('describes play/pause as that Replay, so it says so where it is the only control shown (#73)', async () => {
     await renderControls();
 
     expect(
-      screen.queryByRole('button', { name: 'Pause', description: 'A replay of measured round-trip times, not live packets.' }),
+      screen.queryByRole('button', { name: 'Pause', description: 'A replay of the measured Route, not live packets.' }),
     ).not.toBeNull();
   });
 
@@ -71,6 +71,6 @@ describe('ReplayControls (FR-22)', () => {
   it('keeps its hint for assistive technology, the page showing it in the globe\'s caption (#68 D3)', async () => {
     await renderControls();
 
-    expect(screen.getByText('A replay of measured round-trip times, not live packets.').classList).toContain('visually-hidden');
+    expect(screen.getByText('A replay of the measured Route, not live packets.').classList).toContain('visually-hidden');
   });
 });

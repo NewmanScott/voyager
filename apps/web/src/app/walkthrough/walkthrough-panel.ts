@@ -25,8 +25,9 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
 
 /**
  * The open Walkthrough (#59): the rail of Lessons, the current Lesson with who measured it, what
- * happened in this Trace and how it works, and Back and Next (Done on the last Lesson). All its text
- * comes from `walkthrough`; the page decides which Lesson is open.
+ * happened in this Trace and how it works, and Back and Next. It lives on its tab and has no Close
+ * (#107): the last Lesson of a finished Trace has no Next, and a failed one's ends on "Try another URL".
+ * All its text comes from `walkthrough`; the page decides which Lesson is open.
  */
 @Component({
   selector: 'app-walkthrough-panel',
@@ -36,10 +37,7 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
   host: { [KEEPS_POPUP]: '', '(window:resize)': 'measureRail()' },
   template: `
     <section #panel class="walkthrough" aria-labelledby="walkthrough-heading">
-      <div class="top">
-        <h2 id="walkthrough-heading">Walkthrough</h2>
-        <button type="button" class="close" aria-label="Close the Walkthrough" (click)="closed.emit()">Close</button>
-      </div>
+      <h2 id="walkthrough-heading">Walkthrough</h2>
       <div class="rail-row">
         <span id="walkthrough-lessons" class="rail-title">Lessons</span>
         <nav aria-labelledby="walkthrough-lessons">
@@ -130,8 +128,6 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
             <!-- #59: a failed Trace ends on what the Viewer can do next, not a dead end. -->
             @if (failed()) {
               <button type="button" class="primary" (click)="tryAnother.emit()">Try another URL</button>
-            } @else {
-              <button type="button" class="primary" (click)="closed.emit()">Done</button>
             }
           }
           @case ('waiting') {
@@ -150,30 +146,11 @@ import { type Lesson, type ReadyLesson, adjacentReadyLesson, whatFollows } from 
       margin-block: 1rem 0.5rem;
       scroll-margin-top: 1rem;
     }
-    .top {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 1rem;
-    }
     h2 {
       margin: 0;
     }
     .rail button {
       padding: 0.25rem 0.6rem;
-    }
-    /* Quiet: it leaves the Walkthrough, it is not the Lesson's action. */
-    .close {
-      padding: 0.25rem 0.5rem;
-      border: 0;
-      border-radius: 0.25rem;
-      background: none;
-      color: var(--muted);
-      cursor: pointer;
-    }
-    .close:hover {
-      background: var(--raised);
-      color: var(--text);
     }
     .rail-row {
       display: flex;
@@ -306,7 +283,6 @@ export class WalkthroughPanel {
   readonly lessonChange = output<LessonId>();
   readonly tryAnother = output();
   readonly showInStrip = output<number>();
-  readonly closed = output();
 
   protected readonly previous = computed(() => adjacentReadyLesson(this.lessons(), this.lesson().id, -1));
   protected readonly following = computed(() => whatFollows(this.lessons(), this.lesson().id));

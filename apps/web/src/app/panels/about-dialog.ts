@@ -30,7 +30,7 @@ import { ChangeDetectionStrategy, Component, type ElementRef, viewChild } from '
             Each Trace names its Probe as the Origin. Your own connection may take a different Route.
           </li>
           <li>
-            <strong>The animation is a Replay of the measured round-trip times, not live packets.</strong>
+            <strong>The animation is a Replay of the measured Route, not live packets.</strong>
             No packet is captured or followed; the markers light up in proportion to the times the Probe measured.
           </li>
           <li>

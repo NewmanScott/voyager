@@ -660,11 +660,11 @@ describe('GlobeViewComponent (ADR-0001)', () => {
 
   it('says beside it what a Replay is while there is one, left to the controls for assistive technology (#68 D3)', async () => {
     const { rerender } = await renderGlobe();
-    expect(screen.queryByText('A replay of measured round-trip times, not live packets.')).toBeNull();
+    expect(screen.queryByText('A replay of the measured Route, not live packets.')).toBeNull();
 
     await rerender({ partialUpdate: true, inputs: { replaying: true } });
 
-    const hint = screen.getByText('A replay of measured round-trip times, not live packets.');
+    const hint = screen.getByText('A replay of the measured Route, not live packets.');
     expect(hint.closest('.globe-caption')).not.toBeNull();
     expect(hint.closest('[aria-hidden="true"]')).not.toBeNull();
   });

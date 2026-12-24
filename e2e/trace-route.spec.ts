@@ -35,21 +35,24 @@ test('submitting a Target streams its Route into the hop list until the Trace is
   await openTab(page, 'Hops');
   await expect(page.getByRole('tab', { name: /^Hops/ })).toHaveText(/Hops\s*6/);
   const hops = page.getByRole('region', { name: 'Hops' });
-  const rows = hops.getByRole('row');
-  await expect(rows).toHaveCount(1 + 6);
-  await expect(rows.nth(1)).toContainText('Internal hop');
-  await expect(rows.nth(4)).toContainText('No response');
-  await expect(rows.nth(6)).toContainText('1.1.1.1');
+  // One waterfall row a Hop, saying what it is; its details are in its popup (#107).
+  const rows = hops.getByRole('listitem');
+  await expect(rows).toHaveCount(6);
+  await expect(rows.nth(0)).toContainText('Internal hop');
+  await expect(rows.nth(3)).toContainText('No response');
   await expect(hops).not.toContainText('192.168.1.1');
   // Enriched while `enriching`, from the recorded IPmap answers (#41): Hop 3 in Ashburn is placed by
   // IPmap, and 1.1.1.1 is anycast. No recorded Hop is in the GeoLite2 test databases.
-  await expect(rows.nth(3)).toContainText('Ashburn, US (approximate)');
-  await expect(rows.nth(3)).toContainText('Location: RIPE IPmap');
+  await expect(rows.nth(2)).toContainText('Ashburn, US');
   // Hop 5 is unknown to IPmap: its GTT hostname names Washington (#44).
-  await expect(rows.nth(5)).toContainText('Washington, US (approximate)');
-  await expect(rows.nth(5)).toContainText('Location: hostname');
-  await expect(rows.nth(6)).toContainText('Anycast: served from many locations');
-  await expect(rows.nth(6)).toContainText('Not placed: anycast');
+  await expect(rows.nth(4)).toContainText('Washington, US');
+  await expect(rows.nth(5)).toContainText('Anycast');
+  // A click anywhere on a row, its bar too, selects its Hop (#107): its popup says where the location came from.
+  const row = await rows.nth(2).boundingBox();
+  await rows.nth(2).click({ position: { x: (row?.width ?? 0) * 0.5, y: (row?.height ?? 0) - 8 } });
+  const popup = page.getByRole('dialog', { name: 'Hop 3' });
+  await expect(popup).toContainText('Ashburn, US (approximate)');
+  await expect(popup).toContainText('Location: RIPE IPmap');
   await openTab(page, 'Trace');
   await expect(page.getByText('1 of 3 Responding Hops could not be placed on the globe')).toBeVisible();
 
@@ -81,9 +84,11 @@ test('an enriched Hop shows its approximate location, or why it is not placed on
 
   await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
   await openTab(page, 'Hops');
-  const destination = page.getByRole('region', { name: 'Hops' }).getByRole('row').nth(6);
-  await expect(destination).toContainText('London, GB (approximate)');
+  const destination = page.getByRole('region', { name: 'Hops' }).getByRole('listitem').nth(5);
   await expect(destination).toContainText('Not placed: implausible location for its round-trip time');
+  // Its popup still gives the location the database claimed.
+  await destination.getByRole('button', { name: 'Hop 6', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Hop 6' })).toContainText('London, GB (approximate)');
   // FR-10: the Summary gives the Destination's approximate location too.
   await openTab(page, 'Trace');
   await expect(page.getByRole('region', { name: 'Summary' })).toContainText(
@@ -234,7 +239,7 @@ test.describe('the Replay (#25)', () => {
     test.slow();
     const replay = await traceToReady(page);
 
-    await expect(replay).toContainText('A replay of measured round-trip times, not live packets.');
+    await expect(replay).toContainText('A replay of the measured Route, not live packets.');
     const packet = page.locator('.globe-packet');
     await expect(packet).toHaveCount(1);
     // globe.gl places the packet's element on screen with a CSS transform. The recorded Route is
@@ -340,7 +345,7 @@ test.describe('the Replay (#25)', () => {
   });
 });
 
-test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Path and Round trips Lessons, opens Silent hops from a hop row, moves on to the HTTP and Limits Lessons, and ends with Done (#60, #62, #63, #64, #65)', async ({ page }) => {
+test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Path and Round trips Lessons, opens Silent hops from a hop row, moves on to the HTTP and Limits Lessons, and ends there (#60, #62, #63, #64, #65, #107)', async ({ page }) => {
   // Six Lessons, three of them turning the globe to their Hop: the globe slows every move.
   test.slow();
   await page.goto('/');
@@ -349,19 +354,12 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Pa
   await page.getByLabel('Website URL').fill('http://1.1.1.1/');
   await submit.click();
 
-  // The Walkthrough has its own tab (#69).
-  await openTab(page, 'Walkthrough');
-  const entry = page.getByRole('button', { name: 'Walk through this Trace' });
-  await expect(entry).toBeVisible();
+  // The Walkthrough has its own tab (#69), which shows its first Lesson as soon as it opens (#107).
   await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
-  // It never opens by itself.
-  await expect(page.getByRole('region', { name: 'Walkthrough' })).toHaveCount(0);
-
-  await entry.click();
+  await openTab(page, 'Walkthrough');
   const walkthrough = page.getByRole('region', { name: 'Walkthrough' });
   const heading = walkthrough.getByRole('heading', { level: 3 });
   await expect(heading).toHaveText('What the URL asks for');
-  await expect(heading).toBeFocused();
   await expect(walkthrough).toContainText('1.1.1.1 is already an IP address, so no DNS lookup was needed');
 
   await walkthrough.getByRole('button', { name: 'Next: Path' }).click();
@@ -387,7 +385,7 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Pa
   // A Silent row's own link, on the Hops tab, opens the Silent hops Lesson on the Walkthrough tab (#63, #69).
   await openTab(page, 'Hops');
   const hops = page.getByRole('region', { name: 'Hops' });
-  await hops.getByRole('row').filter({ has: page.getByRole('button', { name: 'Hop 4', exact: true }) })
+  await hops.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Hop 4', exact: true }) })
     .getByRole('button', { name: 'Explain Silent Hops' }).click();
   await expect(heading).toHaveText('Why some Hops stay quiet');
   await expect(heading).toBeFocused();
@@ -409,10 +407,9 @@ test('the Walkthrough opens on a Trace, moves from the URL Lesson through the Pa
   await expect(walkthrough).toContainText('This Trace was measured from one place: the Globalping Probe in Ashburn, US (AS14618).');
   await expect(walkthrough).toContainText("RIPE IPmap's lookup found the Destination, 1.1.1.1, to be anycast");
 
-  // Nothing follows the Limits Lesson, so Next is Done, which closes the Walkthrough.
-  await walkthrough.getByRole('button', { name: 'Done' }).click();
-  await expect(walkthrough).toHaveCount(0);
-  await expect(entry).toBeFocused();
+  // Nothing follows the Limits Lesson, and nothing closes the Walkthrough (#107).
+  await expect(walkthrough.getByRole('button', { name: /^Next/ })).toHaveCount(0);
+  await expect(walkthrough.getByRole('button', { name: /^(Done|Close)/ })).toHaveCount(0);
 });
 
 test("the DNS Lesson shows a hostname Target's Delegation Path as a ladder, from root to the Answer (#92)", async ({ page }) => {
@@ -425,7 +422,6 @@ test("the DNS Lesson shows a hostname Target's Delegation Path as a ladder, from
   await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
 
   await openTab(page, 'Walkthrough');
-  await page.getByRole('button', { name: 'Walk through this Trace' }).click();
   const walkthrough = page.getByRole('region', { name: 'Walkthrough' });
   const heading = walkthrough.getByRole('heading', { level: 3 });
   await walkthrough.getByRole('button', { name: 'Next: DNS' }).click();
@@ -452,7 +448,6 @@ test('the Round trips Lesson shows a Hop placed implausibly far for its round-tr
   await expect(page.getByTestId('phase-announcement')).toHaveText('Phase: Ready');
 
   await openTab(page, 'Walkthrough');
-  await page.getByRole('button', { name: 'Walk through this Trace' }).click();
   const walkthrough = page.getByRole('region', { name: 'Walkthrough' });
   await walkthrough.getByRole('navigation', { name: 'Lessons' }).getByRole('button', { name: 'Round trips' }).click();
 
@@ -493,7 +488,6 @@ test.describe('the docked panel at 1100 px (#69)', () => {
 
     // The longest content, an open Lesson, scrolls inside the tab panel, never the page.
     await openTab(page, 'Walkthrough');
-    await page.getByRole('button', { name: 'Walk through this Trace' }).click();
     await page.getByRole('region', { name: 'Walkthrough' }).getByRole('button', { name: 'Next: Path' }).click();
     expect(await pageScrolls()).toBe(false);
     await expect(page.getByRole('tabpanel')).toHaveCSS('overflow-y', 'auto');
@@ -598,7 +592,7 @@ test.describe('the bottom sheet at 390 px (#73)', () => {
     // Replay is play/pause only, still saying what it plays.
     const replay = page.getByRole('region', { name: 'Replay' });
     if ((await replay.count()) > 0) {
-      await expect(replay.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveAccessibleDescription('A replay of measured round-trip times, not live packets.');
+      await expect(replay.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveAccessibleDescription('A replay of the measured Route, not live packets.');
       await expect(replay.getByRole('button', { name: 'Restart' })).toBeHidden();
       await expect(replay.getByRole('combobox', { name: 'Speed' })).toBeHidden();
     }
@@ -613,11 +607,9 @@ test.describe('the bottom sheet at 390 px (#73)', () => {
     await openTab(page, 'Hops');
     expect(await scrollsSideways(page.getByRole('region', { name: 'Hops' })), 'the hop list scrolls sideways').toBe(false);
     await openTab(page, 'Walkthrough');
-    await page.getByRole('button', { name: 'Walk through this Trace' }).click();
     const walkthrough = page.getByRole('region', { name: 'Walkthrough' });
     const heading = walkthrough.getByRole('heading', { level: 3 });
     await expect(heading).toHaveText('What the URL asks for');
-    await expect(heading).toBeFocused();
     await expect(heading).toBeInViewport();
     await walkthrough.getByRole('button', { name: 'Next: Path' }).click();
     await expect(heading).toHaveText('How traceroute finds the path');
@@ -666,7 +658,7 @@ test.describe('the bottom sheet at 390 px (#73)', () => {
     // Opening a tab in a sheet scrolled past the tabs goes back to them.
     await handle.click();
     await openTab(page, 'Hops');
-    await page.getByRole('region', { name: 'Hops' }).getByRole('row').last().scrollIntoViewIfNeeded();
+    await page.getByRole('region', { name: 'Hops' }).getByRole('listitem').last().scrollIntoViewIfNeeded();
     await openTab(page, 'Trace');
     const explain = page.getByRole('region', { name: 'Summary' }).getByRole('button', { name: 'Explain the Path' });
     await expect(explain).toBeInViewport();

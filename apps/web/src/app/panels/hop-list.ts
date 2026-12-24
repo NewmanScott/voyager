@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import type { Hop } from '@voyager/contracts';
 import { type HopSelection, KEEPS_POPUP } from '../trace/selection';
 import type { HopExplain, HopExplanation } from '../walkthrough/hop-explanations';
-import { toHopRow } from './route-text';
+import { waterfallRows } from './waterfall';
 
 /**
- * Every Hop of the Route in TTL order, filled in as each is discovered and updated as it is enriched
- * (FR-6, FR-11, FR-12), with the reason a Hop is not placed (FR-13). Linked to the globe both ways
+ * Every Hop of the Route in TTL order as a latency waterfall (#107): filled in as each is discovered
+ * and updated as it is enriched (FR-6, FR-11, FR-12), each row its RTT and what it adds over the Hop
+ * before, with where the Hop is or why it is not placed (FR-13). The rest of a Hop is in its popup. Linked to the globe both ways
  * (FR-14): it highlights and selects Hops, and shows the Hops highlighted and selected on the globe.
  * Each Hop's button is the keyboard path to its popup (NFR-4), which opens on the globe or at the
  * Hop's chip in the Hop strip, never here (#72).
@@ -19,188 +20,99 @@ import { toHopRow } from './route-text';
   template: `
     <section aria-labelledby="hops-heading">
       <h2 id="hops-heading">Hops</h2>
-      <!--
-        #68: each Hop is two lines that fit the panel, every field kept: the Hop, its address and hostname,
-        then its location, network, round trip and loss. Still a table for assistive technology: the roles
-        are explicit, as the rows are laid out as grids. The header row is laid out the same way.
-      -->
-      <table role="table">
-        <thead role="rowgroup">
-          <tr role="row">
-            <th role="columnheader" scope="col" class="hop">Hop</th>
-            <th role="columnheader" scope="col" class="address">Address</th>
-            <th role="columnheader" scope="col" class="hostname">Hostname</th>
-            <th role="columnheader" scope="col" class="network">Network</th>
-            <th role="columnheader" scope="col" class="location">Location</th>
-            <th role="columnheader" scope="col" class="rtt"><span aria-hidden="true">Avg RTT</span><span class="visually-hidden">Average RTT</span></th>
-            <th role="columnheader" scope="col" class="loss">Loss</th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          @for (row of rows(); track row.index) {
-            <!-- #63: only Silent and Internal rows and rows where the ASN changes have one. -->
-            @let explanation = explanations().get(row.index);
-            <tr
-              role="row"
-              [class]="row.kind"
-              [class.highlighted]="highlightedHop() === row.index"
-              [class.selected]="selectedHop() === row.index"
+      <!-- #107: where the time went. The Hop strip under the globe already shows the Route's places in order. -->
+      <p id="hops-legend" class="legend">
+        Each bar is a Hop's average round trip, to one scale. The blue part is what it adds over the Hop before.
+      </p>
+      <ol aria-describedby="hops-legend">
+        @for (row of rows(); track row.index) {
+          <!-- #63: only Silent and Internal rows and rows where the ASN changes have one. -->
+          @let explanation = explanations().get(row.index);
+          <li
+            [class]="row.kind"
+            [class.highlighted]="highlightedHop() === row.index"
+            [class.selected]="selectedHop() === row.index"
+            (mouseenter)="hover(row.index)"
+            (mouseleave)="hover(null)"
+          >
+            <button
+              type="button"
+              class="hop-button"
+              [attr.aria-expanded]="selectedHop() === row.index"
               (click)="selectedHopChange.emit(row.index)"
-              (mouseenter)="hover(row.index)"
-              (mouseleave)="hover(null)"
+              (focusin)="focus(row.index)"
+              (focusout)="focus(null)"
             >
-              <td role="cell" class="hop">
-                <button
-                  type="button"
-                  class="hop-button"
-                  [attr.aria-expanded]="selectedHop() === row.index"
-                  (focusin)="focus(row.index)"
-                  (focusout)="focus(null)"
-                >
-                  Hop {{ row.index }}
-                </button>
-              </td>
-              <td role="cell" class="address">
-                @if (row.kind === 'responding') {
-                  <code>{{ row.address }}</code>
-                } @else {
-                  {{ row.address }}
-                  @if (explanation) {
-                    <button type="button" class="explain-link explain" (click)="onExplain($event, row.index, explanation)">{{ explanation.label }}</button>
-                  }
+              Hop {{ row.index }}
+            </button>
+            <span class="what">
+              {{ row.what }}
+              @if (explanation) {
+                <button type="button" class="explain-link explain" (click)="onExplain($event, row.index, explanation)">{{ explanation.label }}</button>
+              }
+            </span>
+            <span class="rtt">{{ row.rtt ?? '—' }}</span>
+            @if (row.bar; as bar) {
+              <!-- Decoration: the RTT and what the Hop adds are the row's text. -->
+              <span class="bar" aria-hidden="true">
+                <span class="track" [style.inline-size.%]="bar.end * 100"></span>
+                @if (bar.end > bar.addedFrom) {
+                  <span class="part" [style.inset-inline-start.%]="bar.addedFrom * 100" [style.inline-size.%]="(bar.end - bar.addedFrom) * 100"></span>
                 }
-              </td>
-              <td role="cell" class="hostname">{{ row.hostname }}</td>
-              <td role="cell" class="network">
-                {{ row.network }}
-                @if (row.kind === 'responding' && explanation) {
-                  <button type="button" class="explain-link explain" (click)="onExplain($event, row.index, explanation)">{{ explanation.label }}</button>
-                }
-              </td>
-              <td role="cell" class="location">
-                {{ row.location }}
-                @if (row.locationSource; as source) {
-                  <span class="source">{{ source }}</span>
-                }
-                @if (row.unplacedReason; as reason) {
-                  <span class="unplaced">{{ reason }}</span>
-                }
-              </td>
-              <td role="cell" class="rtt">{{ row.rtt }}</td>
-              <td role="cell" class="loss">{{ row.loss }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
+              </span>
+            }
+            @if (row.added; as added) {
+              <span class="added"><span class="visually-hidden">, </span>{{ added }}</span>
+            }
+          </li>
+        }
+      </ol>
     </section>
   `,
   styles: `
-    table {
-      display: block;
-      width: 100%;
-      border-collapse: collapse;
-    }
-    thead,
-    tbody {
-      display: block;
-    }
-    /*
-     * Two lines per Hop (#68): the Hop, its address, its hostname; then, under the address, its
-     * location, network, round trip and loss. The location gets the most room: it carries its source
-     * or the reason it is not placed.
-     */
-    tr {
-      display: grid;
-      grid-template-columns: 3.25rem minmax(0, 1.4fr) minmax(0, 1fr) 4.5rem 2.75rem;
-      grid-template-areas:
-        'hop address address hostname hostname'
-        '. location network rtt loss';
-      column-gap: 0.625rem;
-      row-gap: 0.125rem;
-      padding: 0.5rem 0.5rem;
-      border-bottom: 1px solid var(--line);
-    }
-    thead tr {
-      padding-block: 0.25rem 0.375rem;
-      color: var(--faint);
-      font-size: 0.6875rem;
-      font-weight: 600;
-    }
-    th,
-    td {
-      display: block;
-      min-width: 0;
-      padding: 0;
-      border: 0;
-      text-align: left;
-      overflow-wrap: anywhere;
-    }
-    th {
-      color: inherit;
-      font-size: inherit;
-    }
-    .hop {
-      grid-area: hop;
-    }
-    .address {
-      grid-area: address;
-    }
-    .hostname {
-      grid-area: hostname;
-    }
-    .location {
-      grid-area: location;
-    }
-    .network {
-      grid-area: network;
-    }
-    .rtt {
-      grid-area: rtt;
-      text-align: right;
-    }
-    .loss {
-      grid-area: loss;
-      text-align: right;
-    }
-    td.rtt {
-      color: var(--data);
-    }
-    td.hostname,
-    td.network,
-    td.location,
-    td.loss {
-      color: var(--muted);
-    }
     h2 {
       margin-inline: 0.5rem;
     }
-    .source {
-      display: block;
-      font-size: 0.85em;
+    .legend {
+      margin: 0 0.5rem 0.5rem;
       color: var(--faint);
+      font-size: 0.75rem;
+      text-wrap: pretty;
     }
-    .unplaced {
-      display: block;
-      font-size: 0.85em;
-      color: var(--warn);
+    ol {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      border-top: 1px solid var(--line);
     }
-    .silent,
-    .internal {
-      color: var(--muted);
-      font-style: italic;
-    }
-    tbody tr {
+    /*
+     * Two lines per Hop: its number, what it is and its average RTT; then the bar, to the scale every
+     * row shares, and what the Hop adds. The numbers sit in one right-hand column, tabular.
+     */
+    li {
+      display: grid;
+      grid-template-columns: 3.25rem minmax(0, 1fr) 4.25rem;
+      grid-template-areas:
+        'hop what rtt'
+        '. bar added';
+      column-gap: 0.625rem;
+      row-gap: 0.375rem;
+      align-items: center;
+      padding: 0.5rem;
+      position: relative;
+      border-bottom: 1px solid var(--line);
       cursor: pointer;
     }
-    /* Pointed at here or on the globe: a quiet lift. Selected (its popup open): amber, the selection colour. */
-    tr.highlighted {
-      background: var(--raised);
-    }
-    tr.selected {
-      background: color-mix(in srgb, var(--accent) 14%, transparent);
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+    /* The button's hit area covers its row, so a click anywhere on the row selects the Hop (#107). */
+    .hop-button::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 1;
     }
     .hop-button {
+      grid-area: hop;
+      justify-self: start;
       min-height: 0;
       padding: 0;
       border: 0;
@@ -213,8 +125,66 @@ import { toHopRow } from './route-text';
       cursor: pointer;
       white-space: nowrap;
     }
-    /* Small and quiet under the cell's own text, like the location source: the row stays the subject. */
+    .what {
+      grid-area: what;
+      min-width: 0;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+    .rtt,
+    .added {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .rtt {
+      grid-area: rtt;
+      color: var(--data);
+    }
+    .added {
+      grid-area: added;
+      color: var(--faint);
+      font-size: 0.8125rem;
+    }
+    .bar {
+      grid-area: bar;
+      position: relative;
+      block-size: 0.5rem;
+    }
+    .track,
+    .part {
+      position: absolute;
+      inset-block: 0;
+      border-radius: 0.25rem;
+    }
+    .track {
+      inset-inline-start: 0;
+      min-inline-size: 2px;
+      background: color-mix(in srgb, var(--faint) 35%, transparent);
+    }
+    .part {
+      min-inline-size: 2px;
+      background: var(--data);
+    }
+    .silent .what,
+    .internal .what {
+      font-style: italic;
+    }
+    .silent .rtt {
+      color: var(--faint);
+    }
+    /* Pointed at here or on the globe: a quiet lift. Selected (its popup open): amber, the selection colour. */
+    li.highlighted {
+      background: var(--raised);
+    }
+    li.selected {
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+    }
+    /* Small and quiet under what the Hop is: the row stays the subject. */
     .explain {
+      position: relative;
+      z-index: 2;
       display: block;
       font-size: 0.85em;
       font-style: normal;
@@ -243,7 +213,7 @@ export class HopList {
     this.explain.emit({ lesson, hop });
   }
 
-  protected readonly rows = computed(() => this.hops().map(toHopRow));
+  protected readonly rows = computed(() => waterfallRows(this.hops()));
 
   /**
    * The row under the pointer and the Hop button with focus. Not a highlight of the list's own: they
