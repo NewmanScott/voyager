@@ -6,8 +6,8 @@ import { waterfallRows } from './waterfall';
 
 /**
  * Every Hop of the Route in TTL order as a latency waterfall (#107): filled in as each is discovered
- * and updated as it is enriched (FR-6, FR-11, FR-12), each row its RTT and what it adds over the Hop
- * before, with where the Hop is or why it is not placed (FR-13). The rest of a Hop is in its popup. Linked to the globe both ways
+ * and updated as it is enriched (FR-6, FR-11, FR-12), each row its RTT and what it adds to the time so
+ * far (#109), with where the Hop is or why it is not placed (FR-13). The rest of a Hop is in its popup. Linked to the globe both ways
  * (FR-14): it highlights and selects Hops, and shows the Hops highlighted and selected on the globe.
  * Each Hop's button is the keyboard path to its popup (NFR-4), which opens on the globe or at the
  * Hop's chip in the Hop strip, never here (#72).
@@ -22,7 +22,8 @@ import { waterfallRows } from './waterfall';
       <h2 id="hops-heading">Hops</h2>
       <!-- #107: where the time went. The Hop strip under the globe already shows the Route's places in order. -->
       <p id="hops-legend" class="legend">
-        Each bar is a Hop's average round trip, to one scale. The blue part is what it adds over the Hop before.
+        Each bar is the time so far, to one scale: grey for the Hops before, blue for what this Hop adds.
+        Click or tap a Hop to see its address, network and packet loss.
       </p>
       <ol aria-describedby="hops-legend">
         @for (row of rows(); track row.index) {

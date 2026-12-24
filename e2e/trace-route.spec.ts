@@ -301,8 +301,8 @@ test.describe('the Replay (#25)', () => {
     await expect(current).toHaveCount(1);
     // The recorded Route is Origin, Hop 3 and Hop 5 on the globe: from a restart the mark visits each
     // in turn. Every change of mark is recorded as it happens (#77), however busy the page is, rather
-    // than looked for now and then; at 0.25x each leg takes 800 ms, so no frame can skip one.
-    await replay.getByRole('combobox', { name: 'Speed' }).selectOption('0.25');
+    // than looked for now and then; at 0.5x each leg takes 1.6 s (#109), so no frame can skip one.
+    await replay.getByRole('combobox', { name: 'Speed' }).selectOption('0.5');
     // The e2e project has no DOM types: what is used of the list and the page is typed.
     interface Marks { marks?: Promise<string[]> }
     await strip.evaluate((list: { querySelector(selector: string): { textContent: string | null } | null }, until: number) => {

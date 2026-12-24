@@ -596,7 +596,7 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     expect(hopRows().map((text) => text.split(' ').slice(0, 2).join(' '))).toEqual(['Hop 1', 'Hop 2', 'Hop 3']);
   });
 
-  it('shows each Hop as what it is, its RTT and what it adds over the Hop before; Silent as "No response" with no time (#107)', async () => {
+  it('shows each Hop as what it is, its RTT and what it adds to the time so far; Silent as "No response" with no time (#107)', async () => {
     const view = await renderApp();
     const stream = await submit(view);
     send(view, stream, 'phase', { phase: 'tracing', at: AT });

@@ -21,7 +21,7 @@ function responding(index: number, avgMs: number, overrides: Partial<RespondingH
 }
 
 describe('waterfallRows: where the time went, Hop by Hop (#107)', () => {
-  it('draws every bar to the largest average RTT, the part a Hop adds over the one before marked', () => {
+  it('draws every bar to the largest average RTT, the time before a Hop grey and the part it adds marked', () => {
     const rows = waterfallRows([responding(1, 10), responding(2, 30), responding(3, 40)]);
 
     expect(rows.map(({ rtt, added, bar }) => ({ rtt, added, bar }))).toEqual([
@@ -31,10 +31,16 @@ describe('waterfallRows: where the time went, Hop by Hop (#107)', () => {
     ]);
   });
 
-  it('marks nothing added when a Hop answered faster than the one before, and says by how much', () => {
+  it('keeps the time so far when a Hop answered faster than one before: grey to the total, nothing added (#109)', () => {
     const [, faster] = waterfallRows([responding(1, 40), responding(2, 30)]);
 
-    expect(faster).toMatchObject({ rtt: '30 ms', added: '−10 ms', bar: { end: 0.75, addedFrom: 0.75 } });
+    expect(faster).toMatchObject({ rtt: '30 ms', added: '+0 ms', bar: { end: 1, addedFrom: 1 } });
+  });
+
+  it('measures what a Hop adds over the longest round trip so far, not over a faster Hop just before it (#109)', () => {
+    const rows = waterfallRows([responding(1, 40), responding(2, 30), responding(3, 50)]);
+
+    expect(rows[2]).toMatchObject({ rtt: '50 ms', added: '+10 ms', bar: { end: 1, addedFrom: 0.8 } });
   });
 
   it('says what was added to a tenth of a millisecond, as the RTTs are', () => {
