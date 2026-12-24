@@ -139,7 +139,8 @@ export function createIpmap({ fetch, apiUrl, timeoutMs, retryDelayMs, cacheSize 
       return { ok: false, error, transient: true };
     }
     if (!response.ok) {
-      await response.body?.cancel();
+      // Free the connection; a body that already broke off has nothing left to free.
+      await response.body?.cancel().catch(() => undefined);
       return { ok: false, error: new Error(`IPmap answered ${response.status}`), transient: response.status >= 500 };
     }
     try {
@@ -153,18 +154,18 @@ export function createIpmap({ fetch, apiUrl, timeoutMs, retryDelayMs, cacheSize 
     async locate(ips, signal) {
       const unique = [...new Set(ips)];
       const missing = unique.filter((ip) => !cache.has(ip));
-      let tried: IpmapAttempts = { attempts: 0 };
+      let attemptsMade: IpmapAttempts = { attempts: 0 };
       if (missing.length > 0) {
         const first = await attempt(missing, signal);
-        let asked = first;
-        tried = { attempts: 1 };
+        let last = first;
+        attemptsMade = { attempts: 1 };
         // At most one retry, and only after a failure that looks transient.
         if (!first.ok && first.transient && (await paused(retryDelayMs, signal))) {
-          asked = await attempt(missing, signal);
-          tried = { attempts: 2, retriedAfter: first.error };
+          last = await attempt(missing, signal);
+          attemptsMade = { attempts: 2, retriedAfter: first.error };
         }
-        if (!asked.ok) return { ok: false, error: asked.error, ...tried };
-        for (const ip of missing) remember(ip, answerFor(ip, asked.response));
+        if (!last.ok) return { ok: false, error: last.error, ...attemptsMade };
+        for (const ip of missing) remember(ip, answerFor(ip, last.response));
       }
       const answers = new Map<string, IpmapAnswer>();
       for (const ip of unique) {
@@ -172,7 +173,7 @@ export function createIpmap({ fetch, apiUrl, timeoutMs, retryDelayMs, cacheSize 
         remember(ip, answer);
         answers.set(ip, answer);
       }
-      return { ok: true, answers, ...tried };
+      return { ok: true, answers, ...attemptsMade };
     },
   };
 }
