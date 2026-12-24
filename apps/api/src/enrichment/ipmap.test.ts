@@ -163,6 +163,24 @@ describe('the IPmap client: retrying once after a failure that looks transient (
     expect(calls()).toBe(2);
   });
 
+  it('still never throws when the connection drops while a 5xx is arriving', async () => {
+    const dropped = () =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new TypeError('terminated'));
+            },
+          }),
+          { status: 503 },
+        ),
+      );
+    const { fetch, calls } = failingFirst(dropped, dropped);
+    const lookup = await ipmapWith(fetch).locate([LOS_ANGELES_HOP], signal);
+    expect(lookup).toMatchObject({ ok: false, error: new Error('IPmap answered 503'), attempts: 2 });
+    expect(calls()).toBe(2);
+  });
+
   it('says how many attempts it took, and why the first one failed', async () => {
     const { fetch } = failingFirst(status(502));
     const ipmap = ipmapWith(fetch);
