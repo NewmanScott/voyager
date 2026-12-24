@@ -8,6 +8,7 @@ import type { Config } from '../config/config.js';
 import type { Limits } from '../limits/limits.js';
 import type { Traces } from '../traces/traces.js';
 import { createViewerHash, type ViewerCountryLookup } from '../viewer/viewer.js';
+import { API_DOCS_ROUTE, openApiDocument } from './openapi.js';
 import { registerProblemHandlers } from './problem.js';
 import { traceRoutes } from './traces.js';
 
@@ -60,6 +61,9 @@ export async function buildApp(config: Config, options: BuildOptions): Promise<F
   });
 
   const traces = options.traces(app.log);
+
+  const docs = openApiDocument(config.version);
+  app.get(API_DOCS_ROUTE, async () => docs);
 
   await app.register(
     async (api) => {
