@@ -575,13 +575,12 @@ const HOPS: Hop[] = [
   },
 ];
 
-/** The text of each cell, row by row, in the hop list. */
-function hopRows(): string[][] {
+/** The text of each Hop in the hop list, its whitespace collapsed. */
+function hopRows(): string[] {
   const list = region('Hops');
   return within(list)
-    .getAllByRole('row')
-    .slice(1)
-    .map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent.trim()));
+    .getAllByRole('listitem')
+    .map((item) => item.textContent.replace(/\s+/g, ' ').trim());
 }
 
 describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
@@ -592,12 +591,12 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     send(view, stream, 'hop', HOPS[2]);
     send(view, stream, 'hop', HOPS[0]);
 
-    expect(hopRows().map((cells) => cells[0])).toEqual(['Hop 1', 'Hop 3']);
+    expect(hopRows().map((text) => text.split(' ').slice(0, 2).join(' '))).toEqual(['Hop 1', 'Hop 3']);
     send(view, stream, 'hop', HOPS[1]);
-    expect(hopRows().map((cells) => cells[0])).toEqual(['Hop 1', 'Hop 2', 'Hop 3']);
+    expect(hopRows().map((text) => text.split(' ').slice(0, 2).join(' '))).toEqual(['Hop 1', 'Hop 2', 'Hop 3']);
   });
 
-  it('shows Responding Hops with IP, hostname, RTT and loss, not yet located; Silent as "No response"; Internal as "Internal hop" with latency only', async () => {
+  it('shows each Hop as what it is, its RTT and what it adds over the Hop before; Silent as "No response" with no time (#107)', async () => {
     const view = await renderApp();
     const stream = await submit(view);
     send(view, stream, 'phase', { phase: 'tracing', at: AT });
@@ -605,42 +604,17 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
 
     // Silent and Internal rows carry a link to the Walkthrough's Silent hops Lesson (#63).
     expect(hopRows()).toEqual([
-      ['Hop 1', 'Internal hop Explain Internal Hops', '—', '—', '—', '0.5 ms', '—'],
-      ['Hop 2', '52.93.28.155', '—', '—', 'Not located yet', '2.1 ms', '0 %'],
-      ['Hop 3', 'No response Explain Silent Hops', '—', '—', '—', '—', '100 %'],
-      ['Hop 4', '93.184.215.14', 'edge.example.net', '—', 'Not located yet', '3.6 ms', '33.3 %'],
+      'Hop 1 Internal hop Explain Internal Hops0.5 ms, +0.5 ms',
+      'Hop 2 Not located yet 2.1 ms, +1.6 ms',
+      'Hop 3 No response Explain Silent Hops—',
+      'Hop 4 Not located yet 3.6 ms, +1.5 ms',
     ]);
   });
 
-  it('replaces a Hop sent again with the same index', async () => {
+  it('replaces a Hop sent again with the same index, showing where an enriched Hop is', async () => {
     const view = await renderApp();
     const stream = await submit(view);
     send(view, stream, 'hop', HOPS[1]);
-    send(view, stream, 'hop', { ...HOPS[1], enriched: true, hostname: 'renamed.example.net' });
-
-    expect(hopRows()).toEqual([['Hop 2', '52.93.28.155', 'renamed.example.net', '—', '—', '2.1 ms', '0 %']]);
-  });
-
-  it("shows an enriched Hop's network and approximate location, and why it is not placed", async () => {
-    const view = await renderApp();
-    const stream = await submit(view);
-    send(view, stream, 'hop', HOPS[1]);
-    send(view, stream, 'hop', {
-      ...HOPS[1],
-      enriched: true,
-      network: { asn: 16509, organisation: 'Amazon.com, Inc.' },
-      location: { city: 'Ashburn', country: 'US', point: { lat: 39.04, lng: -77.49 }, accuracyRadiusKm: 20 },
-      placement: { placed: false, reason: 'implausible' },
-    });
-
-    expect(hopRows()).toEqual([
-      ['Hop 2', '52.93.28.155', '—', 'AS16509 Amazon.com, Inc.', 'Ashburn, US (approximate) Not placed: implausible location for its round-trip time', '2.1 ms', '0 %'],
-    ]);
-  });
-
-  it('says where a Placed Hop\'s location came from (#41)', async () => {
-    const view = await renderApp();
-    const stream = await submit(view);
     send(view, stream, 'hop', {
       ...HOPS[1],
       enriched: true,
@@ -649,9 +623,21 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
       placement: { placed: true, source: 'ipmap' },
     });
 
-    expect(hopRows()).toEqual([
-      ['Hop 2', '52.93.28.155', '—', 'AS16509 Amazon.com, Inc.', 'Ashburn, US (approximate) Location: RIPE IPmap', '2.1 ms', '0 %'],
-    ]);
+    expect(hopRows()).toEqual(['Hop 2 Ashburn, US 2.1 ms, +2.1 ms']);
+  });
+
+  it('says why an enriched Hop is not placed', async () => {
+    const view = await renderApp();
+    const stream = await submit(view);
+    send(view, stream, 'hop', {
+      ...HOPS[1],
+      enriched: true,
+      network: { asn: 16509, organisation: 'Amazon.com, Inc.' },
+      location: { city: 'Ashburn', country: 'US', point: { lat: 39.04, lng: -77.49 }, accuracyRadiusKm: 20 },
+      placement: { placed: false, reason: 'implausible' },
+    });
+
+    expect(hopRows()).toEqual(['Hop 2 Not placed: implausible location for its round-trip time 2.1 ms, +2.1 ms']);
   });
 
   it('keeps the Route of the completed Trace', async () => {
@@ -660,12 +646,8 @@ describe('The hop list (FR-6, FR-11, FR-12, FR-13, FR-18)', () => {
     send(view, stream, 'phase', { phase: 'ready', at: AT });
     send(view, stream, 'completed', readyTrace({ hops: HOPS }));
 
-    expect(hopRows().map((cells) => cells[1])).toEqual([
-      'Internal hop Explain Internal Hops',
-      '52.93.28.155',
-      'No response Explain Silent Hops',
-      '93.184.215.14',
-    ]);
+    expect(hopRows()).toHaveLength(HOPS.length);
+    expect(hopRows()[2]).toBe('Hop 3 No response Explain Silent Hops—');
   });
 });
 
@@ -887,7 +869,7 @@ describe('The Route on the globe (FR-15, FR-27)', () => {
       '2 hops not shown (silent)',
       'Hop 3: Washington, US (approximate)',
     ]);
-    expect(within(region('Hops')).getAllByRole('row')).toHaveLength(1 + 3);
+    expect(within(region('Hops')).getAllByRole('listitem')).toHaveLength(3);
   });
 
   it('takes the Origin from the completed Trace too, and forgets it on a new submission', async () => {
@@ -1105,7 +1087,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
   it('forgets the selected and the highlighted Hop when a new Trace starts', async () => {
     const view = await tracedRoute(true);
     hopButton('Hop 2').click();
-    hopButton('Hop 1').closest('tr')?.dispatchEvent(new MouseEvent('mouseenter'));
+    hopButton('Hop 1').closest('li')?.dispatchEvent(new MouseEvent('mouseenter'));
     const first = FakeEventSource.instances.at(-1);
     if (!first) throw new Error('no event stream');
     send(view, first, 'phase', { phase: 'ready', at: AT });
@@ -1118,13 +1100,13 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     send(view, stream, 'hop', UNPLACED);
 
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(hopButton('Hop 1').closest('tr')?.classList).not.toContain('highlighted');
+    expect(hopButton('Hop 1').closest('li')?.classList).not.toContain('highlighted');
   });
 
   it('forgets the selected and the highlighted Hop when "Try again" starts a new Trace', async () => {
     const view = await tracedRoute(true);
     hopButton('Hop 2').click();
-    hopButton('Hop 1').closest('tr')?.dispatchEvent(new MouseEvent('mouseenter'));
+    hopButton('Hop 1').closest('li')?.dispatchEvent(new MouseEvent('mouseenter'));
     const first = FakeEventSource.instances.at(-1);
     if (!first) throw new Error('no event stream');
     send(view, first, 'failed', { code: 'DNS_FAILURE', message: 'server message', at: AT });
@@ -1145,7 +1127,7 @@ describe('Inspecting a Hop (FR-14, FR-17)', () => {
     send(view, stream, 'hop', UNPLACED);
 
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(hopButton('Hop 1').closest('tr')?.classList).not.toContain('highlighted');
+    expect(hopButton('Hop 1').closest('li')?.classList).not.toContain('highlighted');
   });
 
   describe('the globe stays in view, so a pick never scrolls the page (#43, #69, #73)', () => {

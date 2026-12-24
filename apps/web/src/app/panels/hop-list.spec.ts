@@ -32,7 +32,7 @@ async function renderList(inputs: { selectedHop?: HopSelection | null; highlight
   return { ...view, selectedHopChange, highlightedHopChange };
 }
 
-const rowOf = (name: string) => screen.getByRole('button', { name }).closest('tr') as HTMLElement;
+const rowOf = (name: string) => screen.getByRole('button', { name }).closest('li') as HTMLElement;
 
 describe('HopList: linked to the globe (FR-14)', () => {
   it('gives each Hop a native button, so Enter and Space open its popup from the keyboard (NFR-4)', async () => {
@@ -126,7 +126,7 @@ describe('HopList without WebGL (FR-27)', () => {
     await renderList({ selectedHop: 3 });
 
     expect(rowOf('Hop 3').classList).toContain('selected');
-    expect(screen.getAllByRole('row')).toHaveLength(HOPS.length + 1);
+    expect(screen.getAllByRole('listitem')).toHaveLength(HOPS.length);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

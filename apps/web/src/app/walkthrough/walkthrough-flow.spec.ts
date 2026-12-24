@@ -416,7 +416,7 @@ describe('The Path Lesson focuses the Destination Hop (#60)', () => {
     const dialog = screen.getByRole('dialog', { name: 'Hop 4' });
     expect(atChip(dialog)).toBe(true);
     expect(scrolls.mock.contexts.some((element) => element instanceof Element && element.contains(dialog))).toBe(false);
-    expect(within(region('Hops')).getByRole('button', { name: 'Hop 4' }).closest('tr')?.classList).toContain('selected');
+    expect(within(region('Hops')).getByRole('button', { name: 'Hop 4' }).closest('li')?.classList).toContain('selected');
   });
 
   it('says a Destination Hop with no marker is not on the globe, and takes the focus to its chip only when asked (#72)', async () => {
@@ -668,7 +668,7 @@ describe('The Round trips Lesson focuses the farthest Placed Hop (#62)', () => {
     expect(document.activeElement).toBe(lessonHeading());
 
     expect(atChip(screen.getByRole('dialog', { name: 'Hop 4' }))).toBe(true);
-    expect(within(region('Hops')).getByRole('button', { name: 'Hop 4' }).closest('tr')?.classList).toContain('selected');
+    expect(within(region('Hops')).getByRole('button', { name: 'Hop 4' }).closest('li')?.classList).toContain('selected');
   });
 
   it('with a globe, opens it at its marker', async () => {
@@ -708,7 +708,7 @@ const NETWORK_HOPS: Hop[] = HOPS.map((hop) => {
 
 describe('"Explain" on hop rows (#63)', () => {
   const hopRow = (hop: number) => {
-    const row = within(region('Hops')).getByRole('button', { name: `Hop ${hop}` }).closest('tr');
+    const row = within(region('Hops')).getByRole('button', { name: `Hop ${hop}` }).closest('li');
     if (row === null) throw new Error(`no row for Hop ${hop}`);
     return row;
   };

@@ -292,6 +292,17 @@ function chipPlace(hop: Hop): string {
   }
 }
 
+/**
+ * What a Hop is, in a word or two, for the Hops tab (#107): where it is, or why it is not on the
+ * globe; anycast is its own answer, as it is in many places.
+ */
+export function hopWhatText(hop: Hop): string {
+  if (hop.kind === 'responding' && hop.enriched && !hop.placement.placed && hop.placement.reason !== 'anycast') {
+    return unplacedReasonText(hop.placement) ?? chipPlace(hop);
+  }
+  return chipPlace(hop);
+}
+
 /** The Origin's chip: the Probe's place. */
 export function originChip({ location }: Origin): RouteChip {
   const place = shortPlace(location) ?? 'No location';
