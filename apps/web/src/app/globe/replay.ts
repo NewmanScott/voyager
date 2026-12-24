@@ -9,7 +9,7 @@ import { type GlobeRoute, selectionOf } from './globe-route';
 
 /**
  * The packet moves at one speed over the globe (FR-20): at 1×, this long for a quarter of the way
- * round it, a 90° great-circle angle: half the speed of #107 (#109).
+ * round it, a 90° great-circle angle.
  */
 export const REPLAY_MS_PER_QUARTER_TURN = 6000;
 /** No segment takes less than this at 1×, so a short hop is still seen to move. */
