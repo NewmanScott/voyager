@@ -129,7 +129,7 @@ _Avoid_: User, client, visitor
 ## Visualisation
 
 **Replay**:
-The animation that moves packet markers along a completed Route's drawn arcs, each arc taking time in proportion to the round-trip time it adds, then loops. It can be paused, restarted and sped up or slowed down.
+The animation that moves a marker along a completed Route's drawn arcs at one steady speed, each arc taking time in proportion to its length (the round-trip times do not set its pace), then loops. It can be paused, restarted and sped up or slowed down.
 _Avoid_: Packet capture, live view, simulation
 
 **Hop strip**:

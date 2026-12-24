@@ -4,6 +4,7 @@ import {
   destinationNetworkText,
   hopCountText,
   hopDetails,
+  hopWhatText,
   originDetails,
   originStatementText,
   selectionDetails,
@@ -35,7 +36,6 @@ describe('toHopRow (FR-12)', () => {
       hostname: 'edge.example.net',
       network: '—',
       location: 'Not located yet',
-      unplacedReason: null,
       locationSource: null,
       rtt: '2.1 ms',
       loss: '33.3 %',
@@ -67,7 +67,6 @@ describe('toHopRow (FR-12)', () => {
       hostname: '—',
       network: '—',
       location: '—',
-      unplacedReason: null,
       locationSource: null,
       rtt: '—',
       loss: '100 %',
@@ -82,7 +81,6 @@ describe('toHopRow (FR-12)', () => {
       hostname: '—',
       network: '—',
       location: '—',
-      unplacedReason: null,
       locationSource: null,
       rtt: '2.1 ms',
       loss: '—',
@@ -115,7 +113,7 @@ describe('toHopRow: an enriched Responding Hop (FR-12, FR-13, FR-18)', () => {
   });
 
   it("shows a Placed Hop's city and country, labelled approximate", () => {
-    expect(toHopRow(enriched({}))).toMatchObject({ location: 'Linköping, SE (approximate)', unplacedReason: null });
+    expect(toHopRow(enriched({}))).toMatchObject({ location: 'Linköping, SE (approximate)' });
   });
 
   it('says where a Placed Hop\'s location came from (#41)', () => {
@@ -128,7 +126,6 @@ describe('toHopRow: an enriched Responding Hop (FR-12, FR-13, FR-18)', () => {
   it('shows an anycast Hop as served from many locations, marked as not placed (#41)', () => {
     expect(toHopRow(enriched({ placement: { placed: false, reason: 'anycast' } }))).toMatchObject({
       location: 'Anycast: served from many locations',
-      unplacedReason: 'Not placed: anycast',
       locationSource: null,
     });
   });
@@ -138,7 +135,8 @@ describe('toHopRow: an enriched Responding Hop (FR-12, FR-13, FR-18)', () => {
       location: { city: null, country: null, point: null, accuracyRadiusKm: null },
       placement: { placed: false, reason: 'no-location' },
     });
-    expect(toHopRow(hop)).toMatchObject({ location: '—', unplacedReason: 'Not placed: no location' });
+    expect(toHopRow(hop).location).toBe('—');
+    expect(hopWhatText(hop)).toBe('Not placed: no location');
   });
 
   it('shows the country of a country-only Hop, marked as not placed', () => {
@@ -146,15 +144,14 @@ describe('toHopRow: an enriched Responding Hop (FR-12, FR-13, FR-18)', () => {
       location: { city: null, country: 'BT', point: null, accuracyRadiusKm: null },
       placement: { placed: false, reason: 'country-only' },
     });
-    expect(toHopRow(hop)).toMatchObject({ location: 'BT (approximate)', unplacedReason: 'Not placed: country only' });
+    expect(toHopRow(hop).location).toBe('BT (approximate)');
+    expect(hopWhatText(hop)).toBe('Not placed: country only');
   });
 
   it('shows the location of an implausible Hop, marked as not placed', () => {
     const hop = enriched({ placement: { placed: false, reason: 'implausible' } });
-    expect(toHopRow(hop)).toMatchObject({
-      location: 'Linköping, SE (approximate)',
-      unplacedReason: 'Not placed: implausible location for its round-trip time',
-    });
+    expect(toHopRow(hop).location).toBe('Linköping, SE (approximate)');
+    expect(hopWhatText(hop)).toBe('Not placed: implausible location for its round-trip time');
   });
 });
 

@@ -85,7 +85,7 @@ export function limitsLesson(trace: WalkthroughTrace): LimitsLesson | WaitingLes
       ? "The Placed Hops' locations come from lookups in RIPE IPmap, Hop hostnames and GeoLite2, so they are approximate."
       : null,
     hasRouteToReplay(trace)
-      ? 'Where the Route is replayed on the globe, the Replay is a reconstruction: it moves markers along the drawn Route in proportion to the measured round-trip times. No packet was captured or followed.'
+      ? 'Where the Route is replayed on the globe, the Replay is a reconstruction: it moves a marker along the drawn Route at one steady speed, so the round-trip times do not set its pace. No packet was captured or followed.'
       : null,
     trace.anycast && destination !== null
       ? `RIPE IPmap's lookup found the Destination, ${destination.ip}, to be anycast: the same address is announced from many locations at once. It has no one location, so it is not placed on the globe.`
