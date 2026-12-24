@@ -11,9 +11,9 @@ import { type GlobeRoute, selectionOf } from './globe-route';
  * The packet moves at one speed over the globe (FR-20): at 1×, this long for a quarter of the way
  * round it, a 90° great-circle angle.
  */
-export const REPLAY_MS_PER_QUARTER_TURN = 3000;
+export const REPLAY_MS_PER_QUARTER_TURN = 6000;
 /** No segment takes less than this at 1×, so a short hop is still seen to move. */
-export const SHORTEST_SEGMENT_MS = 400;
+export const SHORTEST_SEGMENT_MS = 800;
 /** The packet waits this long at the Destination, then the Replay loops from the Origin (FR-21). */
 export const DESTINATION_PAUSE_MS = 1500;
 

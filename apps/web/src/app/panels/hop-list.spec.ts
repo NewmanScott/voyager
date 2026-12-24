@@ -35,6 +35,13 @@ async function renderList(inputs: { selectedHop?: HopSelection | null; highlight
 const rowOf = (name: string) => screen.getByRole('button', { name }).closest('li') as HTMLElement;
 
 describe('HopList: linked to the globe (FR-14)', () => {
+  it('says a Hop can be clicked for its address, network and packet loss, as part of the list\'s description (#109)', async () => {
+    await renderList();
+    expect(
+      screen.queryByRole('list', { description: /Click or tap a Hop to see its address, network and packet loss\./ }),
+    ).not.toBeNull();
+  });
+
   it('gives each Hop a native button, so Enter and Space open its popup from the keyboard (NFR-4)', async () => {
     const { selectedHopChange } = await renderList();
     const button = screen.getByRole('button', { name: 'Hop 3' });
