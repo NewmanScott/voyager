@@ -11,6 +11,7 @@ import {
   TraceEvent,
   TRACES_ROUTE,
 } from '@voyager/contracts';
+import { TraceParams } from './traces.js';
 
 /** Where the OpenAPI document is served (api.md): outside `API_PREFIX`, as it describes every version. */
 export const API_DOCS_ROUTE = '/api/docs';
@@ -26,6 +27,14 @@ const COMPONENTS = {
 };
 type ComponentName = keyof typeof COMPONENTS;
 
+/** Zod stamps each schema as a standalone document; inside an OpenAPI document none is. */
+function embedded(schema: z.core.JSONSchema.BaseSchema): object {
+  const inner = { ...schema };
+  delete inner.$schema;
+  delete inner.$id;
+  return inner;
+}
+
 /**
  * Each component as JSON Schema 2020-12 (OpenAPI 3.1's dialect), one schema referring to another by
  * `$ref`. Zod's own `$schema` and `$id` are dropped: OpenAPI names a component by its key.
@@ -39,18 +48,12 @@ function componentSchemas(): Record<ComponentName, object> {
     unrepresentable: 'throw',
   });
   return Object.fromEntries(
-    Object.entries(schemas).map(([id, schema]) => {
-      // Zod stamps each schema as a standalone document; inside OpenAPI's components they are not.
-      const component = { ...schema };
-      delete component.$schema;
-      delete component.$id;
-      return [id, component];
-    }),
+    Object.entries(schemas).map(([id, schema]) => [id, embedded(schema)]),
   ) as Record<ComponentName, object>;
 }
 
 const ref = (name: ComponentName) => ({ $ref: `#/components/schemas/${name}` });
-const json = (name: ComponentName) => ({
+const jsonContent = (name: ComponentName) => ({
   'application/json': { schema: ref(name) },
 });
 
@@ -63,6 +66,7 @@ const problem = (description: string, headers?: object) => ({
 
 const RETRY_AFTER = {
   'Retry-After': {
+    required: true,
     description: 'Seconds to wait before starting another Trace (security.md §7).',
     schema: { type: 'integer', minimum: 0 },
   },
@@ -72,12 +76,15 @@ const TRACE_NOT_FOUND = problem(
   '`TRACE_NOT_FOUND`: the Trace never existed, has expired or was cancelled.',
 );
 
+/** Any route can fail unexpectedly; the problem's `detail` then says nothing about internals. */
+const INTERNAL = problem('`INTERNAL`: an unexpected server error.');
+
 const TRACE_ID = {
   name: 'id',
   in: 'path',
   required: true,
   description: 'The `traceId` that `POST /traces` returned.',
-  schema: { type: 'string' },
+  schema: embedded(z.toJSONSchema(TraceParams.shape.id, { unrepresentable: 'throw' })),
 };
 
 /** Every route under `API_PREFIX` (api.md §1). The test of this document fails if one is missing. */
@@ -92,8 +99,9 @@ function paths() {
         responses: {
           200: {
             description: 'The API is up; `version` is the deployed commit.',
-            content: json('HealthResponse'),
+            content: jsonContent('HealthResponse'),
           },
+          500: INTERNAL,
         },
       },
     },
@@ -101,9 +109,9 @@ function paths() {
       post: {
         summary: 'Start a Trace',
         description:
-          'Checks the URL and starts measuring the Route to it from a Probe near the caller. ' +
+          "Checks the URL and starts measuring the Route to it from a Probe in the Viewer's country. " +
           'Problems found after DNS (for example, every resolved IP is blocked) arrive as a `failed` event, not as an HTTP error.',
-        requestBody: { required: true, content: json('CreateTraceRequest') },
+        requestBody: { required: true, content: jsonContent('CreateTraceRequest') },
         responses: {
           202: {
             description: 'The Trace has started. Follow `links.events` for its progress.',
@@ -113,7 +121,7 @@ function paths() {
                 schema: { type: 'string' },
               },
             },
-            content: json('CreateTraceResponse'),
+            content: jsonContent('CreateTraceResponse'),
           },
           400: problem(
             'A URL rule is broken (`INVALID_URL`, `UNSUPPORTED_SCHEME`, `PORT_NOT_ALLOWED`, `CREDENTIALS_NOT_ALLOWED`), or the body is malformed (`BAD_REQUEST`).',
@@ -125,6 +133,7 @@ function paths() {
             'An abuse limit: `CONCURRENT_TRACE`, `RATE_LIMITED` or `CAPACITY_EXCEEDED`, checked in that order. A refused request does not count against any limit.',
             RETRY_AFTER,
           ),
+          500: INTERNAL,
         },
       },
     },
@@ -135,9 +144,10 @@ function paths() {
         responses: {
           200: {
             description: 'The Trace as it is now.',
-            content: json('Trace'),
+            content: jsonContent('Trace'),
           },
           404: TRACE_NOT_FOUND,
+          500: INTERNAL,
         },
       },
       delete: {
@@ -149,6 +159,7 @@ function paths() {
         responses: {
           204: { description: 'Cancelled, or deleted.' },
           404: TRACE_NOT_FOUND,
+          500: INTERNAL,
         },
       },
     },
@@ -169,6 +180,7 @@ function paths() {
           429: problem(
             '`RATE_LIMITED`: the caller already holds `LIMIT_STREAMS_PER_IP` open streams. No `Retry-After`: one may open as soon as one of its own closes.',
           ),
+          500: INTERNAL,
         },
       },
     },

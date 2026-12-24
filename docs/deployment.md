@@ -2,7 +2,7 @@
 
 This page takes you from a fork of this repository to your own running copy of Voyager on Render's free plan. Follow the steps in order: each one needs the one before it.
 
-Both services are defined in [`render.yaml`](../render.yaml), a Render Blueprint. They deploy from `main`, in Virginia, on the free plan ([architecture.md §5](./spec/architecture.md#5-deployment-topology)).
+Both services are defined in [`render.yaml`](../render.yaml), a Render Blueprint. They deploy from `main` on the free plan, the API in Virginia ([architecture.md §5](./spec/architecture.md#5-deployment-topology)).
 
 | Service | Render type | Built from | Health check |
 |---|---|---|---|
@@ -76,7 +76,7 @@ Then run **Actions > Refresh GeoLite2 > Run workflow** once. It should pass and 
 
 - `curl https://<api host>/api/v1/health` returns `{"status":"ok","version":"<git sha>"}`.
 - `https://<api host>/api/docs` returns the OpenAPI 3.1 document.
-- Open the web URL. The button reads "Waking measurement server…" while the API wakes up, which takes up to about a minute after 15 minutes idle. Then it reads "Trace route", with the API version below it. Trace a site.
+- Open the web URL. The button reads "Waking measurement server…" while the API wakes up, which takes up to about a minute after 15 minutes idle. Then it reads "Trace route", with the API version below it. Start a Trace to any public website.
 - Or, from a clone: `npm run smoke:live -- <sha on main> --api https://<api host>`. It waits until `/health` reports that commit, then runs one real Trace and exits 0 when it reaches `ready`.
 
 ## How deploys are gated
@@ -95,7 +95,7 @@ If your GitHub plan offers branch protection for your repository, protect `main`
 
 ## Region
 
-Both services run in Render's Virginia region, set by `region: virginia` in `render.yaml`. Render can't move a service once it exists, so to use another region, change `render.yaml` before step 2.
+The API runs in Render's Virginia region, set by `region: virginia` on `voyager-api` in `render.yaml`. Render can't move a service once it exists, so to use another region, change `render.yaml` before step 2. The web app is a static site served from Render's CDN, so it has no region.
 
 The region doesn't change what a Trace measures: a Globalping Probe near the Viewer measures it, not Render ([ADR-0003](./adr/0003-origin-is-a-probe-near-the-viewer.md)). It changes two things:
 

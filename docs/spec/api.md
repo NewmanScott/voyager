@@ -1,6 +1,6 @@
 # API contract
 
-- **Base path:** `/api/v1`. The OpenAPI 3.1 document is generated from the Zod schemas in `packages/contracts` and served as JSON at `GET /api/docs`, outside the base path and with no UI page. A test fails if a registered route is missing from it.
+- **Base path:** `/api/v1`. The OpenAPI 3.1 document is generated from the Zod schemas in `packages/contracts` and served as JSON at `GET /api/docs`, outside the base path and with no UI page. A test fails if a route registered under the base path is missing from it.
 - **Content type:** `application/json`. Errors use `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)).
 - **Time and units:** timestamps are ISO-8601 UTC strings, and durations are milliseconds (`number`).
 

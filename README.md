@@ -31,9 +31,9 @@ It demonstrates:
 ```mermaid
 flowchart LR
   Viewer([Viewer's browser])
-  subgraph Render["Render (Virginia, free plan)"]
+  subgraph Render["Render (free plan)"]
     Web["voyager-web<br/>Angular 21 static site"]
-    API["voyager-api<br/>Node 22 + Fastify<br/>GeoLite2 baked into the image"]
+    API["voyager-api, Virginia<br/>Node 22 + Fastify<br/>GeoLite2 baked into the image"]
   end
   Globalping["Globalping API"]
   Probe["Probe in the<br/>Viewer's country"]
@@ -74,7 +74,7 @@ curl -i -X POST https://voyager-api-6zan.onrender.com/api/v1/traces \
 - **Cold starts.** On Render's free plan the API sleeps after 15 minutes without traffic, and the first request then takes up to about a minute. Until it is ready, the page says "Waking measurement server…".
 - **Silent and internal Hops.** Some routers don't answer traceroute, and some use private addresses. They appear as "No response" or "Internal hop" and are never placed or guessed.
 - **IPv4 only.** AAAA records are shown, but only the IPv4 address is traced.
-- **Traces are short-lived and public.** Traces live in memory for 10 minutes and are lost when the server restarts. Globalping measurement results are public, so don't trace an address you want to keep private.
+- **Traces are short-lived and public.** Traces live in memory for 10 minutes, at most 500 at once (the oldest finished one goes first), and are lost when the server restarts. Globalping measurement results are public, so don't trace an address you want to keep private.
 - **Shared free quotas.** Each IP can start 3 Traces a minute and 20 an hour, and all Viewers together 200 an hour, to stay inside Globalping's free quota.
 
 ## Develop
