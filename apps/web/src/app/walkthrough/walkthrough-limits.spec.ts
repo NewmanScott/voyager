@@ -81,7 +81,7 @@ describe('the Limits Lesson', () => {
 
   it('says what a Replay would be only for a Route with at least two markers, without claiming there is one', () => {
     const sentence =
-      'Where the Route is replayed on the globe, the Replay is a reconstruction: it moves markers along the drawn Route in proportion to the measured round-trip times. No packet was captured or followed.';
+      'Where the Route is replayed on the globe, the Replay is a reconstruction: it moves a marker along the drawn Route at one steady speed, so the round-trip times do not set its pace. No packet was captured or followed.';
 
     expect(textOf(limitsOf(trace({ hops: DRAWN_ROUTE })))).toContain(sentence);
     // Only the Origin has a marker: there is no Route to replay.

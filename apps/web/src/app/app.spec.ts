@@ -129,7 +129,7 @@ describe('About & privacy (FR-29, #74)', () => {
 
     const text = dialog().textContent;
     expect(text).toContain('The Route is measured from a Globalping Probe, not from your device.');
-    expect(text).toContain('The animation is a Replay of the measured round-trip times, not live packets.');
+    expect(text).toContain('The animation is a Replay of the measured Route, not live packets.');
   });
 
   it('says locations are approximate and Globalping measurement results are public', async () => {

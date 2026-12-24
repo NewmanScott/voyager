@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/angular';
+import { render, screen } from '@testing-library/angular';
 import type { Hop } from '@voyager/contracts';
 import type { HopSelection } from '../trace/selection';
 import { HopList } from './hop-list';
@@ -32,7 +32,7 @@ async function renderList(inputs: { selectedHop?: HopSelection | null; highlight
   return { ...view, selectedHopChange, highlightedHopChange };
 }
 
-const rowOf = (name: string) => screen.getByRole('button', { name }).closest('tr') as HTMLElement;
+const rowOf = (name: string) => screen.getByRole('button', { name }).closest('li') as HTMLElement;
 
 describe('HopList: linked to the globe (FR-14)', () => {
   it('gives each Hop a native button, so Enter and Space open its popup from the keyboard (NFR-4)', async () => {
@@ -47,14 +47,6 @@ describe('HopList: linked to the globe (FR-14)', () => {
 
     expect(selectedHopChange).toHaveBeenCalledWith(3);
     expect(document.activeElement).toBe(button);
-  });
-
-  it('opens the popup from a click anywhere on the row', async () => {
-    const { selectedHopChange } = await renderList();
-
-    within(rowOf('Hop 2')).getByText('No response').click();
-
-    expect(selectedHopChange).toHaveBeenCalledWith(2);
   });
 
   it('highlights a Hop while the pointer is over its row, or its button has focus', async () => {
@@ -126,7 +118,7 @@ describe('HopList without WebGL (FR-27)', () => {
     await renderList({ selectedHop: 3 });
 
     expect(rowOf('Hop 3').classList).toContain('selected');
-    expect(screen.getAllByRole('row')).toHaveLength(HOPS.length + 1);
+    expect(screen.getAllByRole('listitem')).toHaveLength(HOPS.length);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

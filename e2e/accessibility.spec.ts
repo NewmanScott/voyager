@@ -69,8 +69,7 @@ async function readyWithWalkthroughOpen(page: Page): Promise<void> {
   await ready(page);
   await expandSheet(page);
   await page.getByRole('tab', { name: 'Walkthrough', exact: true }).click();
-  await page.getByRole('button', { name: 'Walk through this Trace' }).click();
-  await expect(page.getByRole('region', { name: 'Walkthrough' }).getByRole('heading', { level: 3 })).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Walkthrough' }).getByRole('heading', { level: 3 })).toBeVisible();
 }
 
 /**

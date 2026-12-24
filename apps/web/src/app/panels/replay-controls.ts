@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { REPLAY_SPEEDS, type ReplaySpeed } from '../globe/replay';
 
-/** What the Replay is: measured round-trip times replayed, never captured packets (principle 3). */
-export const REPLAY_HINT = 'A replay of measured round-trip times, not live packets.';
+/** What the Replay is: the measured Route replayed, never captured packets (principle 3). */
+export const REPLAY_HINT = 'A replay of the measured Route, not live packets.';
 
 /**
  * The Replay's controls (FR-22), at the Hop strip's left end (FR-44): play or pause, restart, and
- * the speed. It says what the animation is: measured round-trip times replayed, never captured
+ * the speed. It says what the animation is: the measured Route replayed, never captured
  * packets (principle 3). Native buttons and a native select, so every control works from the
  * keyboard and is named for assistive technology; the hint describing play/pause shows in the globe's
  * caption (#68).

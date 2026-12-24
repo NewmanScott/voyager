@@ -3,7 +3,7 @@ import { rovingIndex } from '../core/roving-focus';
 import { KEEPS_POPUP } from '../trace/selection';
 
 /** The panel's tabs (#69), in order. */
-export const VIEWER_TABS = ['trace', 'walkthrough', 'hops', 'http-dns'] as const;
+export const VIEWER_TABS = ['trace', 'hops', 'http-dns', 'walkthrough'] as const;
 export type ViewerTab = (typeof VIEWER_TABS)[number];
 
 const TAB_LABELS: Record<ViewerTab, string> = {

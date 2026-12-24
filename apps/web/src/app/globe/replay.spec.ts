@@ -1,4 +1,4 @@
-import type { Hop, Origin } from '@voyager/contracts';
+import type { GeoPoint, Hop, Origin } from '@voyager/contracts';
 import { toGlobeRoute } from './globe-route';
 import {
   advance,
@@ -11,11 +11,17 @@ import {
   type ReplaySegment,
 } from './replay';
 
+/** A fraction or a time to within float rounding: the durations come from trigonometry. */
+const near = (expected: number): number => expect.closeTo(expected) as number;
+
+/** Where the Origin's probe is. */
+const ASHBURN_POINT = { lat: 39.04, lng: -77.49 };
+
 const ASHBURN: Origin = {
   kind: 'probe',
   label: 'Globalping probe, Ashburn, US (AS14618)',
   network: { asn: 14618, organisation: 'Amazon.com, Inc.' },
-  location: { city: 'Ashburn', country: 'US', point: { lat: 39.04, lng: -77.49 }, accuracyRadiusKm: 20 },
+  location: { city: 'Ashburn', country: 'US', point: ASHBURN_POINT, accuracyRadiusKm: 20 },
 };
 
 type RespondingHop = Extract<Hop, { kind: 'responding' }>;
@@ -44,7 +50,7 @@ const unplaced = (index: number, minMs: number): Hop => ({
 /** The Replay's segments for these Hops, as the globe draws them from the Ashburn Origin. */
 function segmentsOf(hops: Hop[], destinationIp = '203.0.113.9') {
   const route = toGlobeRoute({ phase: 'ready', origin: ASHBURN, destinationIp, hops, delegationPath: null, highlightedHop: null, selectedHop: null });
-  return replaySegments(route, hops);
+  return replaySegments(route);
 }
 
 describe('replaySegments: the drawn arcs, in Route order (FR-19)', () => {
@@ -56,39 +62,35 @@ describe('replaySegments: the drawn arcs, in Route order (FR-19)', () => {
     expect(segments[1]).toMatchObject({ start: { lat: 38.9, lng: -77.04 }, end: { lat: 51.5, lng: -0.1 } });
   });
 
-  it('takes ΔRTT from the minimum RTT at each end, counting the Origin as 0 ms', () => {
-    const segments = segmentsOf([placed(1, 2), unplaced(2, 5), placed(3, 12)]);
-
-    expect(segments.map(({ deltaRttMs }) => deltaRttMs)).toEqual([2, 10]);
-  });
-
   it('has no segments with fewer than two drawn markers', () => {
     expect(segmentsOf([unplaced(1, 3)])).toEqual([]);
   });
 });
 
-describe('packetAt: segment durations (FR-20)', () => {
-  it('spends 40 ms on screen per ms of ΔRTT', () => {
-    // 10 ms of ΔRTT is 400 ms at 1×.
-    const segments = segmentsOf([placed(1, 10), placed(2, 30)]);
+/** A segment by hand, along the equator or a meridian, so its great-circle angle is plain. */
+function leg(from: ReplaySegment['from'], to: ReplaySegment['to'], start: GeoPoint, end: GeoPoint): ReplaySegment {
+  return { id: `${from}-${to}`, from, to, start, end };
+}
 
-    expect(packetAt(segments, 200)).toEqual({ kind: 'travelling', segment: 0, fraction: 0.5 });
-    expect(packetAt(segments, 400 + 200)).toEqual({ kind: 'travelling', segment: 1, fraction: 0.25 });
+describe('packetAt: one constant speed (FR-20)', () => {
+  it('takes 3 s at 1× to go a quarter of the way round the globe, and half that for half as far', () => {
+    const segments = [leg('origin', 1, { lat: 0, lng: 0 }, { lat: 0, lng: 90 }), leg(1, 2, { lat: 0, lng: 90 }, { lat: 0, lng: 135 })];
+
+    expect(packetAt(segments, 1500)).toEqual({ kind: 'travelling', segment: 0, fraction: near(0.5) });
+    expect(packetAt(segments, 3000 + 375)).toEqual({ kind: 'travelling', segment: 1, fraction: near(0.25) });
   });
 
-  it('gives a segment with negative ΔRTT the 200 ms floor', () => {
-    // Hop 2 answered faster than Hop 1: ΔRTT is −6 ms.
-    const segments = segmentsOf([placed(1, 10), placed(2, 4), placed(3, 9)]);
+  it('gives a short hop the 0.4 s floor, so the packet is still seen to move', () => {
+    // 1° would take 33 ms.
+    const segments = [leg('origin', 1, { lat: 0, lng: 0 }, { lat: 0, lng: 1 })];
 
-    expect(segments[1]?.deltaRttMs).toBe(-6);
-    expect(packetAt(segments, 400 + 100)).toEqual({ kind: 'travelling', segment: 1, fraction: 0.5 });
-    expect(packetAt(segments, 400 + 200 + 100)).toEqual({ kind: 'travelling', segment: 2, fraction: 0.5 });
+    expect(packetAt(segments, 200)).toEqual({ kind: 'travelling', segment: 0, fraction: near(0.5) });
   });
 
-  it('gives a segment shorter than 5 ms of ΔRTT the 200 ms floor', () => {
-    const segments = segmentsOf([placed(1, 1)]);
+  it('ignores the round-trip times: a slow Hop in the same place as the Origin takes the floor too', () => {
+    const segments = segmentsOf([placed(1, 150, ASHBURN_POINT)]);
 
-    expect(packetAt(segments, 100)).toEqual({ kind: 'travelling', segment: 0, fraction: 0.5 });
+    expect(packetAt(segments, 200)).toEqual({ kind: 'travelling', segment: 0, fraction: near(0.5) });
   });
 
   it('has no packet without segments', () => {
@@ -97,23 +99,23 @@ describe('packetAt: segment durations (FR-20)', () => {
 });
 
 describe('packetAt: looping (FR-21)', () => {
-  // 400 ms then 800 ms: the packet reaches the Destination at 1200 ms.
-  const segments = () => segmentsOf([placed(1, 10), placed(2, 30)]);
+  // 1.5 s, then 1.5 s: the packet reaches the Destination at 3 s.
+  const segments = () => [leg('origin', 1, { lat: 0, lng: 0 }, { lat: 0, lng: 45 }), leg(1, 2, { lat: 0, lng: 45 }, { lat: 0, lng: 90 })];
 
   it('pauses at the Destination for 1.5 s', () => {
-    expect(packetAt(segments(), 1200)).toEqual({ kind: 'at-destination' });
-    expect(packetAt(segments(), 1200 + 1499)).toEqual({ kind: 'at-destination' });
+    expect(packetAt(segments(), 3000)).toEqual({ kind: 'at-destination' });
+    expect(packetAt(segments(), 3000 + 1499)).toEqual({ kind: 'at-destination' });
   });
 
   it('then starts again from the Origin', () => {
-    expect(packetAt(segments(), 2700)).toEqual({ kind: 'travelling', segment: 0, fraction: 0 });
-    expect(packetAt(segments(), 2700 + 2700 + 600)).toEqual({ kind: 'travelling', segment: 1, fraction: 0.25 });
+    expect(packetAt(segments(), 4500)).toEqual({ kind: 'travelling', segment: 0, fraction: 0 });
+    expect(packetAt(segments(), 4500 + 4500 + 1875)).toEqual({ kind: 'travelling', segment: 1, fraction: near(0.25) });
   });
 });
 
 describe('the Replay clock (FR-22)', () => {
-  // One 400 ms segment.
-  const segments = () => segmentsOf([placed(1, 10), placed(2, 10, { lat: 51.5, lng: -0.1 })]).slice(0, 1);
+  // One 3 s segment.
+  const segments = () => [leg('origin', 1, { lat: 0, lng: 0 }, { lat: 0, lng: 90 })];
 
   it('starts at the Origin, at 1×', () => {
     const clock = startClock({ playing: true });
@@ -123,28 +125,28 @@ describe('the Replay clock (FR-22)', () => {
   });
 
   it('keeps the packet where it is when the speed changes partway through, then moves it faster', () => {
-    const halfway = advance(startClock({ playing: true }), 200);
+    const halfway = advance(startClock({ playing: true }), 1500);
     const faster = { ...halfway, speed: 2 } as const;
 
-    expect(packetAt(segments(), advance(faster, 0).elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: 0.5 });
-    expect(packetAt(segments(), advance(faster, 50).elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: 0.75 });
+    expect(packetAt(segments(), advance(faster, 0).elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: near(0.5) });
+    expect(packetAt(segments(), advance(faster, 375).elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: near(0.75) });
   });
 
   it('moves a quarter as far at 0.25×', () => {
-    const clock = advance(startClock({ playing: true, speed: 0.25 }), 400);
+    const clock = advance(startClock({ playing: true, speed: 0.25 }), 3000);
 
-    expect(packetAt(segments(), clock.elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: 0.25 });
+    expect(packetAt(segments(), clock.elapsedMs)).toEqual({ kind: 'travelling', segment: 0, fraction: near(0.25) });
   });
 
   it('stands still while paused, and carries on from there when resumed', () => {
-    const paused = { ...advance(startClock({ playing: true }), 100), playing: false };
+    const paused = { ...advance(startClock({ playing: true }), 750), playing: false };
     const later = advance(paused, 5000);
 
-    expect(later.elapsedMs).toBe(100);
-    expect(packetAt(segments(), advance({ ...later, playing: true }, 100).elapsedMs)).toEqual({
+    expect(later.elapsedMs).toBe(750);
+    expect(packetAt(segments(), advance({ ...later, playing: true }, 750).elapsedMs)).toEqual({
       kind: 'travelling',
       segment: 0,
-      fraction: 0.5,
+      fraction: near(0.5),
     });
   });
 
@@ -161,7 +163,6 @@ describe('packetPoint: the packet sits on the drawn arc', () => {
     to: 1,
     start: { lat: 0, lng: 0 },
     end: { lat: 0, lng: 90 },
-    deltaRttMs: 10,
   };
 
   it('is on the ground at either end', () => {
@@ -195,18 +196,19 @@ describe('packetPoint: the packet sits on the drawn arc', () => {
 });
 
 describe('replayPacket: where the globe draws the packet', () => {
-  const segments = () => segmentsOf([placed(1, 10, { lat: 0, lng: 0 }), placed(2, 30, { lat: 0, lng: 90 })]);
+  // 3 s to (0, 0), then 3 s on to (0, 90), the Destination.
+  const segments = () => [leg('origin', 1, { lat: 0, lng: -90 }, { lat: 0, lng: 0 }), leg(1, 2, { lat: 0, lng: 0 }, { lat: 0, lng: 90 })];
 
   it('is on the arc it is travelling', () => {
-    // The second segment, from (0, 0) to (0, 90), takes 800 ms: halfway is 400 + 400 ms in.
-    const point = replayPacket(segments(), 800);
+    // Halfway along the second segment: 3 s + 1.5 s in.
+    const point = replayPacket(segments(), 4500);
     expect(point?.lat).toBeCloseTo(0, 6);
     expect(point?.lng).toBeCloseTo(45, 6);
     expect(point?.altitude).toBeCloseTo(0.2779, 3);
   });
 
   it('waits on the ground at the Destination', () => {
-    const point = replayPacket(segments(), 1200 + 700);
+    const point = replayPacket(segments(), 6000 + 700);
     expect(point?.lng).toBeCloseTo(90, 6);
     expect(point?.altitude).toBeCloseTo(0, 6);
   });
@@ -217,8 +219,11 @@ describe('replayPacket: where the globe draws the packet', () => {
 });
 
 describe('replayCurrentHop: the Hop the packet is at, for the Hop strip (#71)', () => {
-  // 400 ms to Hop 1, 800 ms on over unplaced Hop 2 to Hop 3, then 1.5 s at Hop 3, the Destination.
-  const segments = () => segmentsOf([placed(1, 10), unplaced(2, 20), placed(3, 30)], '192.0.2.3');
+  // Hop 1 is where the Origin is: 0.4 s. Hop 3 is a quarter of the way round, due south: 3 s on,
+  // over unplaced Hop 2. Then 1.5 s at Hop 3, the Destination. The times stay 10 ms clear of each
+  // change, as the angle is rounded.
+  const south = { lat: ASHBURN_POINT.lat - 90, lng: ASHBURN_POINT.lng };
+  const segments = () => segmentsOf([placed(1, 10, ASHBURN_POINT), unplaced(2, 20), placed(3, 30, south)], '192.0.2.3');
 
   it('is the Origin until the packet reaches the first marker', () => {
     expect(replayCurrentHop(segments(), 0)).toBe('origin');
@@ -227,13 +232,13 @@ describe('replayCurrentHop: the Hop the packet is at, for the Hop strip (#71)', 
 
   it('is the last marker the packet reached, never a Hop it passes over unplaced', () => {
     expect(replayCurrentHop(segments(), 400)).toBe(1);
-    expect(replayCurrentHop(segments(), 1199)).toBe(1);
+    expect(replayCurrentHop(segments(), 3390)).toBe(1);
   });
 
   it('is the Destination while the packet waits there, then the Origin again', () => {
-    expect(replayCurrentHop(segments(), 1200)).toBe(3);
-    expect(replayCurrentHop(segments(), 2699)).toBe(3);
-    expect(replayCurrentHop(segments(), 2700)).toBe('origin');
+    expect(replayCurrentHop(segments(), 3410)).toBe(3);
+    expect(replayCurrentHop(segments(), 4890)).toBe(3);
+    expect(replayCurrentHop(segments(), 4910)).toBe('origin');
   });
 
   it('is nothing without a Replay', () => {
