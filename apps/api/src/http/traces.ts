@@ -36,7 +36,8 @@ const SSE_HEADERS = {
   connection: 'keep-alive',
 };
 
-const TraceParams = z.object({ id: z.string() });
+/** The `:id` path parameter; openapi.ts documents it from this schema. */
+export const TraceParams = z.object({ id: z.string() });
 
 const notFound = () =>
   problem('TRACE_NOT_FOUND', 'This Trace does not exist or has expired. Start a new one.');
