@@ -4,5 +4,5 @@ The brief asks for NGXUI wherever it fits. NGXUI is a library of decorative effe
 
 ## Consequences
 
-- Angular 21 is required, because NGXUI packages need it.
+- NGXUI packages set the Angular major: Angular 21 when they were added, Angular 22 since #117 (ngx-number-ticker 5 needs it).
 - The globe wrapper is a thin adapter. Its inputs and events are tested, but its WebGL rendering is not.
