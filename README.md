@@ -12,9 +12,9 @@ After a quiet spell, the first visit takes up to a minute while the free server 
 
 ## Why
 
-Voyager is a portfolio project. Most people never see how their request travels across the internet, and most traceroute tools show a table of addresses. Voyager makes the route visible and explains it without ever making data up. A Hop is drawn only where it was actually located, and anything missing is shown as missing, with the reason.
+Most people never see how their request travels across the internet, and most traceroute tools show a table of addresses. Voyager makes the route visible and explains it without ever making data up. A Hop is drawn only where it was actually located, and anything missing is shown as missing, with the reason.
 
-It demonstrates:
+### What's inside
 
 - **Networking:** DNS resolution and its delegation path, traceroute via `mtr`, ASNs and anycast. It also checks each location against latency, which catches impossible ones: light in fibre only travels so far in 10 ms.
 - **Backend:** a Fastify API that streams each Trace's progress over Server-Sent Events. It has typed contracts, abuse limits, SSRF defences, and an OpenAPI document generated from the same Zod schemas.
