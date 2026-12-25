@@ -4,9 +4,9 @@ Terms in **bold** are defined in [`GLOSSARY.md`](../../GLOSSARY.md). Decisions a
 
 ## 1. Purpose
 
-Voyager is a portfolio project. A Viewer submits a public website URL, and Voyager measures the network Route from an Origin to that site. It shows the Route on an interactive 3D globe, together with DNS, latency, network ownership and HTTP information.
+A Viewer submits a public website URL, and Voyager measures the network Route from an Origin to that site. It shows the Route on an interactive 3D globe, together with DNS, latency, network ownership and HTTP information.
 
-The goal is a polished, technically honest experience that shows frontend architecture, backend engineering, networking knowledge, third-party integration, security awareness, testing and cloud deployment.
+The goal is a polished, technically honest experience: one that explains how the internet carries a request as clearly as it shows it, and never claims more than was measured.
 
 ## 2. Principles
 
@@ -18,7 +18,7 @@ The goal is a polished, technically honest experience that shows frontend archit
 ## 3. Users
 
 - **Primary:** the curious visitor: anyone who wonders how their request travels across the internet. They type a site they know, watch the Route appear, and want to understand what they see. Usually on desktop, for a few minutes.
-- **Secondary:** recruiters and engineers reviewing the project as a portfolio piece, and the author demonstrating it in interviews. They come to the same screen as the curious visitor.
+- **Secondary:** engineers and the technically curious, who want the detail behind the picture: the raw Hops, the DNS answers, the API and how each location was decided. They come to the same screen as the curious visitor.
 
 ## 4. Scope
 
