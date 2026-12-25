@@ -11,13 +11,13 @@
   },
   "private": true,
   "dependencies": {
-    "@angular/common": "^21.2.0",
-    "@angular/compiler": "^21.2.0",
-    "@angular/core": "^21.2.0",
-    "@angular/forms": "^21.2.0",
-    "@angular/platform-browser": "^21.2.0",
-    "@angular/router": "^21.2.0",
-    "@omnedia/ngx-number-ticker": "^4.0.1",
+    "@angular/common": "^22.3.4",
+    "@angular/compiler": "^22.3.4",
+    "@angular/core": "^22.3.4",
+    "@angular/forms": "^22.3.4",
+    "@angular/platform-browser": "^22.3.4",
+    "@angular/router": "^22.3.4",
+    "@omnedia/ngx-number-ticker": "^5.0.0",
     "@voyager/contracts": "0.0.0",
     "globe.gl": "^2.46.2",
     "rxjs": "~7.8.0",
@@ -25,13 +25,13 @@
     "zod": "^4.1.5"
   },
   "devDependencies": {
-    "@angular/build": "^21.2.33",
-    "@angular/cli": "^21.2.33",
-    "@angular/compiler-cli": "^21.2.0",
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.4",
     "@testing-library/angular": "^19.7.0",
     "@testing-library/dom": "^10.4.2",
     "jsdom": "^28.0.0",
-    "typescript": "~5.9.2",
+    "typescript": "~6.0.3",
     "vitest": "^4.0.8"
   }
 }
