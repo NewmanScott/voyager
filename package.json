@@ -30,7 +30,7 @@
     "@playwright/test": "^1.66.0",
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^4.1.12",
-    "angular-eslint": "^21.4.0",
+    "angular-eslint": "^22.9.0",
     "concurrently": "^10.1.0",
     "eslint": "^9.39.5",
     "globals": "^17.15.0",
