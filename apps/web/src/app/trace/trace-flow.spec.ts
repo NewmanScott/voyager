@@ -738,6 +738,7 @@ describe("The Trace summary's numbers count up once (FR-45, #76)", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   async function readySummary({ reducedMotion = false } = {}) {
@@ -776,6 +777,16 @@ describe("The Trace summary's numbers count up once (FR-45, #76)", () => {
     openTab(/^Hops/);
 
     expect(counting(region('Summary'))).toHaveLength(0);
+  });
+
+  it('stops asking for animation frames once the Viewer leaves the Trace tab while it counts', async () => {
+    await readySummary();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    openTab(/^Hops/);
+    const frames = vi.spyOn(window, 'requestAnimationFrame');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(frames).not.toHaveBeenCalled();
   });
 
   it('shows the numbers at once when the Viewer prefers reduced motion', async () => {
