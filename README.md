@@ -94,3 +94,7 @@ Locally the API plays back recorded Routes (`TRACE_SOURCE=fake`), so it needs no
 | [docs/adr/](docs/adr/) | Why the major decisions were made |
 | [docs/deployment.md](docs/deployment.md) | Deploying your own copy on Render |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) | What review checks |
+
+## License
+
+The code is [MIT](LICENSE). The data Voyager uses keeps its own terms. GeoLite2 data is created by [MaxMind](https://www.maxmind.com) under the [GeoLite2 EULA](https://www.maxmind.com/en/geolite2/eula), and a deployment downloads it with its own free account rather than shipping it in this repository. Globalping and RIPE IPmap results are used under their providers' terms.
