@@ -18,7 +18,7 @@ Most people never see how their request travels across the internet, and most tr
 
 - **Networking:** DNS resolution and its delegation path, traceroute via `mtr`, ASNs and anycast. It also checks each location against latency, which catches impossible ones: light in fibre only travels so far in 10 ms.
 - **Backend:** a Fastify API that streams each Trace's progress over Server-Sent Events. It has typed contracts, abuse limits, SSRF defences, and an OpenAPI document generated from the same Zod schemas.
-- **Frontend:** Angular 21 (standalone, signals, zoneless), a WebGL globe, a 2D fallback, a mobile bottom sheet and accessibility checks in CI.
+- **Frontend:** Angular 22 (standalone, signals, zoneless), a WebGL globe, a 2D fallback, a mobile bottom sheet and accessibility checks in CI.
 - **Third-party integration:** the Globalping measurement network, RIPE IPmap and MaxMind GeoLite2, each with its terms respected and credited.
 - **Delivery:** a monorepo with test-first development, CI that gates every deploy, and Render's free tier.
 
@@ -32,7 +32,7 @@ Most people never see how their request travels across the internet, and most tr
 flowchart LR
   Viewer([Viewer's browser])
   subgraph Render["Render (free plan)"]
-    Web["voyager-web<br/>Angular 21 static site"]
+    Web["voyager-web<br/>Angular 22 static site"]
     API["voyager-api, Virginia<br/>Node 22 + Fastify<br/>GeoLite2 baked into the image"]
   end
   Globalping["Globalping API"]

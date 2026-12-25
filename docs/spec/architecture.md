@@ -6,7 +6,7 @@ See [`GLOSSARY.md`](../../GLOSSARY.md) for terms and [`docs/adr/`](../adr/) for 
 
 ```
                 ┌───────────────────────────── Render (Virginia) ─────────────────────────────┐
- Viewer ──HTTPS──▶ voyager-web (static site: Angular 21)                                     │
+ Viewer ──HTTPS──▶ voyager-web (static site: Angular 22)                                     │
    │            │                                                                            │
    └──HTTPS/SSE─▶ voyager-api (Docker web service: Node 22 + Fastify)                         │
                 │     ├─ GeoLite2 City + ASN (.mmdb, baked into image)                       │
@@ -29,7 +29,7 @@ An npm workspaces monorepo:
 
 ```
 apps/
-  web/                 Angular 21 app (standalone, signals, zoneless)
+  web/                 Angular 22 app (standalone, signals, zoneless)
   api/                 Fastify API
 packages/
   contracts/           Zod schemas + inferred TS types shared by web and api
